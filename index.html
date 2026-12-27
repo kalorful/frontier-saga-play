@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Frontier Saga</title>
+  <link rel="preload" href="assets/scenes/first-light.png" as="image">
+  <link rel="stylesheet" href="style.css?v=patrol-0.27.0">
+</head>
+<body>
+  <main id="opening" class="opening">
+    <section id="titleScreen" class="title-screen" aria-labelledby="gameTitle">
+      <div class="title-menu">
+        <div class="title-emblem" aria-hidden="true">
+          <svg viewBox="0 0 120 76" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M28 52a32 32 0 1 1 64 0M34 40a26 26 0 0 1 52 0" stroke-width="1.5"/>
+            <path d="m3 60 31-22 9 6 17-21 16 21 9-8 31 24-30-15-12 8-14-20-15 20-11-7Z" fill="currentColor" stroke="none"/>
+            <path d="m20 60 14-9 8 5-8-2Zm44-20 7 17 14-7 15 10-16-6-16 9-8 12-8-12-11-3 9-2 10-20-2 20 2 8 4-9Z" fill="currentColor" stroke="none"/>
+            <path d="M60 0l2 10 8 3-8 2-2 9-2-9-8-2 8-3Z" fill="#fff5cf" stroke="none"/>
+          </svg>
+        </div>
+        <h1 id="gameTitle">Frontier <span>Saga</span></h1>
+        <p id="journeySummary" class="journey-summary"></p>
+        <nav aria-label="Start menu">
+          <button id="journeyButton" class="journey-cta" type="button">New Journey</button>
+          <button id="newJourneyButton" class="journey-link" type="button" hidden>New Journey</button>
+          <button id="replayButton" class="journey-link" type="button" hidden>Replay intro</button>
+          <a class="journey-link" href="docs/guide/index.html" target="_blank" rel="noopener">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M12 6Q7 3 2 5V19Q7 17 12 20Q17 17 22 19V5Q17 3 12 6V20"/></svg>
+            Player’s Guide
+          </a>
+        </nav>
+        <p id="openingWarning" role="status" hidden></p>
+      </div>
+      <small class="title-version">v0.27.0</small>
+      <button id="titleMusic" type="button" class="music-button" aria-pressed="false">
+        <svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="currentColor">
+          <path d="M8 5v11a4.8 4.8 0 0 0-2-.2c-2.5.4-4.2 2-3.9 3.8.3 1.7 2.3 2.6 4.6 2.2 2.2-.3 3.5-1.6 3.5-3.6V9l9-2v6.6a5 5 0 0 0-2.2-.2c-2.5.4-4.1 2-3.8 3.8.3 1.6 2.3 2.6 4.6 2.2 2.1-.3 3.5-1.8 3.5-3.6V2Z"/>
+        </svg><span id="titleMusicLabel">Play music</span>
+      </button>
+    </section>
+
+    <section id="prologue" class="prologue" aria-labelledby="chapterTitle" hidden>
+      <div class="chapter">
+        <div aria-live="polite" aria-atomic="true">
+          <p id="chapterNumber" class="chapter-number"></p>
+          <h2 id="chapterTitle"></h2>
+          <p id="chapterCopy" class="chapter-copy"></p>
+          <p id="chapterNote" class="chapter-note"></p>
+        </div>
+        <div class="chapter-actions">
+          <button id="storyBack" class="journey-link" type="button">‹ Back</button>
+          <button id="storyNext" class="journey-cta" type="button">Next</button>
+        </div>
+      </div>
+      <button id="storySkip" class="journey-link" type="button">Skip story</button>
+    </section>
+
+    <section id="partyPicker" class="party-picker" aria-labelledby="pickerHeading" hidden>
+      <div class="muster">
+        <header>
+          <div>
+            <h2 id="pickerHeading" tabindex="-1">Choose your party</h2>
+            <p>Pick three companions. Select a portrait to choose a class path.</p>
+          </div>
+          <div class="hero-identity">
+            <label for="leaderClass">Your class
+              <select id="leaderClass"></select>
+            </label>
+            <label for="heroName">Hero name <small>Optional</small>
+              <input id="heroName" type="text" maxlength="32" autocomplete="off" spellcheck="false" dir="auto">
+            </label>
+          </div>
+        </header>
+        <div class="picker-content">
+          <div id="startingRoster"></div>
+          <div class="hero-preview">
+            <button class="hero-stage" type="button" id="comparePaths" aria-haspopup="dialog" aria-label="Compare paths">
+              <canvas id="previewSprite" width="420" height="420" aria-hidden="true"></canvas>
+              <span>Compare paths <b aria-hidden="true">⤢</b></span>
+            </button>
+            <div id="heroProfile" aria-live="polite" aria-atomic="true"></div>
+          </div>
+        </div>
+        <footer>
+          <button id="pickerBack" type="button" class="journey-link">‹ Back</button>
+          <p id="pickerHint"></p>
+          <button id="enterCamp" type="button" class="journey-cta">Enter Camp</button>
+        </footer>
+      </div>
+    </section>
+  </main>
+  <dialog id="restMenu" aria-label="Make camp"></dialog>
+  <dialog id="replaceJourney" aria-labelledby="replaceTitle" aria-describedby="replaceInfo">
+    <h2 id="replaceTitle">Replace your journey?</h2>
+    <p id="replaceInfo">Entering camp with this party will overwrite your saved journey. To make a backup first, return to the title, continue and use Export in Options.</p>
+    <p id="replaceError" role="alert" hidden></p>
+    <form method="dialog">
+      <button class="ghost-button" autofocus>Cancel</button>
+      <button id="confirmJourney" class="action-button alert" type="button">Replace save</button>
+    </form>
+  </dialog>
+  <dialog id="pathPreview" aria-labelledby="pathTitle" aria-describedby="pathHint">
+    <form method="dialog">
+      <div><h2 id="pathTitle">Class paths</h2><p id="pathHint"></p></div>
+      <button class="ghost-button" autofocus>Back</button>
+    </form>
+    <div id="pathOptions"></div>
+  </dialog>
+  <dialog id="armory" aria-labelledby="armoryTitle" aria-describedby="armoryHint">
+    <form method="dialog">
+      <div><h2 id="armoryTitle">Armor gallery</h2><p id="armoryHint">Preview only · No gear changes</p></div>
+      <button class="ghost-button" autofocus>Back</button>
+    </form>
+    <div class="armory-body">
+      <figure><canvas id="armoryModel" width="720" height="756" aria-hidden="true"></canvas></figure>
+      <div class="armory-catalog">
+        <div id="armoryName" aria-live="polite"></div>
+        <div id="armoryChoices" role="group" aria-label="Armor designs"></div>
+        <button id="armorySet" type="button" aria-pressed="false"></button>
+      </div>
+    </div>
+  </dialog>
+  <dialog id="gearPreview" aria-labelledby="gearTitle">
+    <h2 id="gearTitle">Compare gear</h2>
+    <div class="gear-pair">
+      <figure><figcaption>Equipped</figcaption><canvas width="480" height="440" id="wornModel" aria-hidden="true"></canvas><strong id="wornLabel"></strong></figure>
+      <figure><figcaption>Preview</figcaption><canvas width="480" height="440" id="trialModel" aria-hidden="true"></canvas><strong id="trialLabel"></strong></figure>
+    </div>
+    <div id="gearStats"></div>
+    <form method="dialog">
+      <button class="ghost-button" autofocus>Back</button>
+      <button class="action-button safe" type="button" id="confirmEquip">Equip</button>
+    </form>
+  </dialog>
+  <div id="appShell" class="app-shell" hidden>
+    <header id="appHeader" class="hero">
+      <div class="brand-lockup">
+        <svg class="crest" viewBox="0 0 48 48" aria-hidden="true">
+          <path fill="#f2be60" d="M2 7 24 2l22 5v18L35 39l-11 7-11-7L2 25Z"/>
+          <path fill="#152d42" d="M5 10 24 5l19 5v14L33 37l-9 5-9-5L5 24Z"/>
+          <path fill="#75c6cb" d="m5 24 8-9 5 7 7-11 9 13 5-6 4 6-9 10-10 6-9-6Z"/>
+          <path fill="#fff1c3" d="m13 15 5 7-5-3-4 3Zm12-4 7 10-5-2-2 3-3-4-3 3Z"/>
+          <path fill="#0d1927" d="m10 29 7-5 4 3 8-4 8 6-5 6-8 5-8-5Z"/>
+          <path fill="#ffc970" d="m24 23 1.5 5L30 30l-4.5 1.5L24 37l-1.5-5.5L18 30l4.5-2Z"/>
+        </svg>
+        <h1>Frontier <span>Saga</span></h1>
+      </div>
+      <div class="campaign-stats">
+        <div class="level-meter">
+          <strong id="playerLevelLabel">Level 1</strong><span id="xpLabel"></span>
+          <div aria-hidden="true"><i id="xpBar"></i></div>
+        </div>
+        <span class="currency gold-count" id="resourceLabel"></span>
+        <span class="currency renown-count" id="headerRenown"></span>
+      </div>
+      <button type="button" id="trailMeter" class="trail-meter" aria-controls="panel-patrol" hidden></button>
+    </header>
+    <p id="saveWarning" class="save-warning" role="alert" hidden></p>
+
+    <main id="gameLayout" class="game-layout" data-mode="camp">
+      <section id="adventureColumn" class="adventure-column">
+        <div class="scene-panel card">
+          <div class="panel-header mission-header">
+            <div class="location">
+              <p class="section-kicker"><span id="floorLabel">Camp</span><span id="runStateLabel"></span></p>
+              <h2 id="regionTitle">Verdant Woods</h2>
+            </div>
+            <div id="routeProgress" class="route-progress" aria-label="Dungeon route progress"></div>
+            <div class="mission-info">
+              <button type="button" id="setupButton" aria-controls="panel-forge">
+                <span>Patrol Setup</span><strong id="entryLabel"></strong>
+              </button>
+              <button type="button" id="packReadout" aria-controls="panel-patrol" hidden><span id="packLabel">At risk</span><strong id="packTotals"></strong></button>
+            </div>
+          </div>
+          <div class="scene-frame">
+            <canvas
+              id="sceneCanvas"
+              width="1280"
+              height="720"
+              role="img"
+              aria-label="Verdant Woods expedition scene"
+              aria-describedby="encounterText combatTip"
+            ></canvas>
+            <div class="scene-frame-corners" aria-hidden="true"></div>
+            <div id="campSquad" class="patrol-party-strip" aria-label="Squad for the next patrol" hidden></div>
+            <div id="patrolHud" class="patrol-hud" hidden>
+              <div class="patrol-console">
+                <div class="descent-track" aria-hidden="true"><span id="descentChanceBar"></span></div>
+                <div class="patrol-readouts">
+                  <span id="descentChanceLabel"></span>
+                  <span id="patrolWinsLabel"></span>
+                  <span id="recoveryLabel"></span>
+                </div>
+                <div id="patrolPartyStrip" class="patrol-party-strip" aria-label="Patrol squad condition"></div>
+              </div>
+            </div>
+            <div id="combatHud" class="combat-hud" hidden>
+              <section id="enemyStatusDock" class="battle-force enemy-force" aria-labelledby="enemyForceLabel">
+                <div class="force-heading">
+                  <button id="enemyForceLabel" type="button" title="Open enemy forecast" aria-controls="roundDetails">Enemy forecast ›</button>
+                  <strong id="enemyCountLabel">0 of 0 active</strong>
+                </div>
+                <div id="enemyRoster" class="combat-roster enemy-roster"></div>
+                <button type="button" class="boss-warning" id="bossWarning" aria-live="polite" aria-controls="roundDetails" hidden></button>
+              </section>
+              <div class="round-banner" aria-live="polite">
+                <button type="button" id="skillWarning" aria-controls="roundDetails" hidden></button>
+                <span id="roundLabel">Round 1</span>
+                <strong id="roundSummary">Squads are taking position</strong>
+                <span class="damage-key"><i class="outgoing-key"></i> outgoing <i class="incoming-key"></i> incoming</span>
+              </div>
+              <section id="partyCombatDock" class="battle-force party-force" aria-labelledby="partyForceLabel">
+                <div class="force-heading">
+                  <span id="partyForceLabel">Frontier Squad</span>
+                  <strong id="partyCountLabel">0 of 0 standing</strong>
+                </div>
+                <div id="partyRoster" class="combat-roster party-roster"></div>
+              </section>
+            </div>
+            <div id="lootReveal" class="loot-reveal" role="status" aria-live="polite" hidden>
+              <div class="loot-reveal-heading">
+                <span class="loot-burst" aria-hidden="true"></span>
+                <div>
+                  <span class="hud-overline">Battle Won</span>
+                  <strong id="lootTitle">Salvage Recovered</strong>
+                </div>
+              </div>
+              <p id="lootSubtitle">The tablet pays gold now. Bring materials home to forge gear.</p>
+              <div id="lootCards" class="loot-cards"></div>
+              <div id="lootPackValue" class="loot-pack-value"></div>
+            </div>
+          </div>
+          <div class="mission-controls">
+            <section id="currentEventPanel" class="encounter-panel mission-event" aria-labelledby="missionEventLabel">
+              <div>
+                <p id="missionEventLabel" class="section-kicker">Current Event</p>
+                <p id="encounterText" class="encounter-text" aria-live="polite"></p>
+              </div>
+              <div id="combatTip" class="combat-tip" hidden></div>
+              <div id="campLinks" hidden>
+                <button type="button" id="campNext" hidden></button>
+                <button type="button" id="reportButton" aria-controls="panel-patrol">Full report ›</button>
+              </div>
+            </section>
+            <div id="actionButtons" class="action-grid command-grid"></div>
+          </div>
+          <div id="abilityActionBar" class="ability-action-bar" aria-label="Equipped battle skills" hidden></div>
+        </div>
+      </section>
+
+      <aside id="controlSidebar" class="control-sidebar" aria-label="Field manual">
+        <nav id="fieldManualNav" class="progression-tabs" aria-label="Field manual panels">
+          <button id="tab-patrol" class="progression-tab" data-tab="patrol" aria-controls="panel-patrol" aria-expanded="false"><span class="dock-icon" aria-hidden="true">P</span><span class="dock-label">Patrol</span></button>
+          <button id="tab-fighter" class="progression-tab" data-tab="fighter" aria-controls="panel-fighter" aria-expanded="false"><span class="dock-icon" aria-hidden="true">S</span><span class="dock-label">Squad</span></button>
+          <button id="tab-forge" class="progression-tab" data-tab="forge" aria-controls="panel-forge" aria-expanded="false"><span class="dock-icon" aria-hidden="true">C</span><span class="dock-label">Camp</span></button>
+          <button id="tab-quests" class="progression-tab" data-tab="quests" aria-controls="panel-quests" aria-expanded="false"><span class="dock-icon" aria-hidden="true">J</span><span class="dock-label">Journal</span></button>
+          <button id="tab-system" class="progression-tab" data-tab="system" aria-controls="panel-system" aria-expanded="false"><span class="dock-icon" aria-hidden="true">O</span><span class="dock-label">Options</span></button>
+        </nav>
+
+        <div id="sidebarDrawer" class="sidebar-drawer card" role="region" aria-labelledby="sidebarDrawerTitle" hidden>
+          <div class="panel-header sidebar-drawer-header">
+            <div>
+              <p class="section-kicker">Field Manual</p>
+              <h2 id="sidebarDrawerTitle">Patrol</h2>
+            </div>
+            <div class="drawer-header-actions">
+              <button id="sidebarCloseButton" class="drawer-close" type="button" aria-label="Close field manual">X</button>
+            </div>
+          </div>
+          <p id="drawerFeedback" class="drawer-feedback" role="status" hidden></p>
+          <div id="sidebarDrawerContent" class="sidebar-drawer-content">
+            <section id="panel-patrol" class="progression-section is-active" aria-labelledby="tab-patrol" data-panel="patrol">
+              <details class="drawer-group" id="packGroup" open>
+                <summary>
+                  <span id="runSummaryTitle">Patrol Pack</span>
+                  <span id="runSummaryKicker" class="status-pill gold">At risk</span>
+                </summary>
+                <div class="drawer-group-content run-brief">
+                  <p id="runSummaryHint" class="micro-copy section-intro">Exit banks all pending rewards.</p>
+                  <div id="runBoonList" class="run-effect-strip" aria-label="Active patrol effects" hidden></div>
+                  <p id="lastReport" hidden></p>
+                  <details id="roundDetails" hidden></details>
+                  <div id="patrolDetails" hidden></div>
+                  <dl id="runSummary" class="summary-grid compact-summary"></dl>
+                </div>
+              </details>
+              <details class="drawer-group">
+                <summary><span>Banking Rules</span><span class="micro-copy">Risk and reward</span></summary>
+                <div class="drawer-group-content">
+                  <div class="banking-rules" aria-label="Patrol reward banking rules">
+                    <div><strong>Exit</strong><span>Bank 100%</span></div>
+                    <div><strong>Run</strong><span>Bank 30%</span></div>
+                    <div><strong>Defeat</strong><span>Bank 10%</span></div>
+                  </div>
+                  <p class="micro-copy">The magic tablet pays gold to camp for each kill when combat ends. That gold is safe. Pack shares apply to materials and discovery coins, rounded down separately. Every kill and completed event earns secure XP. Exit keeps all bonus XP, Run keeps 25% and defeat loses the bonus.</p>
+                </div>
+              </details>
+              <details class="drawer-group log-card">
+                <summary><span>Patrol Log</span><span class="micro-copy">Newest first</span></summary>
+                <div class="drawer-group-content">
+                  <button id="clearLogButton" class="ghost-button compact-action">Clear Log</button>
+                  <div id="logPanel" class="log-panel"></div>
+                </div>
+              </details>
+            </section>
+
+            <section id="panel-fighter" class="progression-section" aria-labelledby="tab-fighter" data-panel="fighter" hidden>
+              <details class="drawer-group" id="formationGroup" open>
+                <summary><span>Formation &amp; paths</span><span id="formationStatus" class="status-pill gold">Camp</span></summary>
+                <div class="drawer-group-content" id="formationPanel"></div>
+              </details>
+              <details class="drawer-group" open>
+                <summary><span>Leader Overview</span><span id="gearScoreLabel" class="status-pill gold" aria-label="Gear Score 0">Gear Score 0</span></summary>
+                <div class="drawer-group-content">
+                  <p id="leaderSummary" class="micro-copy section-intro"></p>
+                  <dl id="playerStats" class="stats-grid"></dl>
+                </div>
+              </details>
+              <details class="drawer-group">
+                <summary><span>Fighter Techniques</span><span id="abilityMeta" class="status-pill blue">0 of 3</span></summary>
+                <div class="drawer-group-content">
+                  <p id="techniqueHint" class="micro-copy section-intro"></p>
+                  <div id="abilityPanel" class="list-panel"></div>
+                </div>
+              </details>
+              <details class="drawer-group" id="gearGroup">
+                <summary><span>Gear</span><span id="inventoryMeta" class="status-pill muted">Stored 0</span></summary>
+                <div class="drawer-group-content">
+                  <div class="subsection-header"><h3>Equipment</h3><span class="micro-copy">Current loadout</span></div>
+                  <div id="equipmentPanel" class="list-panel equipment-grid"></div>
+                  <div class="subsection-header inventory-heading"><h3>Inventory</h3><span class="micro-copy">Manage at Camp</span></div>
+                  <div id="inventoryPanel" class="list-panel"></div>
+                </div>
+              </details>
+              <details class="drawer-group" id="talentsGroup">
+                <summary><span>Talents</span><span id="talentPointLabel" class="status-pill emerald">0 points</span></summary>
+                <div id="talentPanel" class="list-panel drawer-group-content"></div>
+              </details>
+            </section>
+
+            <section id="panel-forge" class="progression-section" aria-labelledby="tab-forge" data-panel="forge" hidden>
+              <details class="drawer-group" id="patrolSetup">
+                <summary><span>Patrol Setup</span><span id="renownLabel" class="status-pill gold">0 Renown</span></summary>
+                <div class="drawer-group-content">
+                  <p class="micro-copy section-intro">Party power sets enemy strength at entry. Current and maximum HP have no effect. Each descent adds 12 percentage points to elite pair odds and raises bonus XP.</p>
+                  <div class="subsection-header"><h3>Regions</h3></div>
+                  <div id="regionPanel" class="list-panel world-grid"></div>
+                </div>
+              </details>
+              <details class="drawer-group" id="forgeGroup" open>
+                <summary><span>Forge</span><span id="forgeAvailability" class="status-pill emerald">Available</span></summary>
+                <div id="reforgePanel" class="drawer-group-content" hidden></div>
+                <div id="craftingPanel" class="list-panel drawer-group-content"></div>
+              </details>
+            </section>
+
+            <section id="panel-quests" class="progression-section" aria-labelledby="tab-quests" data-panel="quests" hidden>
+              <details class="drawer-group" open id="questGroup">
+                <summary><span>Quests</span><span id="questMeta" class="status-pill gold">0 ready</span></summary>
+                <div id="questPanel" class="list-panel drawer-group-content"></div>
+              </details>
+              <details class="drawer-group">
+                <summary><span>Achievements</span><span id="achievementMeta" class="micro-copy">0 of 0</span></summary>
+                <div id="achievementPanel" class="list-panel drawer-group-content"></div>
+              </details>
+              <details class="drawer-group">
+                <summary><span>Frontier Codex</span><span id="codexMeta" class="status-pill blue">0 of 0</span></summary>
+                <div class="drawer-group-content codex-shell">
+                  <p class="micro-copy section-intro">Enemies encountered, gear forged and discoveries made.</p>
+                  <details class="codex-section" open>
+                    <summary><span>Bestiary</span><span id="bestiaryMeta" class="micro-copy">0 of 0</span></summary>
+                    <div id="bestiaryPanel" class="list-panel codex-grid"></div>
+                  </details>
+                  <details class="codex-section">
+                    <summary><span>Armory</span><span id="armoryMeta" class="micro-copy">0 of 0</span></summary>
+                    <div id="armoryPanel" class="list-panel codex-grid"></div>
+                  </details>
+                  <details class="codex-section">
+                    <summary><span>Expedition Lore</span><span id="loreMeta" class="micro-copy">0 of 0</span></summary>
+                    <div id="lorePanel" class="list-panel codex-grid"></div>
+                  </details>
+                </div>
+              </details>
+            </section>
+
+            <section id="panel-system" class="progression-section" aria-labelledby="tab-system" data-panel="system" hidden>
+              <div class="system-actions">
+                <span class="micro-copy">Frontier Saga</span>
+                <span class="build-badge">Patrol 0.27.0</span>
+              </div>
+              <button id="helpButton" class="ghost-button wide-button">How to Play</button>
+              <button id="titleButton" class="ghost-button wide-button">Title Screen</button>
+              <section class="media-settings" aria-label="Sound and motion">
+                <div>
+                  <div><h3>Music</h3><small id="trackName">Ridge Camp</small></div>
+                  <button id="musicToggle" type="button" class="music-button" aria-label="Background music" aria-pressed="false">Off</button>
+                </div>
+                <label for="musicVolume">Volume <input id="musicVolume" type="range" min="0" max="100" step="1" value="35"><output id="volumeLabel" for="musicVolume">35%</output></label>
+                <div>
+                  <div><h3>Effects</h3><small>Combat and recovery</small></div>
+                  <button id="effectsToggle" type="button" class="music-button" aria-label="Sound effects" aria-pressed="false">Off</button>
+                </div>
+                <label for="effectsVolume">Volume <input id="effectsVolume" aria-label="Effects volume" type="range" min="0" max="100" step="1" value="60"><output id="effectsVolumeLabel" for="effectsVolume">60%</output></label>
+                <label for="motionSetting">Motion
+                  <select id="motionSetting">
+                    <option value="system">Use device setting</option>
+                    <option value="full">Full motion</option>
+                    <option value="reduced">Reduced motion</option>
+                  </select>
+                </label>
+              </section>
+              <a class="guide-link" href="docs/guide/index.html" target="_blank" rel="noopener">
+                Player’s Guide <span>Opens in a new tab ↗</span>
+              </a>
+              <details class="drawer-group save-card">
+                <summary><span>Save Management</span><span id="schemaLabel" class="status-pill blue">Schema 6</span></summary>
+                <div class="save-content drawer-group-content">
+                  <p class="micro-copy save-help">Back up or restore this browser save.</p>
+                  <label class="save-label" for="saveDataField">Save data</label>
+                  <textarea id="saveDataField" rows="6" spellcheck="false" placeholder="Choose Export, or paste save data to import."></textarea>
+                  <div class="save-actions">
+                    <button id="exportSaveButton" class="action-button primary">Export</button>
+                    <button id="importSaveButton" class="action-button safe">Import</button>
+                    <button id="resetSaveButton" class="action-button alert-outline">Reset</button>
+                  </div>
+                  <p id="saveStatus" class="save-status" aria-live="polite"></p>
+                </div>
+              </details>
+            </section>
+          </div>
+        </div>
+      </aside>
+      <button id="sidebarScrim" class="sidebar-scrim" type="button" aria-label="Close field manual" aria-hidden="true" tabindex="-1" hidden></button>
+    </main>
+  </div>
+
+  <div id="onboardingOverlay" class="onboarding-overlay" hidden>
+    <section class="onboarding-dialog" role="dialog" aria-modal="true" aria-labelledby="onboardingTitle">
+      <button id="closeOnboardingButton" class="modal-close" aria-label="Close how to play">&times;</button>
+      <p id="onboardingStepLabel" class="section-kicker">Step 1 of 3</p>
+      <h2 id="onboardingTitle">Risk Makes the Run</h2>
+      <p id="onboardingText" class="onboarding-text"></p>
+      <ul id="onboardingPoints" class="onboarding-points"></ul>
+      <div id="onboardingDots" class="onboarding-dots" aria-hidden="true"></div>
+      <div class="onboarding-actions">
+        <button id="onboardingBackButton" class="ghost-button">Back</button>
+        <button id="onboardingSkipButton" class="ghost-button">Skip Guide</button>
+        <button id="onboardingNextButton" class="primary-button">Next</button>
+      </div>
+    </section>
+  </div>
+
+  <script src="content/expansion-data.js?v=patrol-0.27.0"></script>
+  <script src="content/hero-art.js?v=patrol-0.27.0"></script>
+  <script src="content/armor-fit-male.js?v=patrol-0.27.0"></script>
+  <script src="content/armor-fit-female.js?v=patrol-0.27.0"></script>
+  <script src="content/body-armor.js?v=patrol-0.27.0"></script>
+  <script src="content/soundtrack.js?v=patrol-0.27.0"></script>
+  <script src="content/combat-sounds.js?v=patrol-0.27.0"></script>
+  <script src="content/sound-controls.js?v=patrol-0.27.0"></script>
+  <script src="content/hero-motion.js?v=patrol-0.27.0"></script>
+  <script src="content/enemy-motion.js?v=patrol-0.27.0"></script>
+  <script src="content/field-motion.js?v=patrol-0.27.0"></script>
+  <script src="content/boss-patterns.js?v=patrol-0.27.0"></script>
+  <script src="assets/art/fighter-sprite.js?v=patrol-0.9.0"></script>
+  <script src="assets/art/humanoid-enemy-sprites.js?v=patrol-0.9.0"></script>
+  <script src="assets/art/beast-enemy-sprites.js?v=patrol-0.9.0"></script>
+  <script src="app.js?v=patrol-0.27.0"></script>
+</body>
+</html>
