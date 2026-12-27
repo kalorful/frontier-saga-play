@@ -115,18 +115,18 @@ const heroArt = (() => {
     "folding-barricade", "pulse-coil", "rune-prism", "prism",
     "rescue-satchel", "mend-wrap", "trail-lens", "dusk-lens",
     "challenge-token", "tempo-sash", "echo-pipe", "brass-reed",
-    "still-flask", "bloom-vial",
+    "still-flask", "bloom-vial", "breach-bar", "sword-knot",
   ]);
 
   // X from the sprite center, Y from the top, in hundredths of its height.
   // Shoulder, cloak clasp and belt. The two looks have different proportions and stances.
   const anchors = {
-    "fighter:arms": [-14, 22, -6, 20],
-    "alt:arms": [-9, 26, 2, 23],
-    "fighter:fury": [-7, 24, 0, 22],
-    "alt:fury": [1, 24, 9, 23],
-    "party:vanguard": [-10, 24, -1, 21],
-    "alt:vanguard": [-7, 25, 2, 23],
+    "fighter:arms": [-14, 22, -6, 20, -5, 46],
+    "alt:arms": [-9, 26, 2, 23, 1, 46],
+    "fighter:fury": [-7, 24, 0, 22, 1, 46],
+    "alt:fury": [1, 24, 9, 23, 0, 46],
+    "party:vanguard": [-10, 24, -1, 21, -3, 46],
+    "alt:vanguard": [-7, 25, 2, 23, -2, 46],
     "party:warden": [-8, 24, 0, 23, -1, 46],
     "alt:warden": [-6, 25, 4, 21, -5, 48],
     "party:sentinel": [-5, 22, 3, 21, -1, 46],

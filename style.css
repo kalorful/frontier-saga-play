@@ -611,7 +611,46 @@ body:not([data-game-mode="camp"]) .crest { width: 34px; }
   color: #cbd7e5;
 }
 .unit-track { grid-column: auto; }
-.unit-track i { height: 100%; }
+.unit-track i { height: 100%; position:relative; overflow:hidden; }
+/* Paint only the threatened end of the current fill. The boundary stays still. */
+.damage-preview, .loss-key::before {
+  background: repeating-linear-gradient(115deg, #ff9a80 0 2px, #b31b3f 2px 5px);
+  border-left: 1px solid #fff2d6;
+}
+.damage-preview {
+  position:absolute;
+  inset:0 0 0 auto;
+  min-width:1px;
+  opacity:.78;
+  pointer-events:none;
+}
+@keyframes forecast-pulse {
+  0%, 100% { opacity:.9; }
+  50% { opacity:.43; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-motion="full"] .damage-preview { animation:forecast-pulse 1.55s ease-in-out infinite; }
+}
+.loss-key {
+  display:inline-flex;
+  align-items:center;
+  gap:5px;
+  font-size:11px;
+  color:#ffc2ac;
+  font-weight:500;
+  text-transform:none;
+  letter-spacing:normal;
+  white-space:nowrap;
+}
+.loss-key::before { content:""; width:17px; height:6px; border-radius:1px; }
+.forecast-foe { flex:1; min-width:0; }
+.forecast-bars { margin:5px 0; }
+#roundDetails .forecast-bars b { font-size:11px; }
+@media (max-width:365px) {
+  .loss-key { font-size:10px; gap:3px; }
+  .loss-key::before { width:10px; }
+  #partyForceLabel { letter-spacing:0; }
+}
 .unit-resource b { font-weight: 600; text-align: right; }
 .round-banner {
   grid-area: 3 / 1;
@@ -2223,8 +2262,16 @@ body:not([data-game-mode="camp"]) .crest { width: 34px; }
 .title-version { position: absolute; left: 22px; bottom: 16px; color: #cfdbec; text-shadow: 0 1px 2px black; letter-spacing: .09em; }
 #openingWarning { margin: 12px auto 0; color: var(--gold); font-size: 14px; padding: 6px 16px; background: #070f1cba; }
 .prologue { align-items: end; padding: 90px 7vw 7vh; --scene: url("assets/scenes/ridge-camp.png"); }
-.prologue[data-page="1"] { --scene: url("assets/scenes/verdant-gate.png"); }
-.prologue[data-page="2"] { --scene: url("assets/scenes/first-light.png"); }
+.prologue[data-page="0"] { --scene: url("assets/scenes/first-light.png"); }
+.prologue[data-page="1"] { --scene: url("assets/scenes/ridge-market.png"); }
+.prologue[data-page="3"] { --scene: url("assets/scenes/verdant-gate.png"); }
+.warrant { margin:10px; border:1px solid #98703c; border-radius:6px; background:linear-gradient(125deg,#352819,#131e2b); }
+.warrant summary { padding:12px; cursor:pointer; color:#ffdb90; font-weight:700; }
+.warrant summary span { display:inline-block; margin-left:6px; color:#ffedc9; font-size:13px; }
+#warrantRecord { padding:0 12px 14px; font-size:14px; line-height:1.5; color:#e7e1d6; }
+#warrantRecord h4, #warrantRecord b { color:#ffdb90; }
+#warrantRecord p { margin-bottom:12px; }
+#warrantRecord a { color:#9ee1ff; }
 .prologue::before {
   background-image: linear-gradient(0deg, #040a14ed, #070f1c98 33%, transparent 65%),
     radial-gradient(ellipse 73% 86% at 16% 80%, #030d1bf5 17%, #061020c9 50%, transparent 87%), var(--scene);
@@ -2949,4 +2996,102 @@ body:not([data-game-mode="camp"]) .crest { width: 34px; }
   .scene-frame:has(.boss-warning:not([hidden])) .force-heading { margin-bottom: 0; }
   .boss-warning { padding-block: 3px; font-size: 12px; }
   .boss-counter { font-size: 11px; }
+}
+
+/* Ridge Camp. Building markers share the landscape's coordinate system. */
+[data-mode="camp"] .scene-frame > #sceneCanvas { height:auto; aspect-ratio:3; max-height:min(38svh,440px); }
+#campMap { grid-area:2 / 1; display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); align-self:stretch; position:relative; z-index:2; }
+#campMap[hidden] {display:none;}
+#campMap button {
+  display:flex; justify-content:center; align-items:flex-start; width:100%; min-width:0; padding:5% 2% 0;
+  background:transparent; cursor:pointer; box-shadow:none; border:none; color:#ffda92;
+}
+#campMap button span {
+  position:relative; background:linear-gradient(#1a3045ee,#071325f2); border:1px solid #d7a558; border-radius:6px;
+  padding:6px 12px 8px; box-shadow:0 2px 8px #000b;
+}
+#campMap button span::after { content:""; width:8px; height:8px; position:absolute; bottom:-5px; left:calc(50% - 5px); background:#ffd37a; border:1px solid #53361b; transform:rotate(45deg); }
+#campMap button:is(:hover,:focus-visible) {background:linear-gradient(#ffcd6325,transparent);}
+#campMap button:is(:hover,:focus-visible) span { color:white; background:#604420; box-shadow:0 0 15px #ffb04d9e; }
+#campMap b { font:700 clamp(15px,1.45vw,21px)/1.15 var(--display); }
+#campMap small { display:block; font-size:12px; color:#e4ebf6; margin-top:2px; }
+.camp-jump {margin:8px;}
+#heroProfile .standards {grid-column:1/-1; padding-block:4px;}
+#heroProfile .stat-dossier {grid-column:1/-1; margin:0;}
+#campDispatch { border-bottom:1px solid #354c61; padding:12px 0; }
+.dispatch-heading { display:flex; align-items:baseline; justify-content:space-between; gap:10px; margin-bottom:8px; }
+.dispatch-heading strong { font:bold 19px var(--display); color:var(--gold); flex-shrink:0; }
+#campObjective { font-size:13px; color:var(--muted); text-align:right; }
+#zoneChoices { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:7px; }
+#zoneChoices button,.trade-row button,.improvement button,.rename-row button,.ledger-open {
+  color:#ceeaff; font-weight:650; border:1px solid #506c81; border-radius:6px; cursor:pointer;
+  padding:8px 12px; min-height:40px; background:linear-gradient(#203950,#122336);
+}
+#zoneChoices button { text-align:left; }
+#zoneChoices button small { display:block; font-size:12px; font-weight:500; margin-top:2px; }
+#zoneChoices button[aria-pressed="true"],.improvement button:enabled,.rename-row button {
+  color:#ffda91; border-color:#dfb369; background:linear-gradient(120deg,#49311f,#292022);
+}
+#zoneChoices button:disabled,.trade-row button:disabled,.improvement button:disabled { color:#94a5b5; background:#101c2a; border-color:#354858; cursor:default; }
+#zoneChoices button:enabled:hover,.trade-row button:enabled:hover,.improvement button:enabled:hover,.ledger-open:hover { filter:brightness(1.3); }
+.stat-dossier,.improvement,.trade-row { background:#0d1b2a; padding:12px; border:1px solid #384d63; border-radius:6px; margin:10px 0; }
+.stat-dossier summary { cursor:pointer; color:var(--gold); font-weight:650; }
+.stat-dossier p,.improvement p { color:#c0d4e6; line-height:1.5; font-size:14px; margin-top:7px; }
+.improvement button { margin-top:9px; }
+.improvement small { display:block; font-size:13px; color:var(--gold); margin-top:8px; }
+.trade-row,.rename-row,.forge-tools { display:flex; align-items:center; flex-wrap:wrap; gap:7px; }
+.trade-row strong { margin-right:auto; }
+.trade-row button { font-size:13px; padding-inline:10px; }
+.town-balance { margin-top:10px; color:var(--gold); }
+.forge-tools { padding:10px; font-size:13px; }
+.forge-tools label,.rename-row label { color:var(--muted); font-size:13px; }
+.rename-row { align-items:flex-end; }
+.rename-row label { flex:1; min-width:140px; }
+.rename-row input,.forge-tools select { background:#0e1b2a; color:white; font-size:16px; padding:7px; border:1px solid #506c81; border-radius:5px; min-height:40px; display:block; width:100%; }
+.standards { display:flex; align-items:center; gap:5px; flex-wrap:wrap; font-size:13px; color:#d8bf8a; }
+.standards span { margin-right:6px; }
+.standards button,.standards button[data-action] { min-width:32px; width:32px; min-height:32px; height:32px; border:1px solid transparent; background:none; padding:5px; cursor:pointer; border-radius:50%; display:grid; place-content:center; }
+.standards button::after { content:""; display:block; background:var(--silk); height:19px; width:15px; clip-path:polygon(0 0,100% 0,100% 100%,50% 78%,0 100%); }
+.standards button[data-action][aria-pressed=true] { border-color:var(--silk); background:#091423; }
+.patrol-member-portrait[data-member] { box-shadow:inset 0 -4px 0 var(--silk); border-bottom:3px solid var(--silk); }
+.hero-intro .role-story { color:#b9cedf; }
+#heroProfile h3, .picker-swap,.stat-dossier { overflow-wrap:anywhere; }
+[data-squad="5"] .formation-slots {grid-template-columns:repeat(5,minmax(0,1fr));}
+@media(min-width:880px){
+  [data-squad="5"] :is(.patrol-party-strip,.party-roster) {grid-template-columns:repeat(5,minmax(0,1fr));}
+}
+.ledger-open { padding:5px 12px; margin:5px 0 0; min-height:32px; font-size:13px; color:var(--gold); }
+#battleLedger { margin:auto; padding:0; width:min(620px,96vw); max-height:85svh; background:#0e1b2c; border:1px solid #b6965a; border-radius:10px; color:#edf5ff; overflow:auto; overscroll-behavior:contain; }
+#battleLedger::backdrop { background:#020611d9; }
+#battleLedger header { position:sticky; top:0; padding:16px 20px; background:linear-gradient(110deg,#263c53,#122236); display:flex; align-items:center; justify-content:space-between; border-bottom:1px solid #455b73; }
+#ledgerTitle { font:700 28px/1.1 var(--display); }
+#ledgerBody { padding:14px; }
+#ledgerBody p { font-size:13px; color:#b2c6dd; margin-bottom:10px; }
+#ledgerBody details { margin:8px 0; border:1px solid #334962; border-radius:6px; }
+#ledgerBody summary { cursor:pointer; background:#192d42; color:#ffdc93; padding:12px; font-weight:700; }
+#ledgerBody summary small { display:block; font-weight:400; font-size:13px; color:#e0ebfa; margin:4px 0 0 16px; }
+#ledgerBody ul { padding:0; margin:0; }
+#ledgerBody li { display:flex; justify-content:space-between; gap:10px; padding:11px; font-size:14px; line-height:1.4; overflow-wrap:anywhere; }
+#ledgerBody li+li { border-top:1px solid #23354a; }
+#ledgerBody li strong,.ward { color:#89d8ff; }
+#ledgerBody li.hostile strong,.life { color:#ffab99; }
+#ledgerBody .gain { color:#87e3b5; }
+#ledgerBody li small { display:block; font-size:12px; color:#b1c1d7; }
+#ledgerBody .impact { text-align:right; flex-shrink:0; font-variant-numeric:tabular-nums; }
+@media(max-width:760px){
+  [data-mode="camp"] .scene-frame > #sceneCanvas { max-height:none; }
+  #campMap button span { padding:3px 4px 5px; }
+  #campMap b { font:700 clamp(10px,3.15vw,14px)/1.2 var(--body,system-ui); white-space:nowrap; }
+  [data-mode="combat"][data-squad="5"] #sceneCanvas { height:clamp(96px,100svh - 710px,44vw); }
+  [data-mode="combat"][data-squad="5"] .party-roster > :last-child {grid-column:1/-1;}
+  #campMap small { display:none; }
+  #zoneChoices {grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;}
+  #zoneChoices button { font-size:13px; padding:6px 8px; min-height:45px; }
+  .dispatch-heading strong {font-size:17px;}
+  #campObjective {font-size:12px;}
+  #campDispatch {padding:7px 0;}
+  [data-squad="5"] #campSquad button:last-child {grid-column:1/-1;}
+  #ledgerBody {padding:8px;}
+  #ledgerBody li {padding:8px;font-size:13px;}
+  [data-mode="combat"] .ledger-open {float:right;margin-top:0;}
 }

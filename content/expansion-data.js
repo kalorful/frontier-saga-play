@@ -484,6 +484,14 @@
   // with their exploration kit. Greedy choices alert the whole enemy group.
   const specialistEvents = [
     {
+      id: "fallen-gate", specialist: "vanguard", name: "The Fallen Gate",
+      text: "A rusted gate pins a cart across the old road. Garran slips a Breaching Bar beneath the loose hinge. The sentries on the other side have not seen the patrol.",
+      choices: [
+        { id: "breach", label: "Breach the Gate", detail: "Sunder all foes for three rounds and gain 24 Fury." },
+        { id: "hinges", label: "Salvage the Hinges", detail: "Pack 4 Iron. The noise charges every foe.", effects: { materials: { iron: 4 }, charged: true } },
+      ],
+    },
+    {
       id: "double-trail", specialist: "ranger", name: "The Double Trail",
       text: "Rowan spots fresh tracks through the Trail Lens. A patrol is circling back to collect its pay.",
       choices: [

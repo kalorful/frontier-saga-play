@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Frontier Saga</title>
   <link rel="preload" href="assets/scenes/first-light.png" as="image">
-  <link rel="stylesheet" href="style.css?v=patrol-0.27.0">
+  <link rel="stylesheet" href="style.css?v=patrol-0.29.0-warrant">
 </head>
 <body>
   <main id="opening" class="opening">
@@ -32,7 +32,7 @@
         </nav>
         <p id="openingWarning" role="status" hidden></p>
       </div>
-      <small class="title-version">v0.27.0</small>
+      <small class="title-version">v0.29.0</small>
       <button id="titleMusic" type="button" class="music-button" aria-pressed="false">
         <svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="currentColor">
           <path d="M8 5v11a4.8 4.8 0 0 0-2-.2c-2.5.4-4.2 2-3.9 3.8.3 1.7 2.3 2.6 4.6 2.2 2.2-.3 3.5-1.6 3.5-3.6V9l9-2v6.6a5 5 0 0 0-2.2-.2c-2.5.4-4.1 2-3.8 3.8.3 1.6 2.3 2.6 4.6 2.2 2.1-.3 3.5-1.8 3.5-3.6V2Z"/>
@@ -61,13 +61,13 @@
         <header>
           <div>
             <h2 id="pickerHeading" tabindex="-1">Choose your party</h2>
-            <p>Pick three companions. Select a portrait to choose a class path.</p>
+            <p>Choose four heroes for your Company’s first patrol. Select a portrait to rename and outfit them.</p>
           </div>
           <div class="hero-identity">
-            <label for="leaderClass">Your class
+            <label for="leaderClass">First to act
               <select id="leaderClass"></select>
             </label>
-            <label for="heroName">Hero name <small>Optional</small>
+            <label for="heroName">Selected hero <small>Name</small>
               <input id="heroName" type="text" maxlength="32" autocomplete="off" spellcheck="false" dir="auto">
             </label>
           </div>
@@ -90,6 +90,11 @@
       </div>
     </section>
   </main>
+  <dialog id="battleLedger" aria-labelledby="ledgerTitle">
+    <header><div><p class="section-kicker">The magic tablet</p><h2 id="ledgerTitle">Battle log</h2></div>
+      <form method="dialog"><button class="ghost-button" autofocus>Close</button></form></header>
+    <div id="ledgerBody"></div>
+  </dialog>
   <dialog id="restMenu" aria-label="Make camp"></dialog>
   <dialog id="replaceJourney" aria-labelledby="replaceTitle" aria-describedby="replaceInfo">
     <h2 id="replaceTitle">Replace your journey?</h2>
@@ -183,6 +188,12 @@
               aria-label="Verdant Woods expedition scene"
               aria-describedby="encounterText combatTip"
             ></canvas>
+            <nav id="campMap" aria-label="Ridge Camp buildings" hidden>
+              <button data-building="barracks"><span><b>Barracks</b><small>Squad &amp; upgrades</small></span></button>
+              <button data-building="market"><span><b>Market</b><small>Trade materials</small></span></button>
+              <button data-building="training"><span><b>Training Hall</b><small>Talents &amp; skills</small></span></button>
+              <button data-building="smith"><span><b>Blacksmith</b><small>Craft &amp; reforge</small></span></button>
+            </nav>
             <div class="scene-frame-corners" aria-hidden="true"></div>
             <div id="campSquad" class="patrol-party-strip" aria-label="Squad for the next patrol" hidden></div>
             <div id="patrolHud" class="patrol-hud" hidden>
@@ -214,6 +225,7 @@
               <section id="partyCombatDock" class="battle-force party-force" aria-labelledby="partyForceLabel">
                 <div class="force-heading">
                   <span id="partyForceLabel">Frontier Squad</span>
+                  <span class="loss-key" title="Striped areas show estimated damage to both sides next round">Est. damage</span>
                   <strong id="partyCountLabel">0 of 0 standing</strong>
                 </div>
                 <div id="partyRoster" class="combat-roster party-roster"></div>
@@ -232,12 +244,17 @@
               <div id="lootPackValue" class="loot-pack-value"></div>
             </div>
           </div>
+          <div id="campDispatch" hidden>
+            <div class="dispatch-heading"><strong>Send a patrol</strong><span id="campObjective"></span></div>
+            <div id="zoneChoices" aria-label="Choose a zone"></div>
+          </div>
           <div class="mission-controls">
             <section id="currentEventPanel" class="encounter-panel mission-event" aria-labelledby="missionEventLabel">
               <div>
                 <p id="missionEventLabel" class="section-kicker">Current Event</p>
                 <p id="encounterText" class="encounter-text" aria-live="polite"></p>
               </div>
+              <button type="button" class="ledger-open" id="ledgerOpen" aria-controls="battleLedger" hidden>Battle log ›</button>
               <div id="combatTip" class="combat-tip" hidden></div>
               <div id="campLinks" hidden>
                 <button type="button" id="campNext" hidden></button>
@@ -309,21 +326,27 @@
             <section id="panel-fighter" class="progression-section" aria-labelledby="tab-fighter" data-panel="fighter" hidden>
               <details class="drawer-group" id="formationGroup" open>
                 <summary><span>Formation &amp; paths</span><span id="formationStatus" class="status-pill gold">Camp</span></summary>
+                <button class="ghost-button camp-jump" data-jump="barracksGroup">Barracks upgrades ↓</button>
                 <div class="drawer-group-content" id="formationPanel"></div>
               </details>
               <details class="drawer-group" open>
-                <summary><span>Leader Overview</span><span id="gearScoreLabel" class="status-pill gold" aria-label="Gear Score 0">Gear Score 0</span></summary>
+                <summary><span>First hero · stats</span><span id="gearScoreLabel" class="status-pill gold" aria-label="Gear Score 0">Gear Score 0</span></summary>
                 <div class="drawer-group-content">
                   <p id="leaderSummary" class="micro-copy section-intro"></p>
                   <dl id="playerStats" class="stats-grid"></dl>
                 </div>
               </details>
-              <details class="drawer-group">
+              <details class="drawer-group" id="techniqueGroup">
                 <summary><span>Fighter Techniques</span><span id="abilityMeta" class="status-pill blue">0 of 3</span></summary>
                 <div class="drawer-group-content">
+                  <button class="ghost-button camp-jump" data-jump="talentsGroup">Train talents ↓</button>
                   <p id="techniqueHint" class="micro-copy section-intro"></p>
                   <div id="abilityPanel" class="list-panel"></div>
                 </div>
+              </details>
+              <details class="drawer-group" id="barracksGroup">
+                <summary><span>Barracks upgrades</span><span class="status-pill gold">Camp</span></summary>
+                <div class="drawer-group-content" id="facilities"></div>
               </details>
               <details class="drawer-group" id="gearGroup">
                 <summary><span>Gear</span><span id="inventoryMeta" class="status-pill muted">Stored 0</span></summary>
@@ -352,13 +375,26 @@
               <details class="drawer-group" id="forgeGroup" open>
                 <summary><span>Forge</span><span id="forgeAvailability" class="status-pill emerald">Available</span></summary>
                 <div id="reforgePanel" class="drawer-group-content" hidden></div>
+                <div class="forge-tools">
+                  <label>Recipe slot<select id="recipeSlot"><option value="all">All slots</option><option value="weapon">Weapons</option><option value="armor">Armor</option><option value="trinket">Trinkets</option></select></label>
+                  <label><input type="checkbox" id="readyRecipes"> Ready to forge</label>
+                  <button class="ghost-button" data-building="equipment">Equip &amp; salvage</button>
+                </div>
                 <div id="craftingPanel" class="list-panel drawer-group-content"></div>
+              </details>
+              <details class="drawer-group" id="marketGroup">
+                <summary><span>Ridge Market</span><span class="status-pill gold">Materials</span></summary>
+                <div class="drawer-group-content" id="tradeBoard"></div>
               </details>
             </section>
 
             <section id="panel-quests" class="progression-section" aria-labelledby="tab-quests" data-panel="quests" hidden>
               <details class="drawer-group" open id="questGroup">
                 <summary><span>Quests</span><span id="questMeta" class="status-pill gold">0 ready</span></summary>
+                <details class="warrant">
+                  <summary>Royal warrant <span>Glory · <b id="companyGlory">0 EXP</b></span></summary>
+                  <div id="warrantRecord"></div>
+                </details>
                 <div id="questPanel" class="list-panel drawer-group-content"></div>
               </details>
               <details class="drawer-group">
@@ -388,7 +424,7 @@
             <section id="panel-system" class="progression-section" aria-labelledby="tab-system" data-panel="system" hidden>
               <div class="system-actions">
                 <span class="micro-copy">Frontier Saga</span>
-                <span class="build-badge">Patrol 0.27.0</span>
+                <span class="build-badge">Patrol 0.29.0</span>
               </div>
               <button id="helpButton" class="ghost-button wide-button">How to Play</button>
               <button id="titleButton" class="ghost-button wide-button">Title Screen</button>
@@ -452,21 +488,21 @@
     </section>
   </div>
 
-  <script src="content/expansion-data.js?v=patrol-0.27.0"></script>
-  <script src="content/hero-art.js?v=patrol-0.27.0"></script>
-  <script src="content/armor-fit-male.js?v=patrol-0.27.0"></script>
-  <script src="content/armor-fit-female.js?v=patrol-0.27.0"></script>
-  <script src="content/body-armor.js?v=patrol-0.27.0"></script>
-  <script src="content/soundtrack.js?v=patrol-0.27.0"></script>
-  <script src="content/combat-sounds.js?v=patrol-0.27.0"></script>
-  <script src="content/sound-controls.js?v=patrol-0.27.0"></script>
-  <script src="content/hero-motion.js?v=patrol-0.27.0"></script>
-  <script src="content/enemy-motion.js?v=patrol-0.27.0"></script>
-  <script src="content/field-motion.js?v=patrol-0.27.0"></script>
-  <script src="content/boss-patterns.js?v=patrol-0.27.0"></script>
+  <script src="content/expansion-data.js?v=patrol-0.29.0"></script>
+  <script src="content/hero-art.js?v=patrol-0.29.0"></script>
+  <script src="content/armor-fit-male.js?v=patrol-0.29.0"></script>
+  <script src="content/armor-fit-female.js?v=patrol-0.29.0"></script>
+  <script src="content/body-armor.js?v=patrol-0.29.0"></script>
+  <script src="content/soundtrack.js?v=patrol-0.29.0"></script>
+  <script src="content/combat-sounds.js?v=patrol-0.29.0"></script>
+  <script src="content/sound-controls.js?v=patrol-0.29.0"></script>
+  <script src="content/hero-motion.js?v=patrol-0.29.0"></script>
+  <script src="content/enemy-motion.js?v=patrol-0.29.0"></script>
+  <script src="content/field-motion.js?v=patrol-0.29.0"></script>
+  <script src="content/boss-patterns.js?v=patrol-0.29.0"></script>
   <script src="assets/art/fighter-sprite.js?v=patrol-0.9.0"></script>
   <script src="assets/art/humanoid-enemy-sprites.js?v=patrol-0.9.0"></script>
   <script src="assets/art/beast-enemy-sprites.js?v=patrol-0.9.0"></script>
-  <script src="app.js?v=patrol-0.27.0"></script>
+  <script src="app.js?v=patrol-0.29.0-warrant"></script>
 </body>
 </html>
