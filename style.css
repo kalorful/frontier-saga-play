@@ -1756,13 +1756,19 @@ body:not([data-game-mode="camp"]) .crest { width: 34px; }
   width: 100%;
 }
 
+.reference-links {
+  display: grid;
+  grid-template-columns: 1.15fr 1fr;
+  gap: 6px;
+}
 .guide-link {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 5px;
   margin-top: 10px;
-  padding: 10px 13px;
+  padding: 10px 8px;
+  font-size: 14px;
   min-height: 46px;
   background: #13283b;
   border: 1px solid #48647d;
@@ -2321,6 +2327,11 @@ body:not([data-game-mode="camp"]) .crest { width: 34px; }
   border-image: linear-gradient(90deg, transparent, #eacb8c82, transparent) 1;
 }
 .title-menu .journey-link:hover { background-color: #244261; }
+.title-menu .reference-links .journey-link {
+  gap: 6px;
+  padding-inline: 3px;
+  font-size: 15px;
+}
 .title-version { position: absolute; left: 22px; bottom: 16px; color: #cfdbec; text-shadow: 0 1px 2px black; letter-spacing: .09em; }
 #openingWarning { margin: 12px auto 0; color: var(--gold); font-size: 14px; padding: 6px 16px; background: #070f1cba; }
 .prologue { align-items: end; padding: 90px 7vw 7vh; --scene: url("assets/scenes/ridge-camp.png"); }
