@@ -1,4 +1,4 @@
-/* Frontier Saga 0.18.0 / offline reader and US Letter printing */
+/* Frontier Saga 0.30.0 / offline reader and US Letter printing */
 :root {
   --paper:#fcf8ee; --text:#233848; --ink:#102c40; --ocean:#0c6565;
   --bronze:#905520; --line:#ccbfaa; --gold:#ffca71; --type:Georgia,"Times New Roman",serif;
@@ -26,6 +26,15 @@ li::marker { color:var(--bronze); }
 .reader a,.reader button { color:#f7ead4; font:600 14px "Segoe UI",Arial,sans-serif; background:none; border:0; cursor:pointer; padding:4px 0; text-decoration:none; }
 .reader a:hover,.reader button:hover { color:var(--gold); text-decoration:underline; }
 .reader a:first-child { color:var(--gold); }
+.lookup { margin-top:14px; }
+#query { width:100%; padding:12px 14px; font:inherit; color:var(--ink); background:#fffdf5; border:1px solid #88765c; border-radius:5px; scroll-margin-top:74px; }
+#query:focus { outline:3px solid var(--ocean); outline-offset:1px; }
+#result-count:not(:empty) { display:block; font-size:14px; margin-top:10px; color:var(--ocean); }
+#results { max-height:42vh; overflow:auto; }
+#results a { display:block; padding:11px 6px; text-decoration:none; border-bottom:1px solid var(--line); font-size:14px; line-height:1.45; }
+#results a:focus-visible { outline-offset:-3px; }
+#results a:hover { background:#f0ecdf; }
+#results b { display:block; margin-bottom:3px; font:700 19px var(--type); }
 .sheet { background:var(--paper); margin:24px auto; max-width:8.5in; min-height:11in; padding:40px 55px 31px; display:flex; flex-direction:column; scroll-margin-top:72px; }
 .head,footer,.eyebrow,.small,.edition,.statline,.fig-label,th {
   font-size:12px; font-weight:700; text-transform:uppercase; line-height:1.35; letter-spacing:1.45px;
@@ -179,7 +188,10 @@ tr:nth-child(even) td { background:#f2ede1; }
 }
 @media screen and (max-width:610px) {
   .columns,.index { grid-template-columns:1fr; gap:19px; }
-  .reader { gap:clamp(6px,2.8vw,16px); padding:10px 5px; }
+  .reader { gap:clamp(6px,2.3vw,16px); padding:10px 5px; }
+  .reader a[href="#world"] { display:none; }
+  #supplies td:nth-child(2)::after { content:" kits"; }
+  #supplies td:nth-child(3)::after { content:" materials"; }
   .reader a,.reader button { font-size:clamp(12px,3.4vw,14px); }
   .story-title h2 { font-size:29px; }
   .story-title > div { padding:15px; }
@@ -233,7 +245,8 @@ tr:nth-child(even) td { background:#f2ede1; }
   .block { margin-top:19px; }
   .note { padding:13px 17px; }
   .tight td { padding-block:6px; }
-  #skills table { font-size:15px; line-height:1.32; }
+  #skills table { font-size:15px; line-height:1.30; }
+  #skills .tight td { padding-block:5px; }
   #combat .columns { gap:18px; }
   .head { margin-bottom:17px; padding-bottom:10px; }
   footer { padding-top:14px; }
@@ -241,10 +254,19 @@ tr:nth-child(even) td { background:#f2ede1; }
   #contents .index a { padding:3px 0; }
   #contents h3 { margin-bottom:4px; }
   .screen { max-width:646px; margin:auto; }
-  #combat .screen { max-width:625px; }
-  #start figcaption, #combat figcaption { margin-inline:auto; max-width:646px; }
-  #combat .columns { margin-top:15px; }
-  #return .block { margin-top:15px; }
+  #combat .screen { max-width:446px; }
+  #start figcaption { margin-inline:auto; max-width:646px; }
+  #combat .block { margin-top:9px; }
+  #combat .columns, #combat .note, #return, #supplies { font-size:14.5px; line-height:1.33; }
+  #combat .columns p, #return p + p { margin-top:5px; }
+  #return .lead,#supplies .lead { font-size:17px; }
+  #return .note { padding-block:9px; }
+  #supplies .block { margin-top:15px; }
+  #reference .block, #formation .block { margin-top:13px; }
+  #combat .note { padding-block:10px; }
+  #combat .note p { margin-top:5px; }
+  #formation .steps li + li { margin-top:8px; }
+  #return .block { margin-top:12px; }
   #talents .block { margin-top:16px; }
   .story-title img { height:177px; }
   #king .story-title img, #home .story-title img { height:158px; }
@@ -256,7 +278,7 @@ tr:nth-child(even) td { background:#f2ede1; }
   #hunters .profile, #makers .profile { grid-template-columns:102px 1fr; margin-bottom:10px; }
   .kit-guide { font-size:15px; line-height:1.37; }
   .kit-guide td { padding-block:6px; }
-  #formation .company { margin-top:15px; padding-top:12px; }
+  #formation .company { margin-top:11px; padding-top:10px; }
   #trail .columns { gap:18px; }
   .prose > p + p,.memory p + p { margin-top:8px; }
   .tale .evidence { margin-top:18px; }
@@ -267,11 +289,13 @@ tr:nth-child(even) td { background:#f2ede1; }
   .region .lead { font-size:18px; line-height:1.4; }
   .region .head { margin-bottom:16px; }
   .region .route { font-size:15px; }
-  #laws .panorama { height:156px; }
+  #laws .panorama, #archive .panorama, #wastes .panorama { height:156px; }
+  #archive .block, #wastes .block { margin-top:12px; }
+  #archive .route li, #wastes .route li { padding-block:4px; }
   #laws td { padding-block:8px; }
   #return .ledger table { margin-top:13px; }
-  #world .band img { height:122px; }
-  .reader { display:none; }
+  #world .band img { height:95px; }
+  .reader,.lookup { display:none; }
   .sheet { width:8.5in; height:11in; min-height:0; break-after:page; margin:0; padding:32px 50px 25px; }
   .sheet.cover { padding:0; }
   .sheet > * { flex-shrink:0; }

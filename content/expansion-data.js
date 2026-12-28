@@ -3,6 +3,17 @@
 
   const abilities = [
     {
+      id: "berserk",
+      name: "Berserk",
+      unlockLevel: 1,
+      focusCost: 1,
+      furyCost: 50,
+      kind: "attack",
+      multiplier: 1.5,
+      description: "Strike one foe for 150% damage with +25 percentage points of critical chance.",
+      tags: ["critical"],
+    },
+    {
       id: "shield-bash",
       name: "Shield Bash",
       unlockLevel: 1,
@@ -232,19 +243,19 @@
       id: "moonwell",
       regionId: "verdant-woods",
       name: "Moonwell",
-      text: "Silver water gathers in a basin older than the road.",
+      text: "A cup hangs beside the well. Someone has scratched a warning on the handle. “Drink first. Dip your blade at your peril.”",
       choices: [
         { id: "drink", label: "Drink", detail: "Restore 28% HP.", effects: { healPercent: 0.28 } },
-        { id: "anoint", label: "Anoint the Blade", detail: "Lose 12% HP; gain Keen Edge.", effects: { damagePercent: 0.12, boon: "keen-edge" } },
+        { id: "anoint", label: "Anoint the Blade", detail: "Lose 12% HP. Gain Keen Edge.", effects: { damagePercent: 0.12, boon: "keen-edge" } },
       ],
     },
     {
       id: "relic-vault",
       regionId: "verdant-woods",
       name: "Sealed Reliquary",
-      text: "A bronze lock hums around a cache of frontier coin.",
+      text: "Coins rattle inside a bronze strongbox. Each time you touch the lock, a blue spark jumps to your hand.",
       choices: [
-        { id: "force", label: "Force the Lock", detail: "Take 30g; suffer 8 damage.", effects: { pendingGold: 30, damage: 8 } },
+        { id: "force", label: "Force the Lock", detail: "Pack 30 gold. Suffer 8 damage.", effects: { pendingGold: 30, damage: 8 } },
         { id: "study", label: "Study the Wards", detail: "Gain 1 Focus and Quick Blood.", effects: { focus: 1, boon: "quick-blood" } },
       ],
     },
@@ -252,38 +263,50 @@
       id: "lost-scout",
       regionId: "verdant-woods",
       name: "Lost Scout",
-      text: "A wounded scout knows a safe route, but cannot walk unaided.",
+      text: "A scout sits with a splint across one knee. “I can show you the way from here. Spare a dressing and I’ll give you what’s left of my pack.”",
       choices: [
         { id: "aid", label: "Spend a Potion", detail: "Lose 1 potion; gain materials and Renown.", effects: { potion: -1, materials: { hide: 1, iron: 2, fang: 0, ember: 0 }, renown: 1 } },
         { id: "directions", label: "Take Directions", detail: "Begin the next combat with the Vanguard at full Energy.", effects: { setFocus: 3 } },
       ],
     },
     {
+      id: "boulder-cave",
+      regionId: "verdant-woods",
+      name: "The blocked cave",
+      text: "A boulder blocks the cave mouth. Through a gap you can see goblins sitting on a chest, playing dice.",
+      choices: [
+        { id: "push", label: "Push the boulder", detail: "A Vanguard with at least 20 max Attack can move it. Fight the goblins inside.", effects: { strength: 20 } },
+        { id: "blast", label: "Blast a passage", detail: "Spend 25 Arcanist Mana to get in and fight the goblins.", effects: { mana: 25 } },
+        { id: "demolish", label: "Set explosives", detail: "Spend 1 Supply Kit to get in and fight the goblins.", effects: { potion: -1 } },
+        { id: "outside", label: "Search outside", detail: "Pack 4 gold and leave safely.", effects: { pendingGold: 4 } },
+      ],
+    },
+    {
       id: "ember-forge",
       regionId: "verdant-woods",
       name: "Wandering Forge",
-      text: "A smith tends a portable forge beneath a soot-black canopy.",
+      text: "A smith pumps the bellows of a travelling forge. “I can put an edge on that blade or take the dents out of your plate. Coin up front.”",
       choices: [
-        { id: "weapon", label: "Hone Weapon", detail: "Pay 14 pending gold; gain Keen Edge.", effects: { pendingGold: -14, boon: "keen-edge" } },
-        { id: "armor", label: "Temper Armor", detail: "Pay 14 pending gold; gain Stone Skin.", effects: { pendingGold: -14, boon: "stone-skin" } },
-        { id: "leave", label: "Move On", detail: "Keep your haul untouched.", effects: {} },
+        { id: "weapon", label: "Hone Weapon", detail: "Keen Edge adds 3 Attack for this patrol.", effects: { fieldForge: true, boon: "keen-edge" } },
+        { id: "armor", label: "Temper Armor", detail: "Stone Skin adds 2 Armor for this patrol.", effects: { fieldForge: true, boon: "stone-skin" } },
+        { id: "leave", label: "Move On", detail: "Keep your gold.", effects: {} },
       ],
     },
     {
       id: "hunter-cache",
       regionId: "verdant-woods",
       name: "Hunter's Cache",
-      text: "Fresh boot marks end at a camouflaged supply chest.",
+      text: "Muddy boot prints end at a heap of dry leaves. Underneath, a hunter has stashed a box of supplies.",
       choices: [
         { id: "gear", label: "Gather scraps", detail: "Pack 2 Iron and 1 Hide.", effects: { materials: { iron: 2, hide: 1 } } },
-        { id: "supplies", label: "Take Supplies", detail: "Gain a potion, 12 pending gold, and Deep Reserves.", effects: { potion: 1, pendingGold: 12, boon: "deep-reserves" } },
+        { id: "supplies", label: "Take Supplies", detail: "Take a Supply Kit and Deep Reserves. Pack 12 gold.", effects: { potion: 1, pendingGold: 12, boon: "deep-reserves" } },
       ],
     },
     {
       id: "cursed-idol",
       regionId: "verdant-woods",
       name: "Cursed Idol",
-      text: "Gold is packed beneath an idol whose eyes follow every breath.",
+      text: "Coins spill from a crack in the idol’s belly. Its eyes follow your hand.",
       choices: [
         { id: "plunder", label: "Plunder", detail: "Gain 44g and become Frail for 2 enemy turns.", effects: { pendingGold: 44, playerStatus: { id: "frail", turns: 2, potency: 2 } } },
         { id: "shatter", label: "Shatter It", detail: "Gain Guardian's Oath and 1 Renown.", effects: { boon: "guardian-oath", renown: 1 } },
@@ -293,20 +316,20 @@
       id: "waystone",
       regionId: "verdant-woods",
       name: "Frontier Waystone",
-      text: "Names of vanished expeditions glow across a split standing stone.",
+      text: "Names of missing patrols cover both faces of a split stone. Someone keeps coming back to carve the dates.",
       choices: [
-        { id: "remember", label: "Read the Names", detail: "Heal 15% and gain 1 Focus.", effects: { healPercent: 0.15, focus: 1 } },
-        { id: "vow", label: "Make a Vow", detail: "Gain Scavenger's Luck; elites are more likely.", effects: { boon: "scavenger-luck", eliteChance: 0.12 } },
+        { id: "remember", label: "Read the Names", detail: "Heal 15% HP. Gain 1 Focus.", effects: { healPercent: 0.15, focus: 1 } },
+        { id: "vow", label: "Make a Vow", detail: "Gain Scavenger’s Luck. You’re more likely to meet elites.", effects: { boon: "scavenger-luck", eliteChance: 0.12 } },
       ],
     },
     {
       id: "battlefield",
       regionId: "verdant-woods",
       name: "Forgotten Battlefield",
-      text: "Broken shields and rusted standards lie where the forest refuses to grow.",
+      text: "An old shield sticks out of the mud. When you pull it free, you find a fang driven clean through the iron.",
       choices: [
         { id: "salvage", label: "Salvage", detail: "Gain 3 Iron and 1 Fang. Lose 6 HP.", effects: { damage: 6, materials: { iron: 3, fang: 1 } } },
-        { id: "train", label: "Study the Fallen", detail: "Gain Stone Skin and 1 Focus.", effects: { boon: "stone-skin", focus: 1 } },
+        { id: "train", label: "Study the Fallen", detail: "Gain 1 Focus and Stone Skin.", effects: { boon: "stone-skin", focus: 1 } },
       ],
     },
   ];
@@ -316,9 +339,9 @@
       id: "frost-brazier",
       regionId: "frostpeak-bastion",
       name: "Last Ember Brazier",
-      text: "A fortress brazier shelters one stubborn coal beneath a shell of blue ice.",
+      text: "Under the ice in the brazier, one coal still glows. A peddler offers you kindling for 12 gold.",
       choices: [
-        { id: "kindle", label: "Kindle the Coal", detail: "Pay 12 pending gold; remove 3 Cold and gain Stone Skin.", effects: { pendingGold: -12, coldDelta: -3, boon: "stone-skin" } },
+        { id: "kindle", label: "Kindle the Coal", detail: "Pay 12 gold from your pack to remove 3 Cold and gain Stone Skin.", effects: { pendingGold: -12, coldDelta: -3, boon: "stone-skin" } },
         { id: "warm-rations", label: "Warm the Rations", detail: "Heal 18% HP and remove 1 Cold.", effects: { healPercent: 0.18, coldDelta: -1 } },
       ],
     },
@@ -326,19 +349,19 @@
       id: "icebound-armory",
       regionId: "frostpeak-bastion",
       name: "Icebound Armory",
-      text: "Racks of rimesteel wait behind a door split by glacier pressure.",
+      text: "Ice has forced the armory door off its hinges. Rime coats the spearheads so thickly that the rack bows under their weight.",
       choices: [
-        { id: "take-arms", label: "Strip the arms", detail: "Gain 3 Rime and 1 Cold.", effects: { materials: { rime: 3 }, coldDelta: 1 } },
-        { id: "strip-racks", label: "Strip the Racks", detail: "Gain 3 Iron and 2 Rime Crystal.", effects: { materials: { iron: 3, rime: 2 } } },
+        { id: "take-arms", label: "Strip the arms", detail: "Pack 3 Rime Crystal and gain 1 Cold.", effects: { materials: { rime: 3 }, coldDelta: 1 } },
+        { id: "strip-racks", label: "Strip the Racks", detail: "Pack 3 Iron and 2 Rime Crystal.", effects: { materials: { iron: 3, rime: 2 } } },
       ],
     },
     {
       id: "stranded-cohort",
       regionId: "frostpeak-bastion",
       name: "Stranded Cohort",
-      text: "Three exhausted outriders huddle beneath shields crusted white with frost.",
+      text: "Three outriders crouch behind a wall of shields. “We crossed the pass this morning. Come out of the wind. I’ll draw you a map.”",
       choices: [
-        { id: "share-tonic", label: "Share a Potion", detail: "Spend 1 potion; gain 2 Renown and remove 1 Cold.", effects: { potion: -1, renown: 2, coldDelta: -1 } },
+        { id: "share-tonic", label: "Share a Potion", detail: "Spend 1 Supply Kit to gain 2 Renown and remove 1 Cold.", effects: { potion: -1, renown: 2, coldDelta: -1 } },
         { id: "learn-route", label: "Learn Their Route", detail: "Begin the next fight at full Focus.", effects: { setFocus: 3 } },
       ],
     },
@@ -346,20 +369,20 @@
       id: "avalanche-pass",
       regionId: "frostpeak-bastion",
       name: "Avalanche Pass",
-      text: "The mountain cracks overhead. A wall of powder begins to move across the road.",
+      text: "A crack runs across the snow above you. There’s cover under a ledge, but a purse lies in the open, just within reach.",
       choices: [
         { id: "take-shelter", label: "Take Shelter", detail: "Remove 1 Cold and gain Guardian's Oath.", effects: { coldDelta: -1, boon: "guardian-oath" } },
-        { id: "outrun", label: "Outrun It", detail: "Suffer 7 damage; gain 28 pending gold and 1 Cold.", effects: { damage: 7, pendingGold: 28, coldDelta: 1 } },
+        { id: "outrun", label: "Outrun It", detail: "Pack 28 gold and gain 1 Cold. Suffer 7 damage.", effects: { damage: 7, pendingGold: 28, coldDelta: 1 } },
       ],
     },
     {
       id: "oath-bell",
       regionId: "frostpeak-bastion",
       name: "Bell of the White Oath",
-      text: "A cracked bronze bell sounds without moving, calling the strongest wardens still awake.",
+      text: "A bell rings high on the wall. From the guardroom below, you hear the scrape of chairs and the clatter of steel.",
       choices: [
-        { id: "answer", label: "Answer the Bell", detail: "Gain Keen Edge and Quick Blood; elites become much more likely.", effects: { boons: ["keen-edge", "quick-blood"], eliteChance: 0.2 } },
-        { id: "silence", label: "Muffle the Bell", detail: "Gain 18 pending gold and remove 2 Cold.", effects: { pendingGold: 18, coldDelta: -2 } },
+        { id: "answer", label: "Answer the Bell", detail: "Gain Keen Edge and Quick Blood. You’re much more likely to meet elites.", effects: { boons: ["keen-edge", "quick-blood"], eliteChance: 0.2 } },
+        { id: "silence", label: "Muffle the Bell", detail: "Pack 18 gold and remove 2 Cold.", effects: { pendingGold: 18, coldDelta: -2 } },
       ],
     }
   );
@@ -369,49 +392,49 @@
       id: "glass-oasis",
       regionId: "sunscar-wastes",
       name: "Glass Oasis",
-      text: "A mirror-bright pool survives beneath a canopy of fused sandstone.",
+      text: "A sheet of glass shades the last pool in the oasis. Sunshards grow along its rim.",
       choices: [
         { id: "drink-deep", label: "Drink Deep", detail: "Heal 24% HP and reduce Heat by 2.", effects: { healPercent: 0.24, heatDelta: -2 } },
-        { id: "harvest-glass", label: "Harvest the Rim", detail: "Gain 3 Sunshard and Quick Blood; gain 1 Heat.", effects: { materials: { sunshard: 3 }, boon: "quick-blood", heatDelta: 1 } },
+        { id: "harvest-glass", label: "Harvest the Rim", detail: "Pack 3 Sunshard and gain Quick Blood. Heat rises by 1.", effects: { materials: { sunshard: 3 }, boon: "quick-blood", heatDelta: 1 } },
       ],
     },
     {
       id: "caravan-duel",
       regionId: "sunscar-wastes",
       name: "Caravan Duel",
-      text: "A masked caravan champion offers safe passage to anyone who can answer one clean exchange.",
+      text: "A caravan guard sets a purse on the sand and draws a line with a sword. “One pass for the purse. Or we can talk about what’s in your waterskin.”",
       choices: [
-        { id: "accept-duel", label: "Accept the Duel", detail: "Suffer 9 damage; gain Keen Edge and 34 pending gold.", effects: { damage: 9, pendingGold: 34, boon: "keen-edge" } },
-        { id: "trade-water", label: "Trade Water", detail: "Spend 1 kit for 3 Sunshard.", effects: { potion: -1, materials: { sunshard: 3 } } },
+        { id: "accept-duel", label: "Accept the Duel", detail: "Gain Keen Edge and pack 34 gold. Suffer 9 damage.", effects: { damage: 9, pendingGold: 34, boon: "keen-edge" } },
+        { id: "trade-water", label: "Trade Water", detail: "Trade 1 Supply Kit for 3 Sunshard.", effects: { potion: -1, materials: { sunshard: 3 } } },
       ],
     },
     {
       id: "buried-observatory",
       regionId: "sunscar-wastes",
       name: "Buried Observatory",
-      text: "A brass lens turns beneath the dunes, still tracking a star invisible by day.",
+      text: "A brass ring turns in the sand. Brush the lens clean and you can see a star in the midday sky.",
       choices: [
-        { id: "align-lens", label: "Align the Lens", detail: "Gain full Focus and 2 Renown; elites become more likely.", effects: { setFocus: 3, renown: 2, eliteChance: 0.15 } },
-        { id: "strip-brass", label: "Strip the Brass", detail: "Gain 3 Iron, 2 Sunshard, and 18 pending gold.", effects: { materials: { iron: 3, sunshard: 2 }, pendingGold: 18 } },
+        { id: "align-lens", label: "Align the Lens", detail: "Gain full Focus and 2 Renown. You’re more likely to meet elites.", effects: { setFocus: 3, renown: 2, eliteChance: 0.15 } },
+        { id: "strip-brass", label: "Strip the Brass", detail: "Pack 3 Iron, 2 Sunshard and 18 gold.", effects: { materials: { iron: 3, sunshard: 2 }, pendingGold: 18 } },
       ],
     },
     {
       id: "singing-dunes",
       regionId: "sunscar-wastes",
       name: "Singing Dunes",
-      text: "Wind across a field of glass grains turns the whole valley into a warning horn.",
+      text: "The dunes hum as loose glass slides down their slopes. A low note sounds where the wind has uncovered a cool path.",
       choices: [
         { id: "follow-harmony", label: "Follow the Harmony", detail: "Reduce Heat by 2 and gain Guardian's Oath.", effects: { heatDelta: -2, boon: "guardian-oath" } },
-        { id: "race-wind", label: "Race the Wind", detail: "Gain 42 pending gold and Scavenger's Luck; gain 2 Heat.", effects: { pendingGold: 42, boon: "scavenger-luck", heatDelta: 2 } },
+        { id: "race-wind", label: "Race the Wind", detail: "Pack 42 gold and gain Scavenger’s Luck. Heat rises by 2.", effects: { pendingGold: 42, boon: "scavenger-luck", heatDelta: 2 } },
       ],
     },
     {
       id: "sunken-menagerie",
       regionId: "sunscar-wastes",
       name: "Sunken Menagerie",
-      text: "Golden cages protrude from the sand around tracks too large for any caravan beast.",
+      text: "Only the tops of the cages show above the sand. The bars of the largest one bend outwards. Something inside is dragging a chain.",
       choices: [
-        { id: "open-cage", label: "Open the Largest Cage", detail: "Pack 4 Sunshard. The next elite chance rises sharply.", effects: { materials: { sunshard: 4 }, eliteChance: 0.25 } },
+        { id: "open-cage", label: "Open the Largest Cage", detail: "Pack 4 Sunshard. Elites are much more likely in the next eligible fight.", effects: { materials: { sunshard: 4 }, eliteChance: 0.25 } },
         { id: "salvage-chain", label: "Salvage the Chain", detail: "Gain 4 Iron and Stone Skin.", effects: { materials: { iron: 4 }, boon: "stone-skin" } },
       ],
     }
@@ -422,9 +445,9 @@
       id: "falling-star-scriptorium",
       regionId: "astral-archive",
       name: "Scriptorium of Falling Stars",
-      text: "Comet fragments scratch new constellations across blank folios while unseen scribes whisper corrections.",
+      text: "A speck of burning rock skates across an open book, tracing a map of the stars. “You missed one,” whispers a voice at your elbow.",
       choices: [
-        { id: "copy-constellation", label: "Copy the Constellation", detail: "Gain 3 Void Ink and full Focus; suffer 7 damage from the burning script.", effects: { materials: { voidink: 3 }, setFocus: 3, damage: 7 } },
+        { id: "copy-constellation", label: "Copy the Constellation", detail: "Pack 3 Void Ink. Gain full Focus. Suffer 7 damage from the burning script.", effects: { materials: { voidink: 3 }, setFocus: 3, damage: 7 } },
         { id: "close-folio", label: "Close the Folio", detail: "Heal 18% HP and gain Stone Skin.", effects: { healPercent: 0.18, boon: "stone-skin" } },
       ],
     },
@@ -432,29 +455,29 @@
       id: "index-of-the-dead",
       regionId: "astral-archive",
       name: "Index of the Dead",
-      text: "A brass card catalogue contains one drawer for every explorer who entered the Archive and never returned.",
+      text: "The brass drawers bear the names of explorers who never came back. A clerk slides a new card into place. It has your name on it.",
       choices: [
-        { id: "read-own-card", label: "Read Your Card", detail: "Gain 2 Renown and Quick Blood; elites become more likely.", effects: { renown: 2, boon: "quick-blood", eliteChance: 0.18 } },
-        { id: "erase-name", label: "Erase Your Name", detail: "Spend 1 potion to reroll the regional Law and gain 20 pending gold.", effects: { potion: -1, lawReroll: true, pendingGold: 20 } },
+        { id: "read-own-card", label: "Read Your Card", detail: "Gain 2 Renown and Quick Blood. You’re more likely to meet elites.", effects: { renown: 2, boon: "quick-blood", eliteChance: 0.18 } },
+        { id: "erase-name", label: "Erase Your Name", detail: "Spend 1 Supply Kit to draw another Law and pack 20 gold.", effects: { potion: -1, lawReroll: true, pendingGold: 20 } },
       ],
     },
     {
       id: "last-loan-desk",
       regionId: "astral-archive",
       name: "The Last Loan Desk",
-      text: "A patient librarian offers objects that have not been invented yet, each stamped with yesterday's return date.",
+      text: "“Due yesterday,” says the librarian, tapping a wet ink stamp. “I don’t care when you borrowed it.” The book is dated next spring.",
       choices: [
-        { id: "borrow-relic", label: "Gather Ink", detail: "Pack 4 Void Ink. The next elite chance rises sharply.", effects: { materials: { voidink: 4 }, eliteChance: 0.24 } },
-        { id: "pay-fine", label: "Pay the Fine", detail: "Lose 24 pending gold; heal 25% HP and gain 1 Focus.", effects: { pendingGold: -24, healPercent: 0.25, focus: 1 } },
+        { id: "borrow-relic", label: "Gather Ink", detail: "Pack 4 Void Ink. Elites are much more likely in the next eligible fight.", effects: { materials: { voidink: 4 }, eliteChance: 0.24 } },
+        { id: "pay-fine", label: "Pay the Fine", detail: "Pay 24 gold from your pack. Heal 25% HP. Gain 1 Focus.", effects: { pendingGold: -24, healPercent: 0.25, focus: 1 } },
       ],
     },
     {
       id: "censored-wing",
       regionId: "astral-archive",
       name: "The Censored Wing",
-      text: "Black bars float between the shelves, swallowing whole rooms whenever their forbidden titles are spoken.",
+      text: "A reader sounds out a title under a smear of black ink. The shelf vanishes, taking the reader with it. One word is still legible.",
       choices: [
-        { id: "speak-title", label: "Speak a Hidden Title", detail: "Suffer 12 damage; gain 4 Void Ink and Keen Edge.", effects: { damage: 12, materials: { voidink: 4 }, boon: "keen-edge" } },
+        { id: "speak-title", label: "Speak a Hidden Title", detail: "Pack 4 Void Ink and gain Keen Edge. Suffer 12 damage.", effects: { damage: 12, materials: { voidink: 4 }, boon: "keen-edge" } },
         { id: "walk-margins", label: "Walk the Margins", detail: "Choose a new regional Law and gain Guardian's Oath.", effects: { lawChoice: true, boon: "guardian-oath" } },
       ],
     },
@@ -462,20 +485,20 @@
       id: "living-marginalia",
       regionId: "astral-archive",
       name: "Living Marginalia",
-      text: "Tiny ink knights duel in the page borders, wagering footnotes and punctuation on every exchange.",
+      text: "Two ink knights fence along the edge of a page. “A second!” cries the one with an asterisk on his shield. His opponent offers you the purse to call it a draw.",
       choices: [
-        { id: "champion-asterisk", label: "Champion the Asterisk", detail: "Gain Keen Edge and Scavenger's Luck; gain 1 Focus.", effects: { boons: ["keen-edge", "scavenger-luck"], focus: 1 } },
-        { id: "settle-duel", label: "Settle the Duel", detail: "Gain 36 pending gold, 2 Iron, and 2 Void Ink.", effects: { pendingGold: 36, materials: { iron: 2, voidink: 2 } } },
+        { id: "champion-asterisk", label: "Champion the Asterisk", detail: "Gain 1 Focus, Keen Edge and Scavenger’s Luck.", effects: { boons: ["keen-edge", "scavenger-luck"], focus: 1 } },
+        { id: "settle-duel", label: "Settle the Duel", detail: "Pack 36 gold, 2 Iron and 2 Void Ink.", effects: { pendingGold: 36, materials: { iron: 2, voidink: 2 } } },
       ],
     },
     {
       id: "silent-reading-room",
       regionId: "astral-archive",
       name: "Silent Reading Room",
-      text: "Within a sphere of perfect silence, wounds forget they were ever written and hostile laws briefly lose their names.",
+      text: "Even your boots fall silent on the reading room tiles. On the desk, a pen rests beside a copy of the Law. Your cuts begin to close.",
       choices: [
         { id: "rest-in-silence", label: "Rest in Silence", detail: "Heal 32% HP and remove hostile player statuses.", effects: { healPercent: 0.32, cleansePlayerStatuses: true } },
-        { id: "annotate-law", label: "Annotate the Law", detail: "Reroll the regional Law, gain full Focus, and take 28 pending gold.", effects: { lawReroll: true, setFocus: 3, pendingGold: 28 } },
+        { id: "annotate-law", label: "Annotate the Law", detail: "Draw another Law and pack 28 gold. Gain full Focus.", effects: { lawReroll: true, setFocus: 3, pendingGold: 28 } },
       ],
     }
   );
@@ -485,7 +508,7 @@
   const specialistEvents = [
     {
       id: "fallen-gate", specialist: "vanguard", name: "The Fallen Gate",
-      text: "A rusted gate pins a cart across the old road. Garran slips a Breaching Bar beneath the loose hinge. The sentries on the other side have not seen the patrol.",
+      text: "A rusted gate pins a cart across the old road. Garran slips the Breaching Bar under a loose hinge. Beyond the bars, the sentries are changing watch. There’s time to force a way through or pry the iron free.",
       choices: [
         { id: "breach", label: "Breach the Gate", detail: "Sunder all foes for three rounds and gain 24 Fury." },
         { id: "hinges", label: "Salvage the Hinges", detail: "Pack 4 Iron. The noise charges every foe.", effects: { materials: { iron: 4 }, charged: true } },
@@ -493,57 +516,57 @@
     },
     {
       id: "double-trail", specialist: "ranger", name: "The Double Trail",
-      text: "Rowan spots fresh tracks through the Trail Lens. A patrol is circling back to collect its pay.",
+      text: "Rowan studies two sets of prints through the Trail Lens. “Same boots, coming and going. They’ll be back for the payroll.”",
       choices: [
-        { id: "ambush", label: "Spring an Ambush", detail: "Hit each foe for 15% of max HP, Shield first. Drain all enemy Energy." },
+        { id: "ambush", label: "Spring an Ambush", detail: "Hit every foe for 15% of its max HP. Shields absorb damage first. Drain all enemy Energy." },
         { id: "payroll", label: "Snatch the Payroll", detail: "Add 40 gold to the pack.", effects: { pendingGold: 40, charged: true } },
       ],
     },
     {
       id: "broken-cart", specialist: "warden", name: "The Broken Cart",
-      text: "Mara can anchor her Folding Barricade to a stranded supply cart. Its escort is close behind.",
+      text: "A supply cart has lost a wheel at the crossing. Mara sets the Folding Barricade against the axle. The escort is already on its way back.",
       choices: [
-        { id: "hold", label: "Hold the Crossing", detail: "Refill every standing ally’s Shield and grant them 16 Energy." },
+        { id: "hold", label: "Hold the Crossing", detail: "Refill each standing ally’s Guard. Each gains 16 Energy unless they use Mana." },
         { id: "strip", label: "Strip the Cart", detail: "Pack 4 Iron and 22 gold.", effects: { materials: { iron: 4 }, pendingGold: 22, charged: true } },
       ],
     },
     {
       id: "glass-knot", specialist: "arcanist", name: "The Glass Knot",
-      text: "Ilyan’s Rune Prism catches a thread of light. A single knot binds the enemy wards together.",
+      text: "Ilyan turns the Rune Prism until the wards come into view. “See that knot? Pull one thread and every Shield comes apart.”",
       choices: [
-        { id: "unravel", label: "Unravel the Wards", detail: "Strip every enemy Shield and leave all foes Exposed for the opening rounds." },
+        { id: "unravel", label: "Unravel the Wards", detail: "Break every enemy Shield and Expose all foes at the start of the fight." },
         { id: "crystallize", label: "Crystallize the Knot", detail: "Gain Keen Edge and pack 2 Ember.", effects: { boon: "keen-edge", materials: { ember: 2 }, charged: true } },
       ],
     },
     {
       id: "last-bandage", specialist: "medic", name: "A Moment to Breathe",
-      text: "Sable unrolls the Rescue Satchel beside an abandoned aid station. Someone is coming back for the supplies.",
+      text: "Sable opens the Rescue Satchel on a field hospital cot. “Time for one dressing, if we’re quick.” Boots crunch on the gravel outside.",
       choices: [
-        { id: "triage", label: "Tend the Wounded", detail: "Revive or heal the weakest ally for 45% HP before regional effects. Grant them 30 Energy." },
+        { id: "triage", label: "Tend the Wounded", detail: "Heal the most injured standing ally for 45% of max HP before regional effects. They gain 30 Energy unless they use Mana." },
         { id: "supplies", label: "Gather Supplies", detail: "Gain Deep Reserves and pack 3 Hide.", effects: { boon: "deep-reserves", materials: { hide: 3 }, charged: true } },
       ],
     },
     {
       id: "first-blood-wager", specialist: "duelist", name: "The Opening Wager",
-      text: "Vey flips a Challenge Token. The enemy champion steps forward while the others lay out their bets.",
+      text: "Vey tosses a Challenge Token at the champion’s feet. While the two square up, the others pile their stakes on a cloak.",
       choices: [
-        { id: "feint", label: "Feint and Strike", detail: "Hit the toughest foe for 40% of max HP, Shield first." },
+        { id: "feint", label: "Feint and Strike", detail: "Hit the toughest foe for 40% of its max HP. Its Shield absorbs damage first." },
         { id: "stakes", label: "Sweep the Stakes", detail: "Pack 3 Fang and 30 gold.", effects: { materials: { fang: 3 }, pendingGold: 30, charged: true } },
       ],
     },
     {
       id: "toll-song", specialist: "cantor", name: "The Toll Song",
-      text: "Orin’s Echo Pipe finds the note that opens a toll box. A quieter refrain could rally the squad unseen.",
+      text: "Orin plays a low note on the Echo Pipe. The squad falls into step. A note higher and the lock on the toll box starts to turn.",
       choices: [
-        { id: "refrain", label: "Play the Refrain", detail: "Grant every standing ally 36 Energy before battle." },
+        { id: "refrain", label: "Play the Refrain", detail: "Give each standing ally 36 Energy. This won’t restore Mana." },
         { id: "toll", label: "Sound the Toll", detail: "Gain Quick Blood and pack 25 gold.", effects: { boon: "quick-blood", pendingGold: 25, charged: true } },
       ],
     },
     {
       id: "quick-distillation", specialist: "alchemist", name: "A Hasty Distillation",
-      text: "Nim pours a shimmering spring into the Still Flask. A slow boil yields medicine. A flash boil draws a crowd.",
+      text: "Nim fills the Still Flask at a spring. “Give me a minute and I can brew a tonic. Any faster and they’ll see the steam.”",
       choices: [
-        { id: "distill", label: "Brew a Tonic", detail: "Refill 1 Supply Kit. If already full, grant all standing allies 24 Energy instead." },
+        { id: "distill", label: "Brew a Tonic", detail: "Replenish 1 Supply Kit. If you already have as many as you can carry, standing allies gain 24 Energy instead. This won’t restore Mana." },
         { id: "flash", label: "Flash Boil", detail: "Pack 2 Ember, 2 Iron and 20 gold.", effects: { materials: { ember: 2, iron: 2 }, pendingGold: 20, charged: true } },
       ],
     },
@@ -551,14 +574,14 @@
 
   const achievements = [
     { id: "first-blood", name: "First Blood", description: "Defeat your first enemy.", target: 1, rewardRenown: 1 },
-    { id: "safe-hands", name: "Safe Hands", description: "Complete five extractions.", target: 5, rewardRenown: 2 },
+    { id: "safe-hands", name: "Safe Hands", description: "Bring five patrols home safely. Cancelled patrols don’t count.", target: 5, rewardRenown: 2 },
     { id: "guardian-fallen", name: "Guardian Fallen", description: "Defeat the Wyvern Guardian.", target: 1, rewardRenown: 3 },
     { id: "white-siege", name: "The White Siege", description: "Defeat the Rimebound Castellan.", target: 1, rewardRenown: 4 },
     { id: "glass-pilgrim", name: "Glass Pilgrim", description: "Defeat the Gilded Devourer.", target: 1, rewardRenown: 5 },
     { id: "untouched", name: "Untouched", description: "Win a boss fight without taking damage.", target: 1, rewardRenown: 4 },
     { id: "elite-hunter", name: "Elite Hunter", description: "Defeat ten elite enemies.", target: 10, rewardRenown: 3 },
-    { id: "wayfarer", name: "Wayfarer", description: "Resolve eight distinct expedition events.", target: 8, rewardRenown: 3 },
-    { id: "arsenal", name: "Arsenal", description: "Own 20 different gear designs over time.", target: 20, rewardRenown: 3 },
+    { id: "wayfarer", name: "Wayfarer", description: "Resolve eight different discoveries.", target: 8, rewardRenown: 3 },
+    { id: "arsenal", name: "Arsenal", description: "Collect 20 different gear designs. You don’t have to keep every piece.", target: 20, rewardRenown: 3 },
     { id: "master-smith", name: "Master Smith", description: "Craft fifteen items.", target: 15, rewardRenown: 3 },
     { id: "living-index", name: "The Living Index", description: "Defeat the Unwritten King in the Astral Archive.", target: 1, rewardRenown: 6 },
     { id: "six-impossible-laws", name: "Six Impossible Laws", description: "Win encounters under all six Laws of the Astral Archive.", target: 6, rewardRenown: 5 },
@@ -568,21 +591,21 @@
     {
       id: "law-red-ink",
       name: "The Law of Red Ink",
-      description: "Every wound becomes an edit: all combatants deal more damage, and caution loses its authority.",
+      description: "Your squad deals 18% more damage. Enemies deal 15% more.",
       playerDamageMultiplier: 1.18,
       enemyDamageMultiplier: 1.15,
     },
     {
       id: "law-generous-margin",
       name: "The Law of the Generous Margin",
-      description: "The Archive leaves space for improvisation, granting extra Focus whenever Focus is earned.",
+      description: "Heroes gain 12 extra Energy whenever Energy is earned. Mana is unchanged. Enemies deal 8% more damage.",
       focusGainBonus: 1,
       enemyDamageMultiplier: 1.08,
     },
     {
       id: "law-bound-mercies",
       name: "The Law of Bound Mercies",
-      description: "Restoration is amplified, but every blessing and affliction lingers one turn beyond its proper ending.",
+      description: "Healing restores 35% more HP. Timed conditions last one extra round.",
       healingMultiplier: 1.35,
       statusDurationBonus: 1,
     },
@@ -596,7 +619,7 @@
     {
       id: "law-recursive-index",
       name: "The Law of the Recursive Index",
-      description: "Every condition cites itself, extending all timed statuses while rewarding disciplined Focus play.",
+      description: "Conditions last one extra round. Each Energy gain adds 12 more, except for Mana. Healing restores 10% less HP.",
       statusDurationBonus: 1,
       focusGainBonus: 1,
       healingMultiplier: 0.9,
@@ -604,7 +627,7 @@
     {
       id: "law-quiet-catalogue",
       name: "The Law of the Quiet Catalogue",
-      description: "Violence is muted and healing is rationed until the correct ending can be found.",
+      description: "Your squad deals 12% less damage and enemies deal 14% less. Healing restores 25% less HP.",
       playerDamageMultiplier: 0.88,
       enemyDamageMultiplier: 0.86,
       healingMultiplier: 0.75,
@@ -613,62 +636,62 @@
 
   const quests = [
     {
-      id: "frostpeak-patrol", name: "Hold the White Road", description: "Defeat 8 enemies in Frostpeak Bastion.",
+      id: "frostpeak-patrol", name: "Hold the White Road", description: "Defeat 8 enemies in Frostpeak Bastion so the outriders can use the pass.",
       type: "kills", target: 8, regionId: "frostpeak-bastion", unlockRegionId: "frostpeak-bastion",
       rewardGold: 90, rewardMaterials: { iron: 2, rime: 3 }, rewardRenown: 1,
     },
     {
-      id: "frostpeak-witness", name: "Voices in the Whiteout", description: "Resolve 3 Frostpeak discoveries.",
+      id: "frostpeak-witness", name: "Voices in the Whiteout", description: "Resolve 3 Frostpeak discoveries. The outriders need news from the far side of the pass.",
       type: "events", target: 3, regionId: "frostpeak-bastion", unlockRegionId: "frostpeak-bastion",
       rewardGold: 80, rewardMaterials: { fang: 2, rime: 2 },
     },
     {
-      id: "frostpeak-siege", name: "Break the White Siege", description: "Defeat the Rimebound Castellan.",
+      id: "frostpeak-siege", name: "Break the White Siege", description: "Defeat the Rimebound Castellan at the top of Frostpeak Bastion.",
       type: "bosses", target: 1, regionId: "frostpeak-bastion", enemyId: "rimebound-castellan", unlockRegionId: "frostpeak-bastion",
       rewardGold: 150, rewardMaterials: { iron: 4, rime: 5 },
     },
     {
-      id: "sunscar-pilgrims", name: "Guard the Glass Pilgrims", description: "Defeat 10 enemies in the Sunscar Wastes.",
+      id: "sunscar-pilgrims", name: "Guard the Glass Pilgrims", description: "Defeat 10 enemies in the Sunscar Wastes. The pilgrims need a clear road to the oasis.",
       type: "kills", target: 10, regionId: "sunscar-wastes", unlockRegionId: "sunscar-wastes",
       rewardGold: 125, rewardMaterials: { hide: 2, sunshard: 4 }, rewardRenown: 1,
     },
     {
-      id: "sunscar-songs", name: "Songs Beneath the Sand", description: "Resolve 3 Sunscar discoveries.",
+      id: "sunscar-songs", name: "Songs Beneath the Sand", description: "Resolve 3 Sunscar discoveries. The caravan wants to know what’s making the dunes sing.",
       type: "events", target: 3, regionId: "sunscar-wastes", unlockRegionId: "sunscar-wastes",
       rewardGold: 115, rewardMaterials: { ember: 2, sunshard: 3 },
     },
     {
-      id: "sunscar-crown", name: "Shatter the Crown of Noon", description: "Defeat the Gilded Devourer.",
+      id: "sunscar-crown", name: "Shatter the Crown of Noon", description: "Defeat the Gilded Devourer at the Crown of Noon.",
       type: "bosses", target: 1, regionId: "sunscar-wastes", enemyId: "gilded-devourer", unlockRegionId: "sunscar-wastes",
       rewardGold: 210, rewardMaterials: { fang: 3, sunshard: 6 }, rewardRenown: 2,
     },
     {
-      id: "astral-footnotes", name: "Collect the Living Footnotes", description: "Defeat 12 enemies in the Astral Archive.",
+      id: "astral-footnotes", name: "Collect the Living Footnotes", description: "Defeat 12 enemies in the Astral Archive. The scribes need room to work.",
       type: "kills", target: 12, regionId: "astral-archive", unlockRegionId: "astral-archive",
       rewardGold: 180, rewardMaterials: { rime: 2, sunshard: 2, voidink: 5 }, rewardRenown: 1,
     },
     {
-      id: "astral-contradictions", name: "Catalogue Contradictions", description: "Resolve 4 Astral Archive discoveries.",
+      id: "astral-contradictions", name: "Catalogue Contradictions", description: "Resolve 4 Astral Archive discoveries. The librarian keeps a separate file for things that shouldn’t exist.",
       type: "events", target: 4, regionId: "astral-archive", unlockRegionId: "astral-archive",
       rewardGold: 175, rewardMaterials: { ember: 3, voidink: 5 },
     },
     {
-      id: "astral-last-word", name: "Write the Last Word", description: "Defeat the Unwritten King.",
+      id: "astral-last-word", name: "Write the Last Word", description: "Defeat the Unwritten King in the last chapter of the Astral Archive.",
       type: "bosses", target: 1, regionId: "astral-archive", enemyId: "unwritten-king", unlockRegionId: "astral-archive",
       rewardGold: 320, rewardMaterials: { rime: 3, sunshard: 3, voidink: 9 }, rewardRenown: 3,
     },
     {
-      id: "elite-contract", name: "No Ordinary Quarry", description: "Defeat 10 elite enemies across the frontier.",
+      id: "elite-contract", name: "No Ordinary Quarry", description: "Defeat 10 elite enemies. Elites from any region count.",
       type: "elites", target: 10, unlockRenown: 6,
       rewardGold: 160, rewardMaterials: { iron: 4, ember: 3 }, rewardRenown: 2,
     },
     {
-      id: "bastion-clears", name: "Hold the Pass", description: "Clear Frostpeak Bastion 3 times.",
+      id: "bastion-clears", name: "Hold the Pass", description: "Defeat the Castellan’s group 3 times in Frostpeak Bastion. Each victory counts when you return safely.",
       type: "clears", target: 3, regionId: "frostpeak-bastion", unlockRenown: 6,
       rewardGold: 240, rewardMaterials: { rime: 3, sunshard: 3, voidink: 2 }, rewardRenown: 3,
     },
     {
-      id: "archive-clears", name: "Keepers of the Archive", description: "Clear the Astral Archive 3 times.",
+      id: "archive-clears", name: "Keepers of the Archive", description: "Defeat the King’s group 3 times in the Astral Archive. Return safely to have the victories recorded.",
       type: "clears", target: 3, regionId: "astral-archive", unlockRegionId: "astral-archive", unlockRenown: 18,
       rewardGold: 420, rewardMaterials: { ember: 5, rime: 4, sunshard: 4, voidink: 5 }, rewardRenown: 5,
     },
@@ -676,42 +699,42 @@
 
   const enemies = [
     {
-      id: "icefang-lynx", name: "Icefang Lynx", regionId: "frostpeak-bastion", depths: [1],
+      id: "icefang-lynx", name: "Icefang Lynx", initiative: 16, regionId: "frostpeak-bastion", depths: [1],
       hp: 58, attack: [9, 13], gold: [18, 25], materials: { hide: 2, fang: 1, rime: 1 }, color: "#a9ddff",
       artPath: "assets/art/icefang-lynx.png", intentWeights: { quick: 35, strike: 30, multi: 20, heavy: 15 },
     },
     {
-      id: "rime-legionary", name: "Rime Legionary", regionId: "frostpeak-bastion", depths: [1, 2, 3],
+      id: "rime-legionary", name: "Rime Legionary", initiative: 9, regionId: "frostpeak-bastion", depths: [1, 2, 3],
       hp: 64, attack: [10, 14], gold: [20, 28], materials: { iron: 2, rime: 1 }, color: "#9fb6d8",
       artPath: "assets/art/rime-legionary.png", intentWeights: { strike: 30, guard: 25, heavy: 20, multi: 15, enrage: 10 },
     },
     {
-      id: "hailwing-harrier", name: "Hailwing Harrier", regionId: "frostpeak-bastion", depths: [2],
+      id: "hailwing-harrier", name: "Hailwing Harrier", initiative: 9, regionId: "frostpeak-bastion", depths: [2],
       hp: 70, attack: [11, 15], gold: [24, 32], materials: { hide: 1, fang: 2, rime: 1 }, color: "#d8f1ff",
       artPath: "assets/art/hailwing-harrier.png", intentWeights: { quick: 25, multi: 30, strike: 20, heavy: 15, hex: 10 },
     },
     {
-      id: "frost-seer", name: "Frost Seer", regionId: "frostpeak-bastion", depths: [2, 3],
+      id: "frost-seer", name: "Frost Seer", initiative: 9, regionId: "frostpeak-bastion", depths: [2, 3],
       hp: 74, attack: [10, 16], gold: [26, 35], materials: { fang: 1, ember: 1, rime: 2 }, color: "#bdafff",
       artPath: "assets/art/frost-seer.png", intentWeights: { hex: 25, mend: 20, strike: 20, enrage: 15, heavy: 20 },
     },
     {
-      id: "glacier-brute", name: "Glacier Brute", regionId: "frostpeak-bastion", depths: [3, 4],
+      id: "glacier-brute", name: "Glacier Brute", initiative: 6, regionId: "frostpeak-bastion", depths: [3, 4],
       hp: 88, attack: [13, 18], gold: [31, 42], materials: { hide: 2, iron: 2, rime: 2 }, color: "#7cc7e8",
       artPath: "assets/art/glacier-brute.png", intentWeights: { heavy: 35, strike: 25, guard: 20, enrage: 15, quick: 5 },
     },
     {
-      id: "blackice-revenant", name: "Blackice Revenant", regionId: "frostpeak-bastion", depths: [3, 4],
+      id: "blackice-revenant", name: "Blackice Revenant", initiative: 9, regionId: "frostpeak-bastion", depths: [3, 4],
       hp: 82, attack: [12, 18], gold: [32, 44], materials: { iron: 3, ember: 1, rime: 2 }, color: "#6684b5",
       artPath: "assets/art/blackice-revenant.png", intentWeights: { strike: 25, hex: 20, guard: 20, heavy: 20, mend: 15 },
     },
     {
-      id: "whiteout-warden", name: "Whiteout Warden", regionId: "frostpeak-bastion", depths: [4],
+      id: "whiteout-warden", name: "Whiteout Warden", initiative: 9, regionId: "frostpeak-bastion", depths: [4],
       hp: 104, attack: [14, 20], gold: [38, 50], materials: { iron: 3, fang: 2, rime: 3 }, color: "#e7f4ff",
       artPath: "assets/art/whiteout-warden.png", intentWeights: { guard: 25, heavy: 25, multi: 20, hex: 15, enrage: 15 },
     },
     {
-      id: "rimebound-castellan", name: "Rimebound Castellan", regionId: "frostpeak-bastion", depths: [5], boss: true,
+      id: "rimebound-castellan", name: "Rimebound Castellan", initiative: 12, regionId: "frostpeak-bastion", depths: [5], boss: true,
       hp: 154, attack: [15, 22], gold: [55, 72], materials: { iron: 4, fang: 2, ember: 2, rime: 5 }, color: "#9fc5ff",
       artPath: "assets/art/rimebound-castellan.png", intentWeights: { strike: 20, guard: 15, heavy: 25, multi: 15, hex: 10, enrage: 10, mend: 5 },
       phase: { threshold: 0.5, name: "The White Siege", attackMultiplier: 1.15, armor: 1 },
@@ -734,50 +757,50 @@
   ];
 
   const recipes = [
-    { id: "forge-bastion-halberd", name: "Forge Bastion Halberd", description: "A long rimesteel weapon made for the fortress wall.", costGold: 85, materials: { iron: 5, rime: 3 }, createItemId: "bastion-halberd", unlockRegionId: "frostpeak-bastion" },
-    { id: "forge-oathplate", name: "Forge Oathplate", description: "Layered plate that keeps its strength below freezing.", costGold: 95, materials: { hide: 3, iron: 4, rime: 3 }, createItemId: "oathplate", unlockRegionId: "frostpeak-bastion" },
-    { id: "forge-winter-sigil", name: "Forge Winter Sigil", description: "An iceglass focus for disciplined battle magic.", costGold: 80, materials: { fang: 2, ember: 1, rime: 4 }, createItemId: "winter-sigil", unlockRegionId: "frostpeak-bastion" },
-    { id: "forge-white-siege-mail", name: "Forge White Siege Mail", description: "Masterwork armor patterned after the Castellan's guard.", costGold: 150, materials: { hide: 4, iron: 7, ember: 2, rime: 7 }, createItemId: "white-siege-mail", unlockRegionId: "frostpeak-bastion", unlockRenown: 10 },
+    { id: "forge-bastion-halberd", name: "Forge Bastion Halberd", description: "A sentry on the wall can reach a climber several rungs down a ladder.", costGold: 85, materials: { iron: 5, rime: 3 }, createItemId: "bastion-halberd", unlockRegionId: "frostpeak-bastion" },
+    { id: "forge-oathplate", name: "Forge Oathplate", description: "The iron plates overlap like shingles on a guardhouse roof.", costGold: 95, materials: { hide: 3, iron: 4, rime: 3 }, createItemId: "oathplate", unlockRegionId: "frostpeak-bastion" },
+    { id: "forge-winter-sigil", name: "Forge Winter Sigil", description: "Two fangs hold a sliver of iceglass over a live ember.", costGold: 80, materials: { fang: 2, ember: 1, rime: 4 }, createItemId: "winter-sigil", unlockRegionId: "frostpeak-bastion" },
+    { id: "forge-white-siege-mail", name: "Forge White Siege Mail", description: "The Castellan’s guard wore this close weave of rimesteel rings.", costGold: 150, materials: { hide: 4, iron: 7, ember: 2, rime: 7 }, createItemId: "white-siege-mail", unlockRegionId: "frostpeak-bastion", unlockRenown: 10 },
   ];
 
   enemies.push(
     {
-      id: "dune-stalker", name: "Dune Stalker", regionId: "sunscar-wastes", depths: [1],
+      id: "dune-stalker", name: "Dune Stalker", initiative: 16, regionId: "sunscar-wastes", depths: [1],
       hp: 84, attack: [13, 18], gold: [30, 40], materials: { hide: 2, fang: 2, sunshard: 1 }, color: "#d9a441",
       artPath: "assets/art/dune-stalker.png", intentWeights: { quick: 30, strike: 25, multi: 25, heavy: 15, enrage: 5 },
     },
     {
-      id: "sunscar-raider", name: "Sunscar Raider", regionId: "sunscar-wastes", depths: [1, 2, 3],
+      id: "sunscar-raider", name: "Sunscar Raider", initiative: 16, regionId: "sunscar-wastes", depths: [1, 2, 3],
       hp: 90, attack: [14, 19], gold: [32, 43], materials: { hide: 1, iron: 2, sunshard: 1 }, color: "#e7a83e",
       artPath: "assets/art/sunscar-raider.png", intentWeights: { quick: 25, strike: 25, guard: 15, multi: 20, heavy: 15 },
     },
     {
-      id: "glass-scorpion", name: "Glass Scorpion", regionId: "sunscar-wastes", depths: [2],
+      id: "glass-scorpion", name: "Glass Scorpion", initiative: 9, regionId: "sunscar-wastes", depths: [2],
       hp: 102, attack: [14, 20], gold: [36, 48], materials: { hide: 2, fang: 2, sunshard: 2 }, color: "#f2ce63",
       artPath: "assets/art/glass-scorpion.png", intentWeights: { guard: 25, multi: 25, strike: 20, heavy: 20, hex: 10 },
     },
     {
-      id: "mirage-adept", name: "Mirage Adept", regionId: "sunscar-wastes", depths: [2, 3],
+      id: "mirage-adept", name: "Mirage Adept", initiative: 9, regionId: "sunscar-wastes", depths: [2, 3],
       hp: 96, attack: [14, 21], gold: [38, 50], materials: { fang: 1, ember: 2, sunshard: 2 }, color: "#b78ad9",
       artPath: "assets/art/mirage-adept.png", intentWeights: { hex: 25, quick: 15, mend: 15, enrage: 15, strike: 15, heavy: 15 },
     },
     {
-      id: "obsidian-juggernaut", name: "Obsidian Juggernaut", regionId: "sunscar-wastes", depths: [3, 4],
+      id: "obsidian-juggernaut", name: "Obsidian Juggernaut", initiative: 9, regionId: "sunscar-wastes", depths: [3, 4],
       hp: 120, attack: [17, 23], gold: [44, 58], materials: { iron: 3, ember: 1, sunshard: 3 }, color: "#553c42",
       artPath: "assets/art/obsidian-juggernaut.png", intentWeights: { heavy: 35, guard: 25, strike: 20, enrage: 15, quick: 5 },
     },
     {
-      id: "sand-wraith", name: "Sand Wraith", regionId: "sunscar-wastes", depths: [3, 4],
+      id: "sand-wraith", name: "Sand Wraith", initiative: 9, regionId: "sunscar-wastes", depths: [3, 4],
       hp: 108, attack: [16, 23], gold: [45, 60], materials: { fang: 2, ember: 2, sunshard: 3 }, color: "#d8b28c",
       artPath: "assets/art/sand-wraith.png", intentWeights: { hex: 25, multi: 20, quick: 20, strike: 15, mend: 10, heavy: 10 },
     },
     {
-      id: "devourer-herald", name: "Devourer Herald", regionId: "sunscar-wastes", depths: [4],
+      id: "devourer-herald", name: "Devourer Herald", initiative: 9, regionId: "sunscar-wastes", depths: [4],
       hp: 134, attack: [18, 25], gold: [52, 68], materials: { iron: 2, fang: 3, ember: 2, sunshard: 4 }, color: "#f0b93d",
       artPath: "assets/art/devourer-herald.png", intentWeights: { enrage: 20, heavy: 25, multi: 20, guard: 15, strike: 15, mend: 5 },
     },
     {
-      id: "gilded-devourer", name: "The Gilded Devourer", regionId: "sunscar-wastes", depths: [5], boss: true,
+      id: "gilded-devourer", name: "The Gilded Devourer", initiative: 12, regionId: "sunscar-wastes", depths: [5], boss: true,
       hp: 225, attack: [20, 29], gold: [78, 98], materials: { hide: 2, iron: 4, fang: 3, ember: 3, sunshard: 7 }, color: "#f4c653",
       artPath: "assets/art/gilded-devourer.png", intentWeights: { strike: 15, guard: 10, heavy: 25, multi: 20, hex: 10, enrage: 15, mend: 5 },
       phase: { threshold: 0.5, name: "Crown of Noon", attackMultiplier: 1.2, armor: 3 },
@@ -786,52 +809,52 @@
 
   enemies.push(
     {
-      id: "footnote-shade", name: "Footnote Shade", regionId: "astral-archive", depths: [1],
+      id: "footnote-shade", name: "Footnote Shade", initiative: 9, regionId: "astral-archive", depths: [1],
       hp: 118, attack: [17, 23], gold: [42, 54], materials: { ember: 1, voidink: 1 }, color: "#9b8bd8",
       artPath: "assets/art/footnote-shade.png", intentWeights: { quick: 30, strike: 25, hex: 20, multi: 15, mend: 10 },
     },
     {
-      id: "index-hound", name: "Index Hound", regionId: "astral-archive", depths: [1, 2],
+      id: "index-hound", name: "Index Hound", initiative: 16, regionId: "astral-archive", depths: [1, 2],
       hp: 126, attack: [18, 24], gold: [44, 58], materials: { hide: 2, fang: 2, voidink: 1 }, color: "#7ac5d8",
       artPath: "assets/art/index-hound.png", intentWeights: { quick: 25, strike: 25, multi: 25, heavy: 15, enrage: 10 },
     },
     {
-      id: "astral-curator", name: "Astral Curator", regionId: "astral-archive", depths: [1, 2, 3],
+      id: "astral-curator", name: "Astral Curator", initiative: 9, regionId: "astral-archive", depths: [1, 2, 3],
       hp: 136, attack: [18, 25], gold: [48, 62], materials: { iron: 2, rime: 1, voidink: 2 }, color: "#8fd4ff",
       artPath: "assets/art/astral-curator.png", intentWeights: { strike: 20, guard: 20, hex: 20, mend: 15, multi: 15, enrage: 10 },
     },
     {
-      id: "palimpsest-mimic", name: "Palimpsest Mimic", regionId: "astral-archive", depths: [2, 3],
+      id: "palimpsest-mimic", name: "Palimpsest Mimic", initiative: 9, regionId: "astral-archive", depths: [2, 3],
       hp: 148, attack: [19, 27], gold: [52, 68], materials: { hide: 2, fang: 1, voidink: 2 }, color: "#c59bd8",
       artPath: "assets/art/palimpsest-mimic.png", intentWeights: { guard: 20, quick: 15, multi: 25, heavy: 20, hex: 10, mend: 10 },
     },
     {
-      id: "catalog-knight", name: "Catalog Knight", regionId: "astral-archive", depths: [2, 3, 4],
+      id: "catalog-knight", name: "Catalog Knight", initiative: 6, regionId: "astral-archive", depths: [2, 3, 4],
       hp: 162, attack: [20, 28], gold: [56, 72], materials: { iron: 3, sunshard: 1, voidink: 2 }, color: "#7885b7",
       artPath: "assets/art/catalog-knight.png", intentWeights: { guard: 25, strike: 20, heavy: 25, enrage: 15, multi: 10, quick: 5 },
     },
     {
-      id: "void-illuminator", name: "Void Illuminator", regionId: "astral-archive", depths: [3, 4],
+      id: "void-illuminator", name: "Void Illuminator", initiative: 9, regionId: "astral-archive", depths: [3, 4],
       hp: 154, attack: [20, 29], gold: [58, 76], materials: { ember: 2, rime: 1, voidink: 3 }, color: "#cf8dff",
       artPath: "assets/art/void-illuminator.png", intentWeights: { hex: 25, mend: 15, enrage: 15, heavy: 15, strike: 15, multi: 15 },
     },
     {
-      id: "theorem-serpent", name: "Theorem Serpent", regionId: "astral-archive", depths: [3, 4, 5],
+      id: "theorem-serpent", name: "Theorem Serpent", initiative: 9, regionId: "astral-archive", depths: [3, 4, 5],
       hp: 174, attack: [22, 30], gold: [62, 80], materials: { fang: 3, sunshard: 2, voidink: 3 }, color: "#72d5c0",
       artPath: "assets/art/theorem-serpent.png", intentWeights: { quick: 20, multi: 25, strike: 15, heavy: 20, hex: 15, enrage: 5 },
     },
     {
-      id: "censored-giant", name: "Censored Giant", regionId: "astral-archive", depths: [4, 5],
+      id: "censored-giant", name: "Censored Giant", initiative: 6, regionId: "astral-archive", depths: [4, 5],
       hp: 206, attack: [24, 33], gold: [68, 88], materials: { hide: 3, iron: 4, voidink: 4 }, color: "#55506f",
       artPath: "assets/art/censored-giant.png", intentWeights: { heavy: 35, guard: 20, strike: 20, enrage: 15, multi: 5, mend: 5 },
     },
     {
-      id: "royal-redactor", name: "Royal Redactor", regionId: "astral-archive", depths: [5],
+      id: "royal-redactor", name: "Royal Redactor", initiative: 9, regionId: "astral-archive", depths: [5],
       hp: 218, attack: [25, 35], gold: [74, 94], materials: { iron: 3, ember: 2, sunshard: 2, voidink: 5 }, color: "#bd6c9a",
       artPath: "assets/art/royal-redactor.png", intentWeights: { hex: 20, heavy: 25, multi: 20, guard: 15, strike: 10, enrage: 10 },
     },
     {
-      id: "unwritten-king", name: "The Unwritten King", regionId: "astral-archive", depths: [6], boss: true,
+      id: "unwritten-king", name: "The Unwritten King", initiative: 12, regionId: "astral-archive", depths: [6], boss: true,
       hp: 342, attack: [28, 39], gold: [110, 138], materials: { iron: 5, fang: 3, ember: 4, rime: 3, sunshard: 3, voidink: 9 }, color: "#dbc8ff",
       artPath: "assets/art/unwritten-king.png", intentWeights: { strike: 10, guard: 10, heavy: 25, multi: 20, hex: 15, enrage: 15, mend: 5 },
       phase: { threshold: 0.5, name: "The Missing Final Chapter", attackMultiplier: 1.24, armor: 4 },
@@ -872,18 +895,18 @@
   );
 
   recipes.push(
-    { id: "forge-glassfalchion", name: "Forge Glassfalchion", description: "A desert blade with a vitrified cutting edge.", costGold: 120, materials: { iron: 4, ember: 2, sunshard: 4 }, createItemId: "glassfalchion", unlockRegionId: "sunscar-wastes" },
-    { id: "forge-mirage-wrap", name: "Weave Mirage Wrap", description: "Layered armor that sheds heat without losing strength.", costGold: 130, materials: { hide: 5, rime: 1, sunshard: 4 }, createItemId: "mirage-wrap", unlockRegionId: "sunscar-wastes" },
-    { id: "forge-brass-orbit", name: "Assemble Brass Orbit", description: "A precise observatory focus worn at the belt.", costGold: 115, materials: { iron: 3, fang: 2, sunshard: 5 }, createItemId: "brass-orbit", unlockRegionId: "sunscar-wastes" },
-    { id: "forge-noon-edge", name: "Forge Noon Edge", description: "A masterwork blade that glows at the peak of combat Heat.", costGold: 190, materials: { iron: 7, ember: 4, sunshard: 8 }, createItemId: "noon-edge", unlockRegionId: "sunscar-wastes", unlockRenown: 16 }
+    { id: "forge-glassfalchion", name: "Forge Glassfalchion", description: "A strip of sun glass forms the cutting edge.", costGold: 120, materials: { iron: 4, ember: 2, sunshard: 4 }, createItemId: "glassfalchion", unlockRegionId: "sunscar-wastes" },
+    { id: "forge-mirage-wrap", name: "Weave Mirage Wrap", description: "Thin layers of hide leave room for air to move between them.", costGold: 130, materials: { hide: 5, rime: 1, sunshard: 4 }, createItemId: "mirage-wrap", unlockRegionId: "sunscar-wastes" },
+    { id: "forge-brass-orbit", name: "Assemble Brass Orbit", description: "A belt buckle with a working model of the observatory inside.", costGold: 115, materials: { iron: 3, fang: 2, sunshard: 5 }, createItemId: "brass-orbit", unlockRegionId: "sunscar-wastes" },
+    { id: "forge-noon-edge", name: "Forge Noon Edge", description: "At noon the blade shines through its scabbard.", costGold: 190, materials: { iron: 7, ember: 4, sunshard: 8 }, createItemId: "noon-edge", unlockRegionId: "sunscar-wastes", unlockRenown: 16 }
   );
 
   recipes.push(
-    { id: "forge-redactors-blade", name: "Forge Redactor's Blade", description: "A void-inked edge that strikes unwanted clauses from reality.", costGold: 170, materials: { iron: 6, ember: 2, voidink: 4 }, createItemId: "redactors-blade", unlockRegionId: "astral-archive" },
-    { id: "weave-cataloguer-mantle", name: "Weave Cataloguer Mantle", description: "Star-threaded hide lined with frostproof archival vellum.", costGold: 180, materials: { hide: 6, rime: 2, voidink: 4 }, createItemId: "cataloguer-mantle", unlockRegionId: "astral-archive" },
-    { id: "set-theorem-lens", name: "Set Theorem Lens", description: "A living equation held between fang, sun-glass, and black ink.", costGold: 205, materials: { fang: 3, sunshard: 3, voidink: 6 }, createItemId: "theorem-lens", unlockRegionId: "astral-archive" },
-    { id: "forge-null-serif", name: "Forge Null Serif", description: "A masterwork blade shaped from the absence between printed worlds.", costGold: 285, materials: { iron: 9, ember: 5, voidink: 10 }, createItemId: "null-serif", unlockRegionId: "astral-archive", unlockRenown: 26 },
-    { id: "bind-unwritten-regalia", name: "Bind Unwritten Regalia", description: "Royal armor completed with elements stolen from every conquered frontier.", costGold: 360, materials: { hide: 8, rime: 4, sunshard: 4, voidink: 12 }, createItemId: "unwritten-regalia", unlockRegionId: "astral-archive", unlockRenown: 30 }
+    { id: "forge-redactors-blade", name: "Forge Redactor's Blade", description: "Void Ink runs along the edge. Even the maker’s mark has vanished.", costGold: 170, materials: { iron: 6, ember: 2, voidink: 4 }, createItemId: "redactors-blade", unlockRegionId: "astral-archive" },
+    { id: "weave-cataloguer-mantle", name: "Weave Cataloguer Mantle", description: "The lining is a map of the stacks, stitched into the hide.", costGold: 180, materials: { hide: 6, rime: 2, voidink: 4 }, createItemId: "cataloguer-mantle", unlockRegionId: "astral-archive" },
+    { id: "set-theorem-lens", name: "Set Theorem Lens", description: "Turn the glass and the figures on the rim add themselves up.", costGold: 205, materials: { fang: 3, sunshard: 3, voidink: 6 }, createItemId: "theorem-lens", unlockRegionId: "astral-archive" },
+    { id: "forge-null-serif", name: "Forge Null Serif", description: "The edge is so fine it slips between the pages of a closed book.", costGold: 285, materials: { iron: 9, ember: 5, voidink: 10 }, createItemId: "null-serif", unlockRegionId: "astral-archive", unlockRenown: 26 },
+    { id: "bind-unwritten-regalia", name: "Bind Unwritten Regalia", description: "Rime and sun glass meet at the collar. Void Ink hides the royal crest.", costGold: 360, materials: { hide: 8, rime: 4, sunshard: 4, voidink: 12 }, createItemId: "unwritten-regalia", unlockRegionId: "astral-archive", unlockRenown: 30 }
   );
 
   const regions = [
@@ -897,7 +920,7 @@
       playable: true,
       eventChance: 0.58,
       bossCacheGold: 25,
-      depthNames: ["Verdant Gate", "Flooded Crypt", "Ash Chapel", "Wyvern Sanctum"],
+      depthNames: ["Verdant Woods", "Flooded Crypt", "Ash Chapel", "Wyvern Sanctum"],
       sceneByDepth: {
         1: "assets/scenes/verdant-gate.png",
         2: "assets/scenes/floor-2.png",
@@ -927,7 +950,7 @@
         4: { src: "assets/scenes/frostpeak-depths.png", row: 1 },
         5: "assets/scenes/frostpeak-bastion-boss.png",
       },
-      mechanic: "Cold stacks reduce healing until removed at braziers.",
+      mechanic: "Each point of Cold cuts healing by 10%. A brazier can warm you up. Guard recovery stays the same.",
       boss: "Rimebound Castellan",
     },
     {
@@ -950,7 +973,7 @@
         4: { src: "assets/scenes/sunscar-depths.png", row: 1 },
         5: "assets/scenes/sunscar-wastes-boss.png",
       },
-      mechanic: "Heat rewards decisive fights and punishes drawn-out turns.",
+      mechanic: "Heat increases your damage and the gold you earn from foes. At 3 Heat, Scorch starts hurting your squad.",
       boss: "The Gilded Devourer",
     },
     {
@@ -975,7 +998,7 @@
         5: { src: "assets/scenes/astral-depths.png", row: 1 },
         6: "assets/scenes/astral-archive-boss.png",
       },
-      mechanic: "A new Law on each level changes how your squad fights. Check Patrol for its effects.",
+      mechanic: "Check Patrol each time you descend. A new Law can change how much damage you deal or how well you heal.",
       boss: "The Unwritten King",
     },
   ];
@@ -1186,6 +1209,7 @@
   // encounter title by sorted unique species, including any boss present.
   const enemyPartyNames = {
     // verdant-woods
+    "cave-goblin": "Goblin sentries",
     "moss-wolf": "Wolf Pack",
     "bandit-scout": "Bandit Patrol",
     "crypt-spider": "Spider Brood",

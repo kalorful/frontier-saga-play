@@ -13,7 +13,7 @@ const bossPatterns = (() => {
         [{ name: "Skyfire", scale: .42, aim: "everyone" }, dive],
       ],
       counter: "Exposure or Weakened halves the attack",
-      advice: "A Tracker can Expose the strongest foe. Frost can Weaken two. Either condition halves the attack, including Skyfire.",
+      advice: "Expose or Weaken the Guardian before it attacks. Either effect halves the hit, even during Skyfire.",
       status: ["vulnerable", "weakened"],
     },
     "rimebound-castellan": {
@@ -21,8 +21,8 @@ const bossPatterns = (() => {
         [{ name: "Rime Hammer", scale: 1.25, aim: "front" }, front],
         [{ name: "Toll of Winter", scale: .46, aim: "everyone", drain: 12 }, front],
       ],
-      counter: "Shield halves each hit",
-      advice: "Bastion and Hymnist restore group Shields. Even 1 Shield at impact halves the hit and prevents the Toll’s 12 Energy drain.",
+      counter: "Guard halves each hit",
+      advice: "Even 1 Guard at impact halves the hit and prevents the Toll’s 12 Energy drain. Barrier absorbs damage but cannot stop the drain.",
       shield: true,
     },
     "gilded-devourer": {
@@ -31,7 +31,7 @@ const bossPatterns = (() => {
         [{ name: "Noon Feast", scale: .72, aim: "two most injured", siphon: true }, lash],
       ],
       counter: "Poison or Bleed stops feeding and cuts damage 35%",
-      advice: "Bite and Feast restore HP equal to HP lost by the victims, up to 4% of the boss’s maximum per move. Venomist or Rend stops the heal and cuts the hit by 35%. Shields also limit the meal.",
+      advice: "Bite and Feast restore HP equal to HP lost by the victims, up to 4% of the boss’s maximum per move. Poison or Bleed before impact stops the heal and cuts the hit by 35%. Barrier and Guard also limit HP loss.",
       status: ["poison", "bleed"],
     },
     "unwritten-king": {
@@ -39,8 +39,8 @@ const bossPatterns = (() => {
         [{ name: "Redaction", scale: 1.15, aim: "highest Energy", drain: 24 }, rain],
         [{ name: "Final Edit", scale: .72, aim: "two highest Energy", drain: 24 }, rain],
       ],
-      counter: "Using a skill dodges the hit and 24 Energy drain",
-      advice: "A marked hero who uses a skill evades Redaction or Final Edit. Place a Cantor early to fill an ally’s Energy. Critical basic attacks still count as basics. Ink Rain hits everyone.",
+      counter: "Using a skill before the King acts dodges the hit and 24 Energy drain",
+      advice: "To evade Redaction or Final Edit, the marked hero must use a skill before the King acts. Check initiative before giving orders. Critical basic attacks still count as basics. Ink Rain hits everyone.",
     },
   };
 })();
@@ -80,12 +80,12 @@ function planBossMove(enemy, party) {
   const pair = pattern.moves[phase];
   const move = pair[step];
   const rule = move.siphon || move.drain || pattern.shield || enemy.id === "wyvern-guardian";
-  const hint = rule ? pattern.counter : "Shields and Weakened reduce damage";
+  const hint = rule ? pattern.counter : "Barrier and Guard protect HP. Weakened reduces damage";
   const conditioned = pattern.status?.some(id => getStatus(enemy.statuses, id)) || false;
   return {
     enemy, pattern, move, phase, step, conditioned, next: pair[1 - step],
     targets: bossTargets(move.aim, party),
-    hint: move.drain && pattern.shield ? "Shield halves damage and stops Energy loss" : hint,
+    hint: move.drain && pattern.shield ? "Guard halves damage and stops Energy loss" : hint,
   };
 }
 
@@ -111,7 +111,7 @@ function bossHit(plan, target, attack, counter, run, player) {
 function previewBossMove(plan, ceiling, run, player) {
   const { enemy, phase, move, targets, next, hint } = plan;
   const hits = targets.map(target => {
-    const counter = bossCounter(plan, target);
+    const counter = bossCounter(plan, target, run.partialRound ? run.lastCombatReport?.skills : []);
     const max = bossHit(plan, target, ceiling, counter, run, player);
     const min = bossHit(plan, target, enemy.attack[0], counter, run, player);
     return { id: target.id, name: target.name, min, max, counter };
@@ -153,7 +153,7 @@ function resolveBossMove(plan, party, report) {
     enemy.hp += heal;
     notes.push(heal ? `boss healed ${heal}` : "no HP stolen");
   } else if (evaded.length) notes.push(`${evaded.length} dodged`);
-  else if (pattern.shield && stopped) notes.push(`${stopped} shielded`);
+  else if (pattern.shield && stopped) notes.push(`${stopped} protected by Guard`);
   else if (stopped) notes.push("grounded");
   if (drained) notes.push(`−${drained} Energy`);
   report.skills.push({ actorId: enemy.combatId, label: move.name, charged, evaded, targets: hits.map(hit => hit.target.id) });

@@ -43,7 +43,7 @@ const fieldMotion = (() => {
     let next = 0;
     let answering = false;
     return function record(actor, resolve) {
-      const before = roster.map(target => [target.hp, target.shield, target.energy]);
+      const before = roster.map(target => [target.hp, target.shield, target.energy, target.barrier || 0]);
       const actorHp = actor?.hp;
       const skills = report.skills.length;
       resolve();
@@ -71,9 +71,9 @@ const fieldMotion = (() => {
       if (source) actions.set(source, action);
       const count = cues.length;
       roster.forEach((target, index) => {
-        const [hp, shield, energy] = before[index];
-        const damage = Math.max(0, hp - target.hp) + Math.max(0, shield - target.shield);
-        const gain = target.hp > hp ? "heal" : target.shield > shield ? "ward"
+        const [hp, shield, energy, barrier] = before[index];
+        const damage = Math.max(0, hp - target.hp) + Math.max(0, shield - target.shield) + Math.max(0, barrier - (target.barrier || 0));
+        const gain = target.hp > hp ? "heal" : target.shield > shield || target.barrier > barrier ? "ward"
           : actor && target !== actor && target.energy > energy ? "rally" : null;
         const id = key(target);
         // An Oathguard who dodges the King's stroke can still spend Shield

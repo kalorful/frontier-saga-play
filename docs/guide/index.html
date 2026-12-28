@@ -1,24 +1,26 @@
 <!doctype html>
+<!-- Generated from the player GDD. Edit the source and rebuild the wiki. -->
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Frontier Saga | The Player’s Guide | 0.29.0</title>
+  <title>Frontier Saga | The Player’s Guide | 0.30.0</title>
   <link rel="stylesheet" href="guide.css">
 </head>
 <body>
 <nav class="reader" aria-label="Quick navigation">
   <a href="#contents">Contents</a>
   <a href="#start">How to play</a>
-  <a href="#warrant">Company</a>
+  <a href="#supplies">Kits</a>
   <a href="#formation">Heroes</a>
   <a href="#world">World</a>
   <a href="#reference">Help</a>
+  <a href="#query" id="find">Find</a>
   <button type="button" onclick="window.print()">Print / PDF</button>
 </nav>
 <main>
 <section class="sheet cover" id="cover" aria-labelledby="title">
-  <div class="edition"><span>Lore edition</span><span>Version 0.29.0</span></div>
+  <div class="edition"><span>Field wiki · p5-1</span><span>Version 0.30.0</span></div>
   <div>
     <svg class="crest" viewBox="0 0 48 48" aria-hidden="true">
           <path fill="#f2be60" d="M2 7 24 2l22 5v18L35 39l-11 7-11-7L2 25Z"/>
@@ -31,940 +33,956 @@
     <h1 id="title">Frontier <span>Saga</span></h1>
     <p class="book">The Player’s Guide</p>
   </div>
-  <div class="art" role="img" aria-label="Sable, Mara, the Fighter and Ilyan at camp above the forest valley.">
+  <div class="art" role="img" aria-label="Sable, Mara, the Vanguard and Ilyan at camp above the forest valley.">
     <div class="cast"><canvas data-hero="party:medic" aria-hidden="true"></canvas><canvas data-hero="party:warden" aria-hidden="true"></canvas><img src="../../assets/art/fighter.png" alt=""><img src="../../assets/art/ilyan.png" alt=""></div>
   </div>
-  <div class="coverfoot">A royal warrant, eight heroes and a road to the Wyvern’s Court.<br>Includes ten optional campfire tales.
+  <div class="coverfoot">Found a Company. Secure the grain road. Earn glory across four regions.<br>Includes ten optional campfire tales.
     <a href="#contents">Open the guide &nbsp; ◆</a>
   </div>
 </section>
-
 <section class="sheet" id="contents" aria-labelledby="title-contents">
-  <div class="head"><span>Frontier Saga</span><span>The player’s guide</span></div>
-  <h2 id="title-contents">Contents</h2>
-  <p class="lead">Read <a href="#warrant">your royal warrant</a>, <a href="#formation">choose your squad</a> or start your <a href="#start">first patrol</a>.</p>
-  <nav class="index block" aria-label="Guide contents">
-    <div><h3>The road out of camp</h3>
-      <a href="#lore" class="tale-link">The book at the gate <span>03</span></a>
-      <a href="#start">Your first patrol <span>04</span></a>
-      <a href="#combat">Reading a battle <span>05</span></a>
-      <a href="#return">What comes home? <span>06</span></a>
-    </div>
-    <div><h3>Meet the squad</h3>
-      <a href="#watch" class="tale-link">The last cart <span>07</span></a>
-      <a href="#front">Fighter and Mara <span>08</span></a>
-      <a href="#thread" class="tale-link">Ink and thread <span>09</span></a>
-      <a href="#support">Ilyan and Sable <span>10</span></a>
-    </div>
-    <div><h3>Camp workshop</h3>
-      <a href="#skills">Automatic techniques <span>11</span></a>
-      <a href="#talents">Talents and tactics <span>12</span></a>
-      <a href="#gear">Gear and the forge <span>13</span></a>
-    </div>
-    <div><h3>Forest and fortress</h3>
-      <a href="#world">Beyond the gate <span>14</span></a>
-      <a href="#ford" class="tale-link">The drowned road <span>15</span></a>
-      <a href="#woods">Verdant Woods <span>16</span></a>
-      <a href="#oath" class="tale-link">The bell keeper’s oath <span>17</span></a>
-      <a href="#bastion">Frostpeak Bastion <span>18</span></a>
-    </div>
-    <div><h3>Glass and ink</h3>
-      <a href="#pilgrims" class="tale-link">The star at noon <span>19</span></a>
-      <a href="#wastes">Sunscar Wastes <span>20</span></a>
-      <a href="#king" class="tale-link">A king made of ink <span>21</span></a>
-      <a href="#archive">Astral Archive <span>22</span></a>
-    </div>
-    <div><h3>The Archive and beyond</h3>
-      <a href="#laws">The six Astral Laws <span>23</span></a>
-      <a href="#home" class="tale-link">The answering light <span>24</span></a>
-      <a href="#progress">Renown and dungeon depth <span>25</span></a>
-      <a href="#reference">Controls and saves <span>26</span></a>
-    </div>
-    <div><h3>Choosing companions</h3>
-      <a href="#formation">Formations and paths <span>27</span></a>
-      <a href="#trail">Quest Energy and risk <span>28</span></a>
-      <a href="#tracks" class="tale-link">The road behind them <span>29</span></a>
-      <a href="#hunters">Rowan and Vey <span>30</span></a>
-    </div>
-    <div><h3>Fieldcraft</h3>
-      <a href="#refrain" class="tale-link">The night shift <span>31</span></a>
-      <a href="#makers">Orin and Nim <span>32</span></a>
-      <a href="#kits">Eight kit Discoveries <span>33</span></a>
-    </div>
-  </nav>
-  <aside class="block note"><span class="small">◆ &nbsp; Campfire tales</span>Follow Garran’s search for Nera in a separate, optional story. The ten tales use the heroes’ original names and likenesses. They reveal bosses and Discovery outcomes.</aside>
-  <footer><a href="#contents">Frontier Saga &nbsp; / &nbsp; Contents</a><span>02</span></footer>
+<div class="head"><span>Frontier Saga</span><span>The player’s guide</span></div>
+<h2 id="title-contents">Contents</h2>
+<div role="search" class="lookup"><input id="query" type="search" placeholder="Find a rule, item, hero or region…" aria-label="Search the player wiki" aria-controls="results" autocomplete="off"><span id="result-count" role="status"></span><div id="results"></div></div>
+<p class="lead">Read <a href="#warrant">your royal warrant</a>, <a href="#start">hire a hero</a> or choose how to spend <a href="#supplies">your last Supply Kit</a>.</p>
+<nav class="index block" aria-label="Guide contents">
+<div><h3>The road out of camp</h3>
+<a href="#lore" class="tale-link">The book at the gate <span>03</span></a>
+<a href="#start">Your first patrol <span>04</span></a>
+<a href="#combat">Reading a battle <span>05</span></a>
+<a href="#return">What comes home? <span>06</span></a>
+</div>
+<div><h3>Meet the squad</h3>
+<a href="#watch" class="tale-link">The last cart <span>07</span></a>
+<a href="#front">Garran and Mara <span>08</span></a>
+<a href="#thread" class="tale-link">Ink and thread <span>09</span></a>
+<a href="#support">Ilyan and Sable <span>10</span></a>
+</div>
+<div><h3>Camp workshop</h3>
+<a href="#skills">Skills and orders <span>11</span></a>
+<a href="#talents">Talents and tactics <span>12</span></a>
+<a href="#gear">Gear and the forge <span>13</span></a>
+</div>
+<div><h3>Forest and fortress</h3>
+<a href="#world">Beyond the gate <span>14</span></a>
+<a href="#ford" class="tale-link">The drowned road <span>15</span></a>
+<a href="#woods">Verdant Woods <span>16</span></a>
+<a href="#oath" class="tale-link">The bell keeper’s oath <span>17</span></a>
+<a href="#bastion">Frostpeak Bastion <span>18</span></a>
+</div>
+<div><h3>Glass and ink</h3>
+<a href="#pilgrims" class="tale-link">The star at noon <span>19</span></a>
+<a href="#wastes">Sunscar Wastes <span>20</span></a>
+<a href="#king" class="tale-link">A king made of ink <span>21</span></a>
+<a href="#archive">Astral Archive <span>22</span></a>
+</div>
+<div><h3>The Archive and beyond</h3>
+<a href="#laws">The six Astral Laws <span>23</span></a>
+<a href="#home" class="tale-link">The answering light <span>24</span></a>
+<a href="#progress">Renown and dungeon depth <span>25</span></a>
+<a href="#reference">Controls and saves <span>26</span></a>
+</div>
+<div><h3>Choosing companions</h3>
+<a href="#formation">Formations and paths <span>27</span></a>
+<a href="#trail">Quest Energy and risk <span>28</span></a>
+<a href="#tracks" class="tale-link">The road behind them <span>29</span></a>
+<a href="#hunters">Rowan and Vey <span>30</span></a>
+</div>
+<div><h3>Fieldcraft</h3>
+<a href="#refrain" class="tale-link">The night shift <span>31</span></a>
+<a href="#makers">Orin and Nim <span>32</span></a>
+<a href="#kits">Eight kit Discoveries <span>33</span></a>
+<a href="#supplies">Supplies and field choices <span>34</span></a>
+</div>
+</nav>
+<aside class="block note"><span class="small">◆ &nbsp; Campfire tales</span>Follow Garran’s search for Nera in a separate, optional story. The ten tales use the heroes’ original names and likenesses. They reveal bosses and Discovery outcomes.</aside>
+<footer><a href="#contents">Frontier Saga &nbsp; / &nbsp; Contents</a><span>02</span></footer>
 </section>
-
 <section class="sheet" id="warrant" aria-labelledby="title-warrant">
-  <div class="head"><span>Frontier Saga</span><span>Company charter</span></div>
-  <h2 id="title-warrant">Your royal warrant</h2>
-  <p class="lead">The day the Crown announced its new border, the miller at Ridge Camp sold her last sack of flour. Three grain wagons stood a day’s ride away. Their drivers had seen what came out of the woods after dark.</p>
-  <div class="prose block">
-    <p>The Kingdom wants the farmland beyond the ridge and the iron beneath it. Surveyors call these borderlands the Frontier. A road on a map costs a stroke of ink. Keeping it open takes a patrol every morning. The army can garrison the gates, but it cannot guard every mile between towns.</p>
-    <p>Word of the bounties travels faster than grain. The hiring hall fills with adventurers looking to make their names. Today the clerk calls yours. He hands you a magic tablet and unrolls a sheet of parchment.</p>
-    <blockquote>By order of the Crown, the founder of this Company may muster adventurers and employ whatever means they judge necessary to hunt monsters, protect travellers and keep the peace on the Frontier.</blockquote>
-    <p>The clerk explains how the treasury pays for each kill the tablet records. You ask about the three worn claw marks on its back. He shuts the register. “The Crown only put the seal on the front.”</p>
-  </div>
-  <h3 class="block">The grain road</h3>
-  <p>Command from Ridge Camp. Send four heroes into Verdant Woods, complete <b>Cull the Verge</b> and bring materials home to forge better gear. Defeat the Wyvern Guardian to open the road. Each regional boss reveals a new record of the ancient Wyvern’s Court in <b>Journal › Quests › Royal warrant</b>.</p>
-  <h3 class="block">Company glory</h3>
-  <p>Total EXP across all levels measures your Company’s glory. Kills and completed Discoveries earn EXP as you pursue contracts. Claim each quest’s listed rewards in the Journal. Renown opens regions and upgrades. EXP per energy helps you choose how deep to go. Your score stays local in this playtest. Online standings are planned.</p>
-  <footer><a href="#contents">Contents</a><a href="#start">Your first patrol ›</a><a href="#lore">Optional tales ›</a></footer>
+<div class="head"><span>Frontier Saga</span><span>Company charter</span></div>
+<h2 id="title-warrant">Your royal warrant</h2>
+<p class="lead">The day the Crown announced its new border, the miller at Ridge Camp sold her last sack of flour. Three grain wagons stood a day’s ride away. Their drivers had seen what came out of the woods after dark.</p>
+<div class="prose block">
+<p>The Kingdom wants the farmland beyond the ridge and the iron beneath it. Surveyors call these borderlands the Frontier. A road on a map costs a stroke of ink. Keeping it open takes a patrol every morning. The army can garrison the gates, but it cannot guard every mile between towns.</p>
+<p>Word of the bounties travels faster than grain. The hiring hall fills with adventurers looking to make their names. Today the clerk calls yours. He hands you a magic tablet and unrolls a sheet of parchment.</p>
+<blockquote>By order of the Crown, the founder of this Company may muster adventurers and employ whatever means they judge necessary to hunt monsters, protect travellers and keep the peace on the Frontier.</blockquote>
+<p>The clerk explains how the treasury pays for each kill the tablet records. You ask about the three worn claw marks on its back. He shuts the register. “The Crown only put the seal on the front.”</p>
+</div>
+<h3 class="block">The grain road</h3>
+<p>Send your first recruit into Verdant Woods for <b>Cull the Verge</b>. Every group you defeat counts as one fight won. For a <b>regional victory</b>, defeat the Wyvern Guardian and all its escorts, then return victorious. Choose <b>Read record</b> to see who received the grain. Revisit first clears in <b>Journal › Quests › Royal warrant</b>.</p>
+<p><b>Selected patrol</b> shows where you will go. <b>Campaign</b> suggests a goal. Choose a region to change your destination. Record victories in Verdant, Frostpeak and Sunscar to reach <a href="#archive">Astral</a> once you have enough Renown. The <a href="#lore">campfire tales</a> are optional.</p>
+<h3 class="block">The Archive hunt</h3>
+<p>After giving testimony, depart for the Astral Archive. Your challenge starts automatically. Spend up to <b>150 Quest Energy</b> in one patrol, counting entry, searches and rests. Return with the most boss groups you can defeat safely. Patrol EXP breaks ties. Waiting for energy never reduces what you spent. Check your best under <b>Journal → Royal warrant</b>. Going over budget leaves ordinary rewards intact.</p>
+<h3 class="block">Company glory</h3>
+<p>Lifetime EXP measures glory. Renown opens regions and upgrades. Claim contract rewards in the Journal. Once you have all four records, open <b>Testify before the Court</b> under Royal warrant. Patrols continue as long as you like. Compare EXP per Quest Energy to decide where to face tougher foes. Your score stays local.</p>
+<footer><a href="#contents">Contents</a><a href="#start">Your first patrol ›</a><a href="#lore">Optional tales ›</a></footer>
 </section>
-
 <section class="sheet tale legend" id="lore" aria-labelledby="title-lore">
-  <div class="head"><span>Frontier Saga</span><span>Campfire tales &nbsp; / &nbsp; I</span></div>
-  <div class="story-title">
-    <img src="../../assets/scenes/ridge-camp.png" alt="">
-    <div><p class="eyebrow">Side story &nbsp; / &nbsp; Ridge Camp</p>
-    <h2 id="title-lore">The book at the gate</h2></div>
-  </div>
-  <div class="prose">
-    <p>The first book kept on the frontier was a list of borrowed mules. It had two columns, Out and Home, and enough space in the margin for a complaint about the condition of the animal.</p>
-    <p>In those days the ridge was a stopping place on the road out of the river city. Carters brought iron up to the pines. In summer they met the riders from Frostpeak and the glass merchants from Sunscar. The smith put up a roof. Someone built a lookout. By the third winter there were children who had never lived anywhere else.</p>
-    <p>Then came the spring the river rose through the floor of the crypt. The bridge went first. For a week people climbed the hill with wet blankets around their shoulders. The woman who lent the mules began writing down their names.</p>
-    <p>Her daughter, Nera Venn, was a surveyor. She went out with the last relief column to find a crossing above the flood. Four carts, twelve people, six mules. Seven years later the right side of that page was still blank.</p>
-    <p>These days the patrols bring back what keeps the camp alive. Hide for the tents, iron for the smith, news of anyone still out there. The book sits in the lookout, open under a lamp.</p>
-    <p>The night before your first patrol together, the keeper called you up the steps. A line of blue ink had appeared beside her daughter’s name.</p>
-    <blockquote>Mother, we can see your light. Can you see ours?</blockquote>
-  </div>
-  <aside class="evidence"><span class="small">Where to look &nbsp; / &nbsp; Verdant Woods</span><p>Watch for the <b>Frontier Waystone</b>. Its glowing names are the first clue behind this story. For the playable route, start with <a href="#start">Your first patrol</a>.</p></aside>
-  <footer><a href="#contents">Contents</a><a href="#watch">Next tale &nbsp; / &nbsp; The last cart &nbsp; ›</a><span>03</span></footer>
+<div class="head"><span>Frontier Saga</span><span>Campfire tales &nbsp; / &nbsp; I</span></div>
+<div class="story-title">
+<img src="../../assets/scenes/ridge-camp.png" alt="">
+<div><p class="eyebrow">Side story &nbsp; / &nbsp; Ridge Camp</p>
+<h2 id="title-lore">The book at the gate</h2>
+</div>
+</div>
+<div class="prose">
+<p>The first book kept on the frontier was a list of borrowed mules. It had two columns, Out and Home, and enough space in the margin for a complaint about the condition of the animal.</p>
+<p>In those days the ridge was a stopping place on the road out of the river city. Carters brought iron up to the pines. In summer they met the riders from Frostpeak and the glass merchants from Sunscar. The smith put up a roof. Someone built a lookout. By the third winter there were children who had never lived anywhere else.</p>
+<p>Then came the spring the river rose through the floor of the crypt. The bridge went first. For a week people climbed the hill with wet blankets around their shoulders. The woman who lent the mules began writing down their names.</p>
+<p>Her daughter, Nera Venn, was a surveyor. She went out with the last relief column to find a crossing above the flood. Four carts, twelve people, six mules. Seven years later the right side of that page was still blank.</p>
+<p>These days the patrols bring back what keeps the camp alive. Hide for the tents, iron for the smith, news of anyone still out there. The book sits in the lookout, open under a lamp.</p>
+<p>The night before your first patrol together, the keeper called you up the steps. A line of blue ink had appeared beside her daughter’s name.</p>
+<blockquote>Mother, we can see your light. Can you see ours?</blockquote>
+</div>
+<aside class="evidence"><span class="small">Where to look &nbsp; / &nbsp; Verdant Woods</span><p>Watch for the <b>Frontier Waystone</b>. Its glowing names are the first clue behind this story. For the playable route, start with <a href="#start">Your first patrol</a>.</p></aside>
+<footer><a href="#contents">Contents</a><a href="#watch">Next tale &nbsp; / &nbsp; The last cart &nbsp; ›</a><span>03</span></footer>
 </section>
-
 <section class="sheet" id="start" aria-labelledby="title-start">
-  <div class="head"><span>Frontier Saga</span><span>How to play</span></div>
-  <h2 id="title-start">Your first patrol</h2>
-  <p class="lead">You command from Ridge Camp. Select <b>New Journey</b>, then <a href="#formation">choose your party</a>. Select any hero to name them, pick a look and inspect their skills. Leave the name blank to keep the original.</p>
-  <figure class="block"><img class="screen" src="camp.png" alt="Camp screen showing the squad, the route above the landscape, Patrol Setup at the upper right and Begin Patrol below.">
-    <figcaption><span class="fig-label">Ridge Camp</span>Visit the <b>Barracks</b> to edit heroes, the <b>Training Hall</b> for techniques and talents, the <b>Market</b> to trade and the <b>Blacksmith</b> to forge gear. Select a zone below the squad. You pay only when you begin.</figcaption>
-  </figure>
-  <ol class="steps block">
-    <li><strong>Prepare four heroes.</strong> Tap each portrait to choose one of three <a href="#formation">Class Paths</a>. Select <b>Enter Camp</b> to save your choices. Start in Verdant Woods.</li>
-    <li><strong>Search Level 1.</strong> <b>Begin Patrol</b> spends 25 of your 1,000 <a href="#trail">Quest Energy</a>. Each <b>Continue Patrol</b> costs 1 more. You may meet enemies, find a cache or face a Discovery.</li>
-    <li><strong>Choose the pace.</strong> <b>Fight</b> plays one round. <b>Auto</b> repeats safe rounds in this fight. Use <b>Pause</b> to take over. If the next round looks fatal, <b>Run</b> saves part of the pack.</li>
-    <li><strong>Choose your risk.</strong> Check <b>At risk</b> after a win. Searching again costs 1. Leaving secures XP and materials, but you pay entry again next time.</li>
-  </ol>
-  <aside class="note block"><span class="small">The first milestone</span>Defeat six enemies over as many patrols as you need. Claim <b>Cull the Verge</b> in the Journal to finish gathering supplies for <a href="#gear">your first forge upgrade</a>.</aside>
-  <footer><a href="#contents">Frontier Saga &nbsp; / &nbsp; Contents</a><span>04</span></footer>
+<div class="head"><span>Frontier Saga</span><span>How to play</span></div>
+<h2 id="title-start">Your first patrol</h2>
+<p class="lead">Choose <b>New Journey</b>. Practise with a borrowed Vanguard and Warden. Try one move, pick a target and give an order. A check mark shows what you have tried. <b>Skip tips</b> hides the prompts. Open <b>Combat tutorial</b> to review them or choose <b>Practice again</b> after winning. Your Company starts with one bunk and 30 gold.</p>
+<aside class="note block">
+<span class="small">Ridge Camp · First visit</span>Choose a building on the terrain or a service icon on the right. Visit the <b>Barracks</b> for heroes, the <b>Training Hall</b> for skills, the <b>Market</b> to trade and the <b>Blacksmith</b> to forge.
+</aside>
+<ol class="steps block">
+<li><b>Hire one hero.</b> Spend 30 gold on the <b>Vanguard</b> or <b>Warden</b>. The <a href="#formation">Barracks</a> offers more contracts after you buy a second bunk. Choose an appearance and name. Leave the name blank to keep the original.</li>
+<li><b>Search Level 1.</b> Choose <b>Verdant Woods</b>. You need 26 <a href="#trail">Quest Energy</a> to leave. <b>Begin Patrol</b> spends 25 and leaves at least 1 for your first search. Each <b>Continue Patrol</b> costs 1. Once you have won here, the next search could take you deeper into a larger group.</li>
+<li><b>Set a safe pace.</b> Use <b>Fight next move</b> for one turn or <b>Fight 1 round</b> for everyone still waiting. After the first win, <b>Scavenge</b> for smaller fights and a chance to find <a href="#supplies">supplies</a>.</li>
+<li><b>Bring the haul home.</b> Check <b>At risk</b> and choose <b>Exit Patrol</b> between fights. The second bunk costs 60 gold. Save another 30 to hire your next hero.</li>
+</ol>
+<aside class="note block"><span class="small">The first milestone</span>Defeat six foes over any number of patrols. Claim <b>Cull the Verge</b> in the Journal. Save for another hero or <a href="#gear">improve your gear</a>.</aside>
+<footer><a href="#contents">Frontier Saga &nbsp; / &nbsp; Contents</a><span>04</span></footer>
 </section>
-
 <section class="sheet" id="combat" aria-labelledby="title-combat">
-  <div class="head"><span>Frontier Saga</span><span>How to play</span></div>
-  <h2 id="title-combat">Reading a battle</h2>
-  <p class="lead">Striped sections of Shield and HP bars show the damage each hero and enemy is expected to take next round. Changing Focus updates the estimate. Random targets, critical hits and early kills can change the outcome. Open <b>Battle log</b> to pause Auto and see who hit whom, how much Shield absorbed and how much HP changed. The latest 40 rounds of the most recent battle survive a reload.</p>
-  <figure class="block"><img class="screen" src="round.png" alt="Striped sections of the heroes’ and enemies’ Shield and HP bars show estimated damage for the next round.">
-    <figcaption><span class="fig-label">Focus</span>Tap a foe to direct single-target skills until it falls or you cancel. Basics follow for one round. Heroes who switch basic targets gain 12 less Energy.</figcaption>
-  </figure>
-  <div class="columns block">
-    <div><h3>Read the three bars</h3>
-      <p><b>Green · Shield</b> absorbs damage after Armor reduces the hit.</p>
-      <p><b>Yellow · HP</b> keeps a hero standing. At zero, the hero stops acting. The fight continues while anyone is up.</p>
-      <p><b>Blue · Class resource.</b> Most heroes use a skill at 100. Each earns it differently. Only rests refill Mana. Check the forecast for your squad’s rules.</p>
-    </div>
-    <div><h3>Follow the round</h3>
-      <p>Bleed and Poison tick first. Heroes act in formation order, skipping anyone down. Basic hits seek the foe with the lowest fraction of Shield and HP left.</p>
-      <p>Tap the gold skill warning in round 2. Check the target, then Focus the caster to interrupt it. Unmarked attacks hit random heroes.</p>
-      <p>Foes gain 18 Energy per uncharged turn. At 100 they hit at 1.32× power. Bosses charge at 82 for 1.55×.</p>
-    </div>
-  </div>
-  <aside class="note block"><span class="small">Armor and penetration</span>
-    Armor reduces a hit before it reaches Shield or HP. With 8 Armor you take half damage. With 16 you take a third. Sunder removes 3 points for the whole squad. Then the attacker’s penetration ignores a percentage of what remains. An enemy block is separate and halves ordinary hits. Bleed, Poison and Scorch skip Armor but still hit Shield first.</aside>
-  <aside class="note block"><span class="small">How hard could they hit?</span>Tap the boss warning to see targets, counters and both phases. The diamond on a hero shows the incoming boss hit. At half HP the boss powers up, finishes the announced move and switches patterns next round. Scorch is extra.</aside>
-  <footer><a href="#contents">Frontier Saga &nbsp; / &nbsp; Contents</a><span>05</span></footer>
+<div class="head"><span>Frontier Saga</span><span>How to play</span></div>
+<h2 id="title-combat">Reading a battle</h2>
+<p class="lead">Read the portraits above the battlefield from left to right. The queue shows who still has a turn. Stripes show expected damage. Critical hits, blocks and early kills can change the result.</p>
+<aside class="note block">
+<span class="small">Focus · First round</span>Tap a foe to aim single-target skills until it falls or you tap again. Redirected basics follow for one round at no Energy cost. Tap <b>Renew basics</b> to repeat. Reloading keeps the target, pending redirection and hero orders.
+</aside>
+<div class="columns block">
+<div><h3>Read the bars</h3>
+<p>Violet <b>Barrier</b> absorbs first. If the hero blocks, green <b>Guard</b> takes the next damage. A failed block or excess damage reaches yellow <b>HP</b>. Foes have Shield.</p>
+<p>Tap a hero’s meter or initiative portrait to check orders before committing. New heroes use <b>Basic attack</b> by default. Order a skill yourself or turn on <b>Assist</b> for that hero.</p>
+<p>Leave <b>Battle log</b> open during Auto. <b>Full battle history</b> stops Auto and keeps up to 40 rounds of this fight through reloads.</p>
+</div>
+<div><h3>Follow the round</h3>
+<p>Bleed and Poison tick once at the start of each round. Heroes win initiative ties, then formation decides. <b>Fight next move</b> advances one combatant. Switch to <b>Fight 1 round</b> to finish the remaining turns. Heroes who already acted wait for the next round.</p>
+<p>Follow a warning to its caster. Kill it before its turn to stop the skill. <b>Auto</b> repeats rounds until danger or a new warning interrupts play. Expand the forecast to see the target, possible counter and who can act in time. An incoming targeted hit that could leave a hero at 35% HP or less pauses Auto. Restarting acknowledges that warning for this round. Resolve a charged foe, lethal threat or low HP before resuming. A random target stays uncertain.</p>
+<p>Foes gain 18 Energy per uncharged turn. At 100 they hit for 1.32×. Bosses hit for 1.55× at 82.</p>
+</div>
+</div>
+<aside class="note block"><span class="small">Armor, blocks and boss warnings</span>
+<p>Armor 8 halves damage. Armor 16 cuts it to a third. Sunder removes 3 Armor before penetration. Base block chance is 80%. A Shield mace adds 15 percentage points and Hold fast adds 5, up to 95%. Shield Bash and Piercing strikes can bypass blocks.</p>
+<p>Tap a boss warning for targets and counters. Diamonds mark incoming hits. At half HP bosses power up, finish the announced move and switch patterns next round.</p></aside>
+<footer><a href="#contents">Frontier Saga &nbsp; / &nbsp; Contents</a><span>05</span></footer>
 </section>
-
 <section class="sheet" id="return" aria-labelledby="title-return">
-  <div class="head"><span>Frontier Saga</span><span>How to play</span></div>
-  <h2 id="title-return">What comes home?</h2>
-  <p class="lead">The party’s magic tablet records slain monsters and pays gold to camp after every fight, even if you flee or fall. Tap <b>At risk</b> to see what is still in the pack.</p>
-  <h3 class="block">Between battles</h3>
-  <p><b>Continue Patrol</b> searches this level. A win on the first search gives a 24% descent chance on the next. Each extra win here adds 17 percentage points and each extra search adds 5, up to 85%. <a href="#trail">Rewards and danger</a> carry across levels.</p>
-  <p><b>Rest</b> as often as you like. Short costs 1 Quest Energy and restores 15% HP up to 65%, plus 40% Shield for survivors. Long costs 10, revives fallen heroes, restores 75% HP, full Shields and 48 to non-Mana meters, clears Frail and removes 2 Cold. Check the preview for class bonuses, the Arcanist’s next action and the change to XP per energy if you exit immediately.</p>
-  <p><b>Exit</b> banks all materials and XP. Each kill earns 1 secure XP and each resolved event earns 2. Both add 4 bonus XP plus 1 per descent in Verdant and Frostpeak, 2 in Sunscar or 2.75 in Astral. Depth XP rounds once per trip. Caches pay no XP.</p>
-  <aside class="note block"><span class="small">Hunt or descend?</span>After your first win here, <b>Hunt</b> spends one search on a fight against charged foes. Win to pack extra crafting materials. You can rest first. Another win or a descent ends the offer. Supply Kits are reserved for Discoveries.</aside>
-  <h3 class="block">One pack, three outcomes</h3>
-  <p>The tablet has paid 87 gold. You carry 5 Iron and 3 Hide. Here is what reaches camp.</p>
-  <div class="ledger" role="region" aria-label="Example pack returns">
-  <table class="block ">
-    <thead><tr><th scope="col">Outcome</th><th scope="col">Share</th><th scope="col">Gold</th><th scope="col">Iron</th><th scope="col">Hide</th></tr></thead>
-    <tbody>
-      <tr><td data-label="Outcome">Exit</td><td data-label="Share">100%</td><td data-label="Gold">87</td><td data-label="Iron">5</td><td data-label="Hide">3</td></tr>
-      <tr><td data-label="Outcome">Run</td><td data-label="Share">30%</td><td data-label="Gold">87</td><td data-label="Iron">1</td><td data-label="Hide">0</td></tr>
-      <tr><td data-label="Outcome">Defeat</td><td data-label="Share">10%</td><td data-label="Gold">87</td><td data-label="Iron">0</td><td data-label="Hide">0</td></tr>
-    </tbody>
-  </table>
-  </div>
-  <p class="minor">Each material rounds down separately. Discovery coins stay in your pack and follow the same rules. You can spend them on the trail. Tablet gold stays safe at camp.</p>
-  <p class="tip block"><strong>Already in combat?</strong> Run keeps secure XP plus a quarter of the bonus, rounded down. Defeat keeps only secure XP. Kills count even in a lost fight. Check <b>At risk</b> for your exact return.</p>
-  <footer><a href="#contents">Frontier Saga &nbsp; / &nbsp; Contents</a><span>06</span></footer>
+<div class="head"><span>Frontier Saga</span><span>How to play</span></div>
+<h2 id="title-return">What comes home?</h2>
+<p class="lead">The party’s magic tablet records slain monsters and pays gold to camp after every fight, even if you flee or fall. Tap <b>At risk</b> to see what is still in the pack.</p>
+<h3 class="block">Between battles</h3>
+<p>Hover over an action, move keyboard focus to it or tap its <b>i</b> button to check the cost, risk and chance of descending before you choose.</p>
+<p><b>Bring the first haul home.</b> Choose Exit Patrol between fights. Check the Journal when Cull the Verge reaches six foes. Claim 35 gold, then compare equipment or save 90 gold for a second bunk and a hire. Pin a recipe, bunk or hire at camp to see what the next safe return could fund.</p>
+<p><b>Try for 50 wins with a prepared duo.</b> A solo founder can come home sooner. Each group counts once, including Scavenge. Look under Royal warrant for the last patrol’s wins and deepest level. After a boss, <b>Return Victorious</b> or <b>Stay on patrol</b> for another. Exit safely later to claim the record. Fleeing or falling loses pending evidence. Arrival at Ridge Camp restores full health.</p>
+<p><b>Continue Patrol</b> searches again. After a win here, check the chance to descend. You may stay on this level. A win on the first search gives a 24% descent chance on the next. Each extra win here adds 17 percentage points and each extra search adds 5, up to 85%. <a href="#trail">Rewards and danger</a> carry across levels.</p>
+<p><b>Scavenge</b> opens after one win. Pay 1 Quest Energy for a smaller fight on a non-boss floor. Earn 35% of normal gold before rounding and a chance to find a <a href="#supplies">Supply Kit</a>.</p>
+<p><b>Short rest</b> costs 2 Quest Energy per use. <b>Long rest</b> costs 10 and a Supply Kit to revive allies and refill Guard and Mana. A deployed Warden adds party Barrier for four fights. <a href="#supplies">Compare recovery and buffs</a>.</p>
+<p><b>Exit Patrol</b> banks all materials and XP. Each kill earns 1 secure XP and each resolved event earns 2. Each event adds 4 bonus XP. Add 4 per kill and the depth rewards, multiply that sum by the party power factor and round once. Kills and eligible events earn depth points equal to the level minus one. Each point is worth 3 XP in Verdant, 4 in Frostpeak, 8.5 in Sunscar or 10 in Astral before the power factor. Caches pay no XP.</p>
+<aside class="note block"><span class="small">Hunt or descend?</span>After your first win here, <b>Hunt</b> spends one search on charged foes for extra crafting materials. Rest first if needed. Another win or a descent ends the offer.</aside>
+<h3 class="block">One pack, three outcomes</h3>
+<p>The tablet has paid 87 gold. You carry 5 Iron and 3 Hide. Here is what reaches camp.</p>
+<div class="ledger" role="region" aria-label="Example pack returns">
+<table class="block"><thead><tr><th scope="col">Outcome</th><th scope="col">Share</th><th scope="col">Gold</th><th scope="col">Iron</th><th scope="col">Hide</th></tr></thead><tbody>
+<tr><td data-label="Outcome">Exit Patrol</td><td data-label="Share">100%</td><td data-label="Gold">87</td><td data-label="Iron">5</td><td data-label="Hide">3</td></tr>
+<tr><td data-label="Outcome">Run</td><td data-label="Share">30%</td><td data-label="Gold">87</td><td data-label="Iron">1</td><td data-label="Hide">0</td></tr>
+<tr><td data-label="Outcome">Defeat</td><td data-label="Share">10%</td><td data-label="Gold">87</td><td data-label="Iron">0</td><td data-label="Hide">0</td></tr>
+</tbody></table>
+</div>
+<p class="minor">Run and defeat round down each material and Discovery coins separately. All tablet gold stays safe.</p>
+<p><b>Patrol Lost</b> shows what brought you down, how deep you went, how many fights you won and what you lost. Choose <b>Recover at Camp</b> to bring everyone back to Ridge Camp at full health.</p>
+<p class="tip block"><strong>Already in combat?</strong> Run keeps secure XP plus a quarter of the bonus, rounded down. Defeat keeps only secure XP. Ordinary foes you kill still count toward <b>Cull the Verge</b> and <b>First Blood</b> if you run or fall. An unfinished fight gives no materials or regional clear. Check <b>At risk</b> before leaving.</p>
+<footer><a href="#contents">Frontier Saga &nbsp; / &nbsp; Contents</a><span>06</span></footer>
 </section>
-
 <section class="sheet tale origins" id="watch" aria-labelledby="title-watch">
-  <div class="head"><span>Frontier Saga</span><span>Campfire tales &nbsp; / &nbsp; II</span></div>
-  <div class="story-title">
-    
-    <div><p class="eyebrow">Before the patrol &nbsp; / &nbsp; Fighter and Mara</p>
-    <h2 id="title-watch">The last cart</h2></div>
-  </div>
-  <div class="prose">
-    <article class="memory">
-      <div class="likeness"><img src="../../assets/art/fighter.png" alt=""></div>
-      <div><p class="small">Fighter &nbsp; / &nbsp; Vanguard</p><h3>The one who turned back</h3>
-        <p>Garran was the youngest guard on the river road when the flood came. Three times he climbed the hill behind a cart full of strangers. On the fourth trip, a wheel came off. Nera sent him up to camp for a spare.</p>
-        <p>By the time he returned, the bank had gone. For a long time Garran could tell the story only as far as the wheel.</p>
-        <p>The people Garran brought up the hill built the forge. They stamped a wheel on the first blade they made and left it by his bunk. He still counts heads twice at every turn in the road.</p>
-      </div>
-    </article>
-    <article class="memory">
-      <div class="likeness"><canvas data-hero="party:warden" aria-hidden="true"></canvas></div>
-      <div><p class="small">Mara &nbsp; / &nbsp; Warden</p><h3>The gate on the White Road</h3>
-        <p>Mara grew up in a tollhouse below Frostpeak. In the spring her mother kept bundles of old toll slips by the hearth for kindling. In a whiteout her father would sound the gate bell once for every cart that came through. A driver at the rear could count the notes and know how far he had to go.</p>
-        <p>She learned the same trick with her shield. One knock carries through a line of frightened people. A second comes back. That rhythm grew into the pulse that steadies the squad today.</p>
-        <p>When the keeper read the blue message aloud, Mara unfolded a toll slip she had rescued from the fire. Four carts had crossed her gate the week after the flood. The first driver had paid for all four in surveyor’s chalk.</p>
-      </div>
-    </article>
-  </div>
-  <aside class="evidence"><span class="small">In the squad</span><p>Mara’s <b>Bulwark Pulse</b> restores Shields across the formation. With Oathguard, the Fighter can spend that Shield to cover allies. <a href="#front">See their starting stats and skills.</a></p></aside>
-  <footer><a href="#contents">Contents</a><a href="#thread">Next tale &nbsp; / &nbsp; Ink and thread &nbsp; ›</a><span>07</span></footer>
+<div class="head"><span>Frontier Saga</span><span>Campfire tales &nbsp; / &nbsp; II</span></div>
+<div class="story-title">
+<div><p class="eyebrow">Before the patrol &nbsp; / &nbsp; Garran and Mara</p>
+<h2 id="title-watch">The last cart</h2>
+</div>
+</div>
+<div class="prose">
+<article class="memory">
+<div class="likeness"><img src="../../assets/art/fighter.png" alt=""></div>
+<div><p class="small">Garran &nbsp; / &nbsp; Vanguard</p><h3>The one who turned back</h3>
+<p>Garran was the youngest guard on the river road when the flood came. Three times he climbed the hill behind a cart full of strangers. On the fourth trip, a wheel came off. Nera sent him up to camp for a spare.</p>
+<p>By the time he returned, the bank had gone. For a long time Garran could tell the story only as far as the wheel.</p>
+<p>The people Garran brought up the hill built the forge. They stamped a wheel on the first blade they made and left it by his bunk. He still counts heads twice at every turn in the road.</p>
+</div>
+</article>
+<article class="memory">
+<div class="likeness"><canvas data-hero="party:warden" aria-hidden="true"></canvas></div>
+<div><p class="small">Mara &nbsp; / &nbsp; Warden</p><h3>The gate on the White Road</h3>
+<p>Mara grew up in a tollhouse below Frostpeak. In the spring her mother kept bundles of old toll slips by the hearth for kindling. In a whiteout her father would sound the gate bell once for every cart that came through. A driver at the rear could count the notes and know how far he had to go.</p>
+<p>She learned the same trick with her shield. One knock carries through a line of frightened people. A second comes back. That rhythm grew into the pulse that steadies the squad today.</p>
+<p>When the keeper read the blue message aloud, Mara unfolded a toll slip she had rescued from the fire. Four carts had crossed her gate the week after the flood. The first driver had paid for all four in surveyor’s chalk.</p>
+</div>
+</article>
+</div>
+<aside class="evidence"><span class="small">In the squad</span><p>Mara’s <b>Bulwark Pulse</b> restores Guard across the formation. With Oathguard, the Vanguard can spend that Guard to cover allies. <a href="#front">See their starting stats and skills.</a></p></aside>
+<footer><a href="#contents">Contents</a><a href="#thread">Next tale &nbsp; / &nbsp; Ink and thread &nbsp; ›</a><span>07</span></footer>
 </section>
-
 <section class="sheet" id="front" aria-labelledby="title-front">
-  <div class="head"><span>Frontier Saga</span><span>Heroes of the frontier</span></div>
-  <h2 id="title-front">Fighter and Mara</h2>
-  <p class="lead">Any of the eight classes can lead. The Fighter can also join as a <a href="#formation">companion</a> or stay in reserve. These profiles show Level 1 stats before bonuses.</p>
-  <article class="bio block">
-    <div class="profile">
-      <div class="portrait fighter" aria-hidden="true"></div>
-      <div><div class="small">Vanguard &nbsp; / &nbsp; Automatic techniques</div><h3>Fighter</h3>
-        <div class="statline">66 HP &nbsp; · &nbsp; 9 Shield &nbsp; · &nbsp; 42 Fury</div>
-        <div class="statline">Attack 11-19 &nbsp; · &nbsp; Armor 2 &nbsp; · &nbsp; 14% critical</div>
-      </div>
-    </div>
-    <p><b>Ridgebreaker</b> uses a two-handed weapon. Basic hits deal 15% more damage to enemies at full HP, even through Shields. Survivors lose 3 Armor for two rounds. At full Fury, the Fighter uses the next <a href="#skills">automatic technique</a>. Shield Bash bypasses a block and Exposes survivors for 25% more damage.</p>
-    <p><b>Twinfang</b> dual wields. Two 55% basic hits can score separate criticals or finish one enemy and hit another. Gain 30 Fury per damaging basic action and keep 10 after a technique. Taking a hit grants 6 more. <b>Oathguard</b> uses a sword and shield. Trade 15% basic damage for 2 Armor. While the Shield lasts, it absorbs a quarter of the damage from enemy attacks on allies, rising to 40% for allies below half HP. Shield techniques restore 50% to Oathguard and 24% to allies before bonuses.</p>
-  </article>
-  <article class="bio block">
-    <div class="profile">
-      <div class="portrait" data-hero="party:warden" aria-hidden="true"></div>
-      <div><div class="small">Warden   /   Bulwark Pulse</div><h3>Mara</h3>
-        <div class="statline">55 HP &nbsp; · &nbsp; 15 Shield &nbsp; · &nbsp; 58 Resolve</div>
-        <div class="statline">Attack 8-14 &nbsp; · &nbsp; Armor 4 &nbsp; · &nbsp; 14% critical</div>
-      </div>
-    </div>
-    <p><b>Bastion</b> restores 42% of maximum Shield to all standing heroes before bonuses, then attacks. Use it with Oathguard to replenish the Fighter’s Shield as it absorbs hits meant for allies.</p>
-    <p><b>Sentinel</b> raises a physical shield for Mara and the most injured standing ally, restoring 75% Shield to each, then attacks. <b>Tempest</b> restores 25% to all and strikes up to two enemies. <b>Pulse Coil</b> adds 2 Shield per recipient. The <a href="#kits">Folding Barricade</a> opens a chance to secure cover before a fight.</p>
-  </article>
-  <aside class="note block"><span class="small">Count the Fighter’s actions</span>With Ridgebreaker and no bonuses, the Fighter starts at 42 Fury. Without taking hits, three basic attacks bring that to 66, 90 and 100. The fourth action triggers Shield Bash. If the fight ends early, the charge carries into the next one.</aside>
-  <footer><a href="#contents">Frontier Saga &nbsp; / &nbsp; Contents</a><span>08</span></footer>
+<div class="head"><span>Frontier Saga</span><span>Heroes of the frontier</span></div>
+<h2 id="title-front">Garran and Mara</h2>
+<p class="lead">Any of the eight classes can lead. The Vanguard can also join as a <a href="#formation">companion</a> or stay in reserve. Stats show level 1 before bonuses. The paths below open at level 5.</p>
+<article class="bio block">
+<div class="profile">
+<div class="portrait fighter" aria-hidden="true"></div>
+<div><div class="small">Vanguard &nbsp; / &nbsp; Skills and orders</div><h3>Garran</h3>
+<div class="statline">66 HP &nbsp; · &nbsp; 9 Guard &nbsp; · &nbsp; 0 Fury</div>
+<div class="statline">Attack 11-19 &nbsp; · &nbsp; Armor 2 &nbsp; · &nbsp; 14% critical</div>
+</div>
+</div>
+<p><b>Ridgebreaker</b> rewards hitting fresh targets. Basic hits deal 15% more damage to enemies at full HP, even through Shields. Survivors lose 3 Armor for two rounds. Garran starts with a large, plain steel greatsword. His opening <a href="#skills">technique</a>, <b>Berserk</b>, costs 50 Fury. Strike one foe for 150% damage with 25 percentage points more chance to land a critical hit.</p>
+<p><b>Twinfang</b> strikes twice unless using a maul. Two 55% basic hits can score separate criticals or finish one enemy and hit another. Gain 30 Fury per damaging basic action and keep 10 after a technique. Taking a hit grants 6 more. <b>Oathguard</b> uses a sword and shield. Trade 15% basic damage for 2 Armor. While Guard lasts, it absorbs a quarter of the damage from enemy attacks on allies, rising to 40% for allies below half HP. Guard techniques restore 50% to Oathguard and 24% to allies before bonuses.</p>
+</article>
+<article class="bio block">
+<div class="profile">
+<div class="portrait" data-hero="party:warden" aria-hidden="true"></div>
+<div><div class="small">Warden   /   Bulwark Pulse</div><h3>Mara</h3>
+<div class="statline">55 HP &nbsp; · &nbsp; 15 Guard &nbsp; · &nbsp; 58 Resolve</div>
+<div class="statline">Attack 8-14 &nbsp; · &nbsp; Armor 4 &nbsp; · &nbsp; 14% critical</div>
+</div>
+</div>
+<p><b>Bastion</b> restores 42% of maximum Guard to all standing heroes before bonuses, then attacks. Use it with Oathguard to replenish the Vanguard’s Guard as it absorbs hits meant for allies.</p>
+<p><b>Sentinel</b> raises a physical shield for Mara and the most injured standing ally, restoring 75% Guard to each, then attacks. <b>Tempest</b> restores 25% to all and strikes up to two enemies. <b>Pulse Coil</b> adds 2 Guard per recipient. The <a href="#kits">Folding Barricade</a> opens a chance to secure cover before a fight.</p>
+</article>
+<aside class="note block"><span class="small">Count the Vanguard’s actions</span>Start at zero Fury before bonuses. A damaging basic grants 24 and a hit taken grants 6 more. At level 2, equip <b>Whirlwind</b>. Spend 25 Fury manually to hit all living foes. The charge carries between battles.</aside>
+<footer><a href="#contents">Frontier Saga &nbsp; / &nbsp; Contents</a><span>08</span></footer>
 </section>
-
 <section class="sheet tale origins" id="thread" aria-labelledby="title-thread">
-  <div class="head"><span>Frontier Saga</span><span>Campfire tales &nbsp; / &nbsp; III</span></div>
-  <div class="story-title">
-    
-    <div><p class="eyebrow">Before the patrol &nbsp; / &nbsp; Ilyan and Sable</p>
-    <h2 id="title-thread">Ink and thread</h2></div>
-  </div>
-  <div class="prose">
-    <article class="memory">
-      <div class="likeness"><img src="../../assets/art/ilyan.png" alt=""></div>
-      <div><p class="small">Ilyan &nbsp; / &nbsp; Arcanist</p><h3>A lens maker’s apprentice</h3>
-        <p>In the glass caravans, a cracked lantern was a lesson for the youngest apprentice. Ilyan had to catch the light from a single wick and carry it across three broken lenses. He could keep all three alight in a moving wagon by the time he was fifteen.</p>
-        <p>At the ridge he earned his supper mending the lookout glass. He liked the work because nobody asked him to explain the stars.</p>
-        <p>Then he looked at the blue ink through a chipped prism. The letters cast two shadows. He had seen that once before, at noon in an observatory half buried in sand.</p>
-      </div>
-    </article>
-    <article class="memory">
-      <div class="likeness"><canvas data-hero="party:medic" aria-hidden="true"></canvas></div>
-      <div><p class="small">Sable &nbsp; / &nbsp; Field Medic</p><h3>A stitch you can read</h3>
-        <p>Sable worked the river ferries. Boatmen who spoke six different languages came through her tent. She marked a blanket with one red stitch for a traveler who could walk, two for someone who needed carrying.</p>
-        <p>She and Nera had shared a room above the stables. Nera talked in her sleep and borrowed every needle Sable owned. When her friend vanished, Sable kept paying for both beds. There was always somebody who needed the spare.</p>
-        <p>She recognized the slant of the writing at once. “That’s her hand,” she said. “She still puts two loops on a g.”</p>
-        <p>By dawn there were four names in the Out column. Sable left the key to the spare bed with the smith.</p>
-      </div>
-    </article>
-  </div>
-  <aside class="evidence"><span class="small">In the squad</span><p>Ilyan’s <b>Chain Spark</b> can jump across three enemies. Sable’s <b>Field Mend</b> seeks the standing hero with the lowest HP percentage. <a href="#support">See how they choose their moment.</a></p></aside>
-  <footer><a href="#contents">Contents</a><a href="#ford">Next tale &nbsp; / &nbsp; The drowned road &nbsp; ›</a><span>09</span></footer>
+<div class="head"><span>Frontier Saga</span><span>Campfire tales &nbsp; / &nbsp; III</span></div>
+<div class="story-title">
+<div><p class="eyebrow">Before the patrol &nbsp; / &nbsp; Ilyan and Sable</p>
+<h2 id="title-thread">Ink and thread</h2>
+</div>
+</div>
+<div class="prose">
+<article class="memory">
+<div class="likeness"><img src="../../assets/art/ilyan.png" alt=""></div>
+<div><p class="small">Ilyan &nbsp; / &nbsp; Arcanist</p><h3>A lens maker’s apprentice</h3>
+<p>In the glass caravans, a cracked lantern was a lesson for the youngest apprentice. Ilyan had to catch the light from a single wick and carry it across three broken lenses. He could keep all three alight in a moving wagon by the time he was fifteen.</p>
+<p>At the ridge he earned his supper mending the lookout glass. He liked the work because nobody asked him to explain the stars.</p>
+<p>Then he looked at the blue ink through a chipped prism. The letters cast two shadows. He had seen that once before, at noon in an observatory half buried in sand.</p>
+</div>
+</article>
+<article class="memory">
+<div class="likeness"><canvas data-hero="party:medic" aria-hidden="true"></canvas></div>
+<div><p class="small">Sable &nbsp; / &nbsp; Field Medic</p><h3>A stitch you can read</h3>
+<p>Sable worked the river ferries. Boatmen who spoke six different languages came through her tent. She marked a blanket with one red stitch for a traveler who could walk, two for someone who needed carrying.</p>
+<p>She and Nera had shared a room above the stables. Nera talked in her sleep and borrowed every needle Sable owned. When her friend vanished, Sable kept paying for both beds. There was always somebody who needed the spare.</p>
+<p>She recognized the slant of the writing at once. “That’s her hand,” she said. “She still puts two loops on a g.”</p>
+<p>By dawn there were four names in the Out column. Sable left the key to the spare bed with the smith.</p>
+</div>
+</article>
+</div>
+<aside class="evidence"><span class="small">In the squad</span><p>Ilyan’s <b>Chain Spark</b> can jump across three enemies. Sable’s <b>Field Mend</b> seeks the standing hero with the lowest HP percentage. <a href="#support">See how they choose their moment.</a></p></aside>
+<footer><a href="#contents">Contents</a><a href="#ford">Next tale &nbsp; / &nbsp; The drowned road &nbsp; ›</a><span>09</span></footer>
 </section>
-
 <section class="sheet" id="support" aria-labelledby="title-support">
-  <div class="head"><span>Frontier Saga</span><span>Heroes of the frontier</span></div>
-  <h2 id="title-support">Ilyan and Sable</h2>
-  <p class="lead">Ilyan can cut down several enemies before they act. Sable can patch up the one ally who needs it most. Both rely on getting a turn while they’re still standing.</p>
-  <article class="bio block">
-    <div class="profile">
-      <div class="portrait ilyan" aria-hidden="true"></div>
-      <div><div class="small">Arcanist   /   Chain Spark</div><h3>Ilyan</h3>
-        <div class="statline">46 HP &nbsp; · &nbsp; 10 Shield &nbsp; · &nbsp; 100 Mana</div>
-        <div class="statline">Attack 10-17 &nbsp; · &nbsp; Armor 2 &nbsp; · &nbsp; 19% critical</div>
-      </div>
-    </div>
-    <p><b>Storm</b> hits up to three foes at 105% power each. <b>Ember</b> concentrates 185% on the strongest enemy, or 225% if Exposed. Pair it with <a href="#hunters">Rowan</a>. <b>Frost</b> casts Frost Ward, restoring 25% Shield to every standing hero, then hits up to two at 85% and Weakens their next two attacks.</p>
-    <p><b>Storm Prism</b> increases Chain Spark damage by 12%. The <a href="#kits">Rune Prism</a> can unravel enemy wards. Ilyan starts with 100 Mana. Each spell costs 25 and requires a basic before casting again. Short rests restore 25 Mana. Long rests refill it and let Ilyan cast immediately, even after ending a fight with a spell.</p>
-  </article>
-  <article class="bio block">
-    <div class="profile">
-      <div class="portrait" data-hero="party:medic" aria-hidden="true"></div>
-      <div><div class="small">Field Medic   /   Field Mend</div><h3>Sable</h3>
-        <div class="statline">50 HP &nbsp; · &nbsp; 12 Shield &nbsp; · &nbsp; 74 Care</div>
-        <div class="statline">Attack 7-12 &nbsp; · &nbsp; Armor 2 &nbsp; · &nbsp; 14% critical</div>
-      </div>
-    </div>
-    <p><b>Triage</b> watches the standing ally with the lowest HP percentage, including Sable. Below 72%, she can spend 78 Care to restore a base 28% HP and 35% Shield. At full Care she can mend lighter wounds for 20% HP. If everyone is healthy she attacks and keeps her charge.</p>
-    <p><b>Lifebloom</b> heals each injured hero for 12% HP plus a quarter of the Medic’s percentage healing bonus. <b>Surgeon</b> restores 21% to one and grants 32 resource. An Arcanist’s grant goes to the lowest living non-Mana meter. Both forgo Shield repair. <b>Mender’s Wrap</b> adds 4 HP before regional effects. Field Mend needs a living patient, but the <a href="#kits">Rescue Satchel</a> can revive someone before battle.</p>
-  </article>
-  <aside class="note block"><span class="small">Who makes camp?</span>Each standing class adds a passive bonus to a short rest. A long rest revives allies first, applies every passive and lets you choose one preparation for the next fight. Another long rest replaces it. A short rest preserves it.</aside>
-  <footer><a href="#contents">Frontier Saga &nbsp; / &nbsp; Contents</a><span>10</span></footer>
+<div class="head"><span>Frontier Saga</span><span>Heroes of the frontier</span></div>
+<h2 id="title-support">Ilyan and Sable</h2>
+<p class="lead">Ilyan can cut down several slower foes before they act. Sable can patch up the one ally who needs it most. Both rely on getting a turn while they’re still standing.</p>
+<article class="bio block">
+<div class="profile">
+<div class="portrait ilyan" aria-hidden="true"></div>
+<div><div class="small">Arcanist   /   Chain Spark</div><h3>Ilyan</h3>
+<div class="statline">46 HP &nbsp; · &nbsp; 10 Guard &nbsp; · &nbsp; 100 Mana</div>
+<div class="statline">Attack 10-17 &nbsp; · &nbsp; Armor 2 &nbsp; · &nbsp; 19% critical</div>
+</div>
+</div>
+<p><b>Storm</b> hits up to three foes at 105% power each. <b>Ember</b> concentrates 185% on the strongest enemy, or 225% if Exposed. Pair it with <a href="#hunters">Rowan</a>. <b>Frost</b> changes Chain Spark to give each standing hero 25% of maximum Guard as Barrier, then hit up to two at 85% and Weaken their next two attacks.</p>
+<p>After casting, Ilyan needs a <b>Basic attack</b> or a <b>long rest</b> before casting again. This carries into the next fight. A short rest restores up to 18 Mana but leaves spell recovery in place.</p>
+<p><b>Storm Prism</b> boosts Chain Spark damage by 12%. The <a href="#kits">Rune Prism</a> can unravel enemy wards. Ilyan starts with 100 Mana. Chain Spark costs 25. A wand gives full basic damage and +1 initiative. A staff gives 75% basic damage and 20% more skill power on scaling effects. An orb gives 85% basic damage and 15% of maximum Guard as Barrier on each basic.</p>
+</article>
+<article class="bio block">
+<div class="profile">
+<div class="portrait" data-hero="party:medic" aria-hidden="true"></div>
+<div><div class="small">Field Medic   /   Field Mend</div><h3>Sable</h3>
+<div class="statline">50 HP &nbsp; · &nbsp; 12 Guard &nbsp; · &nbsp; 74 Care</div>
+<div class="statline">Attack 7-12 &nbsp; · &nbsp; Armor 2 &nbsp; · &nbsp; 14% critical</div>
+</div>
+</div>
+<p><b>Triage</b> can spend 78 Care to restore a base 28% HP and 35% Guard below 72% HP. Otherwise Assist waits for a fresh wound of at least 15% of maximum HP and 100 Care. Sable can heal only damage from this fight. If you entered with 30 HP and fell to 12, you can recover up to 18.</p>
+<p><b>Lifebloom</b> heals each injured hero for 12% HP plus a quarter of the Medic’s percentage healing bonus. <b>Surgeon</b> restores 21% to one and grants 32 resource. An Arcanist’s grant goes to the lowest living non-Mana meter. Both forgo Guard repair. <b>Mender’s Wrap</b> adds 4 HP before regional effects. Field Mend and the <a href="#kits">Rescue Satchel</a> both need a standing patient.</p>
+</article>
+<aside class="note block"><span class="small">Who makes camp?</span>Each standing class adds a passive bonus to a short rest. A long rest revives allies first, applies every passive and lets you choose one preparation for the next fight. Another long rest replaces it. A short rest preserves it.</aside>
+<footer><a href="#contents">Frontier Saga &nbsp; / &nbsp; Contents</a><span>10</span></footer>
 </section>
-
 <section class="sheet" id="skills" aria-labelledby="title-skills">
-  <div class="head"><span>Frontier Saga</span><span>Heroes of the frontier</span></div>
-  <h2 id="title-skills">Automatic techniques</h2>
-  <p class="lead">Only the Fighter uses these techniques, as leader or companion. They pause while the Fighter is in reserve. At camp, open <b>Squad › Fighter Techniques</b> and equip up to three in casting order.</p>
-  <table class="block tight">
-    <thead><tr><th scope="col">Level</th><th scope="col">Technique</th><th scope="col">What happens on a full charge</th></tr></thead>
-    <tbody>
-      <tr><td data-label="Level">1</td><td data-label="Technique"><b>Shield Bash</b></td><td data-label="What happens on a full charge">Bypasses a block and Exposes the target. Later hits deal 25% more damage while it lasts.</td></tr>
-      <tr><td data-label="Level">2</td><td data-label="Technique"><b>Rend</b></td><td data-label="What happens on a full charge">A light hit inflicts Bleed. It deals damage at the start of the next three rounds.</td></tr>
-      <tr><td data-label="Level">3</td><td data-label="Technique"><b>Rally</b></td><td data-label="What happens on a full charge">Repairs the most injured standing ally by a base 24% of their HP and about 30% of their Shield.</td></tr>
-      <tr><td data-label="Level">4</td><td data-label="Technique"><b>Riposte</b></td><td data-label="What happens on a full charge">Recharges the standing squad’s Shields by about 34% before bonuses.</td></tr>
-      <tr><td data-label="Level">5</td><td data-label="Technique"><b>Execute</b></td><td data-label="What happens on a full charge">Hits at 2.35× base power if the target has 35% HP or less. Otherwise it hits at normal power.</td></tr>
-      <tr><td data-label="Level">6</td><td data-label="Technique"><b>War Cry</b></td><td data-label="What happens on a full charge">Strikes one foe, Exposes all survivors and adds 12 to each standing hero’s meter except Mana.</td></tr>
-      <tr><td data-label="Level">7</td><td data-label="Technique"><b>Whirlwind</b></td><td data-label="What happens on a full charge">Hits up to three standing foes once each at 1.12× power.</td></tr>
-      <tr><td data-label="Level">8</td><td data-label="Technique"><b>Aegis</b></td><td data-label="What happens on a full charge">Like Riposte, restores Shields for all standing allies.</td></tr>
-      <tr><td data-label="Level">9</td><td data-label="Technique"><b>Second Wind</b></td><td data-label="What happens on a full charge">Repairs a standing ally’s HP and Shield like Rally.</td></tr>
-      <tr><td data-label="Level">10</td><td data-label="Technique"><b>Hamstring</b></td><td data-label="What happens on a full charge">Drains 35 enemy Energy. The target’s next two attacks deal 22% less damage before Armor.</td></tr>
-      <tr><td data-label="Level">11</td><td data-label="Technique"><b>Sunder</b></td><td data-label="What happens on a full charge">Bypasses a block, reduces Armor by 3 and Exposes the target for three rounds including this one. Reapplying refreshes the duration.</td></tr>
-      <tr><td data-label="Level">12</td><td data-label="Technique"><b>Reckoning</b></td><td data-label="What happens on a full charge">Hits harder as the Fighter loses HP. At 30% HP or less it also bypasses a block.</td></tr>
-    </tbody>
-  </table>
-  <p class="block"><b>Changing the order.</b> Unequip a technique and equip it again to move it to the end. The rotation advances after each cast and carries between battles and reloads. Each new patrol begins with the first slot.</p>
-  <p class="tip block"><strong>Keep the timing in mind.</strong> The next technique fires even if a heal would be wasted. A short rotation brings your favorite skill around sooner. Leave all three slots empty to use Breaker. The slots stay empty when you reload.</p>
-  <footer><a href="#contents">Frontier Saga &nbsp; / &nbsp; Contents</a><span>11</span></footer>
+<div class="head"><span>Frontier Saga</span><span>Heroes of the frontier</span></div>
+<h2 id="title-skills">Skills and orders</h2>
+<p class="lead">Equip up to four skills per hero in <b>Training Hall › Skills &amp; gear</b>. Tap a hero to give an order. <b>Fight 1 round</b> plays the remaining turns. The table lists Vanguard skills. A new Vanguard starts with Berserk. Existing Companies keep their heroes and equipped techniques.</p>
+<table class="block tight"><thead><tr><th scope="col">Level</th><th scope="col">Technique</th><th scope="col">Effect</th></tr></thead><tbody>
+<tr><td data-label="Level">1</td><td data-label="Technique"><b>Berserk</b></td><td data-label="Effect">Spend 50 Fury for 150% damage against one foe. Add 25 percentage points to critical chance for this strike. For example, 14% becomes 39%.</td></tr>
+<tr><td data-label="Level">1</td><td data-label="Technique"><b>Shield Bash</b></td><td data-label="Effect">Bypasses a block and Exposes the target. Later hits deal 25% more damage while it lasts.</td></tr>
+<tr><td data-label="Level">2</td><td data-label="Technique"><b>Rend</b></td><td data-label="Effect">A light hit inflicts Bleed. It deals damage at the start of the next three rounds.</td></tr>
+<tr><td data-label="Level">3</td><td data-label="Technique"><b>Rally</b></td><td data-label="Effect">Repairs the most injured standing ally by a base 24% of their HP and about 30% of their Guard.</td></tr>
+<tr><td data-label="Level">4</td><td data-label="Technique"><b>Riposte</b></td><td data-label="Effect">Recharges the standing squad’s Guard by about 34% before bonuses.</td></tr>
+<tr><td data-label="Level">5</td><td data-label="Technique"><b>Execute</b></td><td data-label="Effect">Hits at 2.35× base power if the target has 35% HP or less. Otherwise it hits at normal power.</td></tr>
+<tr><td data-label="Level">6</td><td data-label="Technique"><b>War Cry</b></td><td data-label="Effect">Strikes one foe, Exposes all survivors and adds 12 to each standing hero’s meter except Mana.</td></tr>
+<tr><td data-label="Level">2</td><td data-label="Technique"><b>Whirlwind</b></td><td data-label="Effect">Manually spend 25 Fury. Hit all foes at 100% weapon damage. Recover for two activations.</td></tr>
+<tr><td data-label="Level">8</td><td data-label="Technique"><b>Aegis</b></td><td data-label="Effect">Like Riposte, restores Guard for all standing allies.</td></tr>
+<tr><td data-label="Level">9</td><td data-label="Technique"><b>Second Wind</b></td><td data-label="Effect">Repairs a standing ally’s HP and Guard like Rally.</td></tr>
+<tr><td data-label="Level">10</td><td data-label="Technique"><b>Hamstring</b></td><td data-label="Effect">Drains 35 enemy Energy. The target’s next two attacks deal 22% less damage before Armor.</td></tr>
+<tr><td data-label="Level">11</td><td data-label="Technique"><b>Sunder</b></td><td data-label="Effect">Bypasses a block, reduces Armor by 3 and Exposes the target for three rounds including this one. Reapplying refreshes the duration.</td></tr>
+<tr><td data-label="Level">12</td><td data-label="Technique"><b>Reckoning</b></td><td data-label="Effect">Hits harder as the Vanguard loses HP. At 30% HP or less it also bypasses a block.</td></tr>
+</tbody></table>
+<p class="block"><b>Basic attack</b> saves resources. Choose <b>Assist</b> to let a hero use an eligible skill when ready. The choice lasts until you change it. Assist uses a ready signature or attacks. Vanguard Assist waits for enough Fury to pay for the next equipped technique and skips Whirlwind. Re-equip a technique to move it last. The cycle resets on deployment.</p>
+<p class="tip block"><strong>Ordered</strong> means the hero will try that skill on their next turn, then return to the chosen default. Select Basic attack or Assist to clear a pending order.</p>
+<p><b>Committed</b> locks a windup. Fireball pays 40 Mana now and lands next activation if the caster and a foe survive. Check the expiry warning. An early finish gives no refund.</p>
+<p><b>Great maul</b> basics wind up, then strike for 240% with +45 penetration. The recovery jab hits for 65%.</p>
+<footer><a href="#contents">Frontier Saga &nbsp; / &nbsp; Contents</a><span>11</span></footer>
 </section>
-
 <section class="sheet" id="talents" aria-labelledby="title-talents">
-  <div class="head"><span>Frontier Saga</span><span>Camp workshop</span></div>
-  <h2 id="title-talents">Talents and tactics</h2>
-  <p class="lead">The next level costs 100 XP times your current level. Each grants a talent point, 1 Strength, 1 Vitality and 8 maximum HP before class scaling. Total XP keeps increasing even at level 99.</p>
-  <table class="block tight wide-first">
-    <thead><tr><th scope="col">Talent</th><th scope="col">Ranks</th><th scope="col">Benefit per rank</th></tr></thead>
-    <tbody>
-      <tr><td data-label="Talent">Brutality</td><td data-label="Ranks">2</td><td data-label="Benefit per rank">Adds 2 Attack before each hero’s role scaling.</td></tr>
-      <tr><td data-label="Talent">Bulwark</td><td data-label="Ranks">2</td><td data-label="Benefit per rank">Adds 1 Armor before role scaling, reducing incoming hits.</td></tr>
-      <tr><td data-label="Talent">Scavenger</td><td data-label="Ranks">2</td><td data-label="Benefit per rank">Adds 10% battle gold and one extra material per win.</td></tr>
-      <tr><td data-label="Talent">Precision</td><td data-label="Ranks">3</td><td data-label="Benefit per rank">Adds 4 percentage points of critical chance for normal attacks, up to the cap. A critical deals 1.5× damage.</td></tr>
-      <tr><td data-label="Talent">Field Medicine</td><td data-label="Ranks">3</td><td data-label="Benefit per rank">Adds 5 percentage points to automatic healings and 3 to the HP recovery rate of both rests.</td></tr>
-      <tr><td data-label="Talent">Adrenaline</td><td data-label="Ranks">2</td><td data-label="Benefit per rank">Start with 12 more class resource per rank. Mana starts full.</td></tr>
-      <tr><td data-label="Talent">Executioner</td><td data-label="Ranks">2</td><td data-label="Benefit per rank">Increases damage by 15% against enemies at 35% HP or less.</td></tr>
-      <tr><td data-label="Talent">Pathfinder</td><td data-label="Ranks">2</td><td data-label="Benefit per rank">Adds one cache material, 15% to Discovery gold and 4 points to bonus material chance.</td></tr>
-      <tr><td data-label="Talent">Warden</td><td data-label="Ranks">2</td><td data-label="Benefit per rank">Increases maximum Shield by 8% and improves Shield recharge techniques.</td></tr>
-    </tbody>
-  </table>
-  <h3 class="block">Three technique rotations for the Fighter</h3>
-  <p><b>Hold the line · Level 3.</b> Try Bulwark and Field Medicine. Equip <b>Shield Bash, then Rally</b>. Use this if you win early fights but arrive at the third level with nobody left to take a hit.</p>
-  <p><b>Clear a crowd · Level 7.</b> Take Adrenaline and Brutality. Equip <b>War Cry, then Whirlwind</b>. Use Twinfang to reach the second cast sooner. War Cry can fuel allies who use resources other than Mana.</p>
-  <p><b>Long boss fights · Level 11.</b> Pair Executioner with Warden. Equip <b>Sunder, Hamstring, then Execute</b>. Sunder opens the target and Hamstring buys time. Execute pays off if your charge lines up with low enemy HP.</p>
-  <p class="tip block"><strong>Try techniques first.</strong> You can rearrange them freely at camp. Talent points stay spent. The levels above mark when each suggested rotation becomes available.</p>
-  <footer><a href="#contents">Frontier Saga &nbsp; / &nbsp; Contents</a><span>12</span></footer>
+<div class="head"><span>Frontier Saga</span><span>Camp workshop</span></div>
+<h2 id="title-talents">Talents and tactics</h2>
+<p class="lead">The next level costs 100 XP times your current level. Each grants a talent point, 1 Strength, 1 Vitality and 8 maximum HP before class scaling. Total XP keeps increasing even at level 99.</p>
+<table class="block tight wide-first"><thead><tr><th scope="col">Talent</th><th scope="col">Ranks</th><th scope="col">Benefit per rank</th></tr></thead><tbody>
+<tr><td data-label="Talent">Brutality</td><td data-label="Ranks">2</td><td data-label="Benefit per rank">Adds 2 Attack before each hero’s role scaling.</td></tr>
+<tr><td data-label="Talent">Bulwark</td><td data-label="Ranks">2</td><td data-label="Benefit per rank">Adds 1 Armor before role scaling, reducing incoming hits.</td></tr>
+<tr><td data-label="Talent">Scavenger</td><td data-label="Ranks">2</td><td data-label="Benefit per rank">Adds 10% battle gold and one extra material per win.</td></tr>
+<tr><td data-label="Talent">Precision</td><td data-label="Ranks">3</td><td data-label="Benefit per rank">Adds 4 percentage points of critical chance for normal attacks, up to the cap. A critical deals 1.5× damage.</td></tr>
+<tr><td data-label="Talent">Field Medicine</td><td data-label="Ranks">3</td><td data-label="Benefit per rank">Adds 5 percentage points to automatic healing, 0.5 to short rest HP and 3 to long rest HP.</td></tr>
+<tr><td data-label="Talent">Adrenaline</td><td data-label="Ranks">2</td><td data-label="Benefit per rank">Start with 12 more class resource per rank. Mana starts full.</td></tr>
+<tr><td data-label="Talent">Executioner</td><td data-label="Ranks">2</td><td data-label="Benefit per rank">Increases damage by 15% against enemies at 35% HP or less.</td></tr>
+<tr><td data-label="Talent">Pathfinder</td><td data-label="Ranks">2</td><td data-label="Benefit per rank">Adds one cache material, 15% to Discovery gold and 4 points to bonus material chance.</td></tr>
+<tr><td data-label="Talent">Warden</td><td data-label="Ranks">2</td><td data-label="Benefit per rank">Increases maximum Guard by 8% and improves Guard recovery.</td></tr>
+</tbody></table>
+<h3 class="block">Three plans for your squad</h3>
+<p><b>Hold the line · Level 3.</b> Try Bulwark and Field Medicine. Equip <b>Shield Bash, then Rally</b>. Use this if you win early fights but arrive at the third level with nobody left to take a hit.</p>
+<p class="minor"><b>Break a pack · Level 2.</b> Equip Whirlwind and Fireball. Build Fury, then order the sweep. Fireball spends 40 Mana now and hits every foe on the Arcanist’s next activation. Save the Mana if the group will fall sooner.</p>
+<p><b>Long boss fights · Level 11.</b> Pair Executioner with Warden. Equip <b>Sunder, Hamstring, then Execute</b>. Sunder opens the target and Hamstring buys time. Execute pays off if your charge lines up with low enemy HP.</p>
+<p class="tip block"><strong>Try techniques first.</strong> You can rearrange them freely at camp. Talent points stay spent. The levels above mark when each suggested rotation becomes available.</p>
+<footer><a href="#contents">Frontier Saga &nbsp; / &nbsp; Contents</a><span>12</span></footer>
 </section>
-
 <section class="sheet" id="gear" aria-labelledby="title-gear">
-  <div class="head"><span>Frontier Saga</span><span>Camp workshop</span></div>
-  <h2 id="title-gear">Gear and the forge</h2>
-  <p class="lead">Your leader wears the armor and brooch. Ridgebreaker, Twinfang and Blade Dancer wield the weapon. Oathguard keeps a sword and shield in hand. Other paths carry the weapon on their back. The whole squad gets the bonuses.</p>
-  <p>At the Market, buy or sell one banked ingredient at a time. Iron costs 12 gold and sells for 4, Hide costs 9 and sells for 3, and Fang costs 15 and sells for 5. Bring regional ingredients home from patrols. Filter the Blacksmith by slot or <b>Ready to forge</b>, then compare the change against your equipped item.</p>
-  <h3 class="block">Make your first upgrade</h3>
-  <ol class="steps minor">
-    <li>You start with <b>30 gold, 2 Iron and 2 Hide</b>. After six enemies, go to <b>Journal › Quests › Cull the Verge</b> at camp. Press <b>Claim Reward</b> for 35 gold, 1 Iron and 1 Hide.</li>
-    <li>With the starting stash unspent, that gives you <b>65 gold, 3 Iron and 3 Hide</b> before any patrol earnings. Open <b>Camp › Forge</b> and choose an upgrade.</li>
-    <li>In <b>Squad › Gear</b>, choose <b>Try on armor</b> to see all 16 outfits and four sets. To wear your new gear, open <b>Inventory › Preview</b>, compare stats and Gear Score, then press <b>Equip</b> at camp.</li>
-  </ol>
-  <table class="block tight">
-    <thead><tr><th scope="col">Recipe</th><th scope="col">Cost</th><th scope="col">Compared with starting gear</th></tr></thead>
-    <tbody>
-      <tr><td data-label="Recipe">Ironblade</td><td data-label="Cost">45 gold, 3 Iron, 1 Hide</td><td data-label="Compared with starting gear">+2 Attack and +1 Vitality over Rustblade.</td></tr>
-      <tr><td data-label="Recipe">Wardplate</td><td data-label="Cost">60 gold, 3 Iron, 2 Hide</td><td data-label="Compared with starting gear">+3 Vitality over Brigandine.</td></tr>
-      <tr><td data-label="Recipe">War Band</td><td data-label="Cost">40 gold, 2 Iron, 1 Fang</td><td data-label="Compared with starting gear">+1 Attack and +1 Vitality over Lucky Charm.</td></tr>
-    </tbody>
-  </table>
-  <div class="columns block">
-    <div><h3>Compare the stats</h3>
-      <p><b>Armor Pen.</b> Common weapons grant 0%, Uncommon 10%, Rare 20% and Epic 30% to each hero. Rangers get 15 more percentage points. Compare weapons at the forge and check enemy defenses in the forecast.</p>
-      <p><b>ATK</b> increases attack rolls. <b>VIT</b> improves HP, Shield and Armor. <b>AGI</b> raises critical chance. <b>INT</b> stands for Insight and improves techniques and recovery.</p>
-      <p>Common and Uncommon crafts have fixed stats. Rare pieces gain two bonus traits and Epic pieces gain three. Each armor trait adds a shoulder gem.</p>
-    </div>
-    <div><h3>Salvage spares</h3>
-      <p>Choose <b>Salvage</b> twice to dismantle an item. Weapons give Iron, armor gives Hide and trinkets give Fang.</p>
-      <p>Common gear gives 8 gold and one material. Uncommon gives 15 and two. Rare gives 28 and three plus 1 Ember. Epic gives 45 and four plus 2 Ember.</p>
-    </div>
-  </div>
-  <p class="block"><b>Need Iron?</b> Win the first Hunt in Verdant Woods for 3 extra Iron. Bosses, elite groups and every third local win also guarantee a bonus material.</p>
-  <aside class="note block"><span class="small">At the forge</span>All 48 gear designs have recipes. Unlock more regions for new designs. Leave one of your 200 storage slots free to craft.</aside>
-  <footer><a href="#contents">Frontier Saga &nbsp; / &nbsp; Contents</a><span>13</span></footer>
+<div class="head"><span>Frontier Saga</span><span>Camp workshop</span></div>
+<h2 id="title-gear">Gear and the forge</h2>
+<p>Select a hero and compare each recipe with the equipped item. Check the missing resources before crafting. <b>Pin</b> keeps one goal at a time. You can change it or unpin it without spending anything.</p>
+<p><b>Power.</b> Add the individual power of all deployed heroes. More power makes enemies tougher and increases kill bounties and bonus EXP. The reward factor is 1 + power ÷ (power + 204). Bounties also grow by 10% of base per level below the first. A well-equipped four can outscore five lightly equipped heroes.</p>
+<p class="lead">Each hero owns their forged gear and quality. Set the hero’s weapon, armor and accessory within class limits in <b>Training Hall › Skills &amp; gear</b>. Check initiative after swaps.</p>
+<p>Market buy and sell prices in gold are 12 and 4 for Iron, 9 and 3 for Hide, 15 and 5 for Fang. Trade one at a time. Find regional ingredients on patrol. Filter the Blacksmith by slot or <b>Ready to forge</b>.</p>
+<h3 class="block">Make your first upgrade</h3>
+<ol class="steps minor">
+<li>Start with <b>2 Iron and 2 Hide</b>. After six kills, claim <b>Cull the Verge</b> in the Journal for 35 gold, 1 Iron and 1 Hide. Kill payments help cover the difference.</li>
+<li>At camp, open the <b>Blacksmith</b> and pick the hero to upgrade. The recipe stays in place after crafting. Each hero needs their own upgrade.</li>
+<li>Compare effective stats, set bonuses you would lose and the Barrier cap. Equip the item on its owner. Recheck their rating before leaving camp.</li>
+</ol>
+<table class="block tight"><thead><tr><th scope="col">Recipe</th><th scope="col">Cost</th><th scope="col">Compared with starting gear</th></tr></thead><tbody>
+<tr><td data-label="Recipe">Ironblade</td><td data-label="Cost">45 gold, 3 Iron, 1 Hide</td><td data-label="Compared with starting gear">+2 Attack and +1 Vitality over Rustblade.</td></tr>
+<tr><td data-label="Recipe">Wardplate</td><td data-label="Cost">60 gold, 3 Iron, 2 Hide</td><td data-label="Compared with starting gear">+3 Vitality over Brigandine.</td></tr>
+<tr><td data-label="Recipe">War Band</td><td data-label="Cost">40 gold, 2 Iron, 1 Fang</td><td data-label="Compared with starting gear">+1 Attack and +1 Vitality over Lucky Charm.</td></tr>
+</tbody></table>
+<div class="columns block">
+<div><h3>Compare the stats</h3>
+<p><b>Armor Pen.</b> Weapons grant 0% at Common, 10% at Uncommon, 20% at Rare and 30% at Epic. Rangers add 15 percentage points.</p>
+<p><b>ATK</b> raises attack rolls, <b>VIT</b> boosts HP, Guard and Armor, <b>AGI</b> raises critical chance and <b>INT</b> (Insight) improves techniques and recovery.</p>
+<p>Common and Uncommon stats are fixed. Rare adds two traits, Epic three. Each armor trait adds a shoulder gem.</p>
+</div>
+<div><h3>Salvage spares</h3>
+<p>Tap <b>Salvage</b> twice. Weapons yield Iron, armor gives Hide and trinkets give Fang.</p>
+<p>Common yields 8 gold and one material. Uncommon gives 15 and two, Rare 28 and three plus 1 Ember, Epic 45 and four plus 2 Ember.</p>
+<p><b>Need Iron?</b> The first Verdant Hunt gives 3 extra Iron. Bosses, elite groups and every third local win guarantee a bonus material.</p></div>
+</div>
+<aside class="note block"><span class="small">At the forge</span>Unlock regions for all 48 recipes. Leave one of 200 storage slots free to craft.</aside>
+<footer><a href="#contents">Frontier Saga &nbsp; / &nbsp; Contents</a><span>13</span></footer>
 </section>
-
 <section class="sheet" id="world" aria-labelledby="title-world">
-  <div class="head"><span>Frontier Saga</span><span>Atlas of the frontier</span></div>
-  <h2 id="title-world">Beyond the gate</h2>
-  <p class="lead">A forest road leads into ruined chapels. Beyond the woods lie a fortress locked in winter, a desert of singing glass and a library where the rules of a battle can change with the turn of a page.</p>
-  <div class="band block" aria-hidden="true">
-    <img src="../../assets/scenes/floor-3.png" alt=""><img src="../../assets/scenes/frostpeak-bastion-boss.png" alt=""><img src="../../assets/scenes/sunscar-wastes-2.png" alt=""><img src="../../assets/scenes/astral-archive-3.png" alt="">
-  </div>
-  <table class="block tight">
-    <thead><tr><th scope="col">Destination</th><th scope="col">Renown</th><th scope="col">Levels</th><th scope="col">What to prepare for</th></tr></thead>
-    <tbody>
-      <tr><td data-label="Destination"><a href="#woods">Verdant Woods</a></td><td data-label="Renown">0</td><td data-label="Levels">4</td><td data-label="What to prepare for">Learn when to bank your loot.</td></tr>
-      <tr><td data-label="Destination"><a href="#bastion">Frostpeak Bastion</a></td><td data-label="Renown">4</td><td data-label="Levels">5</td><td data-label="What to prepare for">Cold weakens healing.</td></tr>
-      <tr><td data-label="Destination"><a href="#wastes">Sunscar Wastes</a></td><td data-label="Renown">11</td><td data-label="Levels">5</td><td data-label="What to prepare for">Heat can scorch the whole squad.</td></tr>
-      <tr><td data-label="Destination"><a href="#archive">Astral Archive</a></td><td data-label="Renown">20</td><td data-label="Levels">6</td><td data-label="What to prepare for">A different Law on every descent.</td></tr>
-    </tbody>
-  </table>
-  <h3 class="block">What to do at a Discovery</h3>
-  <p>Regional choices can cost pack gold or Supply Kits. Hazards hit your leader’s Shield before HP, ignoring Armor. Healing and Energy usually go to your leader too. <a href="#kits">Kit Discoveries</a> can affect the entire squad. Renown goes straight to your campaign.</p>
-  <p><b>Read the price before you choose.</b> You may Exit with your current haul before deciding. Once you resolve a choice, the next battle starts immediately. There’s no chance to rest in between.</p>
-  <h3 class="block">Boons last for this patrol</h3>
-  <dl class="key minor boons">
-    <dt>Keen Edge</dt><dd>Adds 3 to attack rolls.</dd>
-    <dt>Stone Skin</dt><dd>Gives each hero 2 more Armor.</dd>
-    <dt>Quick Blood</dt><dd>Adds 8 percentage points of critical chance.</dd>
-    <dt>Deep Reserves</dt><dd>Adds 10 to automatic HP healing before regional effects.</dd>
-    <dt>Scavenger’s Luck</dt><dd>Adds 15 percentage points to bonus material chance.</dd>
-    <dt>Guardian’s Oath</dt><dd>Improves the Shield recharge from squad Shield skills.</dd>
-  </dl>
-  <p class="minor"><small>Check active boons in <b>Patrol</b>. Finding the same boon twice gives no extra benefit.</small></p>
-  <footer><a href="#contents">Frontier Saga &nbsp; / &nbsp; Contents</a><span>14</span></footer>
+<div class="head"><span>Frontier Saga</span><span>Atlas of the frontier</span></div>
+<h2 id="title-world">Beyond the gate</h2>
+<p class="lead">A forest road leads into ruined chapels. Beyond the woods lie a fortress locked in winter, a desert of singing glass and a library where the rules of a battle can change with the turn of a page.</p>
+<div class="band block" aria-hidden="true">
+<img src="../../assets/scenes/floor-3.png" alt=""><img src="../../assets/scenes/frostpeak-bastion-boss.png" alt=""><img src="../../assets/scenes/sunscar-wastes-2.png" alt=""><img src="../../assets/scenes/astral-archive-3.png" alt="">
+</div>
+<table class="block tight"><thead><tr><th scope="col">Destination</th><th scope="col">Renown</th><th scope="col">Levels</th><th scope="col">What to prepare for</th></tr></thead><tbody>
+<tr><td data-label="Destination"><a href="#woods">Verdant Woods</a></td><td data-label="Renown">0</td><td data-label="Levels">4</td><td data-label="What to prepare for">Learn when to bank your loot.</td></tr>
+<tr><td data-label="Destination"><a href="#bastion">Frostpeak Bastion</a></td><td data-label="Renown">4</td><td data-label="Levels">5</td><td data-label="What to prepare for">Cold weakens healing.</td></tr>
+<tr><td data-label="Destination"><a href="#wastes">Sunscar Wastes</a></td><td data-label="Renown">11</td><td data-label="Levels">5</td><td data-label="What to prepare for">Heat can scorch the whole squad.</td></tr>
+<tr><td data-label="Destination"><a href="#archive">Astral Archive</a></td><td data-label="Renown">20</td><td data-label="Levels">6</td><td data-label="What to prepare for">Earn the other three regional records. Watch for shifting Laws.</td></tr>
+</tbody></table>
+<h3 class="block">What to do at a Discovery</h3>
+<p>Read the price before you choose. Regional paths can require a hero, an equipped item, Mana, pack gold or a Supply Kit. <a href="#supplies">See how to enter the cave</a>. Renown goes straight to your Company.</p>
+<p><b>Quest Board.</b> Accept Missing courier or Night convoy in the Journal at camp. Use Continue Patrol on level 2 in the chosen region. Follow Cut traces, defeat the guards, win two more fights for the courier or four for the convoy, then return safely and claim your pay. A failed trip leaves the contract available to try again.</p>
+<p><b>Mercenary post.</b> After four wins, use Continue Patrol before the boss level. Sign on for three more wins for gold or materials, or pass through. Consider your wounds and room in the pack. Look again six victories after a visit.</p>
+<p><b>Deep finds.</b> On levels 2 and 3, every fifth patrol victory adds a regional ingredient. From level 4, every third does. Save pack space.</p>
+<p>Some choices start a battle immediately. <b>Exit Patrol</b> first to protect the haul. Verdant’s <b>Wandering Forge</b> charges 28 pack gold plus 6 per level after the first for a temporary boon. Camp gold stays safe.</p>
+<p>At <b>The Fallen Gate</b>, inspect the illustrated scene and use <b>i</b> beside either choice to read its effects. Breaching and salvaging both start a fight. You can still choose <b>Exit Patrol</b> before committing.</p>
+<h3 class="block">Boons last for this patrol</h3>
+<dl class="key minor boons">
+<dt>Keen Edge</dt><dd>Adds 3 to attack rolls.</dd>
+<dt>Stone Skin</dt><dd>Gives each hero 2 more Armor.</dd>
+<dt>Quick Blood</dt><dd>Adds 8 percentage points of critical chance.</dd>
+<dt>Deep Reserves</dt><dd>Adds 10 to automatic HP healing before regional effects.</dd>
+<dt>Scavenger’s Luck</dt><dd>Adds 15 percentage points to bonus material chance.</dd>
+<dt>Guardian’s Oath</dt><dd>Improves Guard recovery from squad skills.</dd>
+</dl>
+<p class="minor"><small>Check active boons in <b>Patrol</b>. Finding the same boon twice gives no extra benefit.</small></p>
+<footer><a href="#contents">Frontier Saga &nbsp; / &nbsp; Contents</a><span>14</span></footer>
 </section>
-
 <section class="sheet tale legend" id="ford" aria-labelledby="title-ford">
-  <div class="head"><span>Frontier Saga</span><span>Campfire tales &nbsp; / &nbsp; IV</span></div>
-  <div class="story-title">
-    <img src="../../assets/scenes/floor-2.png" alt="">
-    <div><p class="eyebrow">The Wyvern Road &nbsp; / &nbsp; Verdant Woods</p>
-    <h2 id="title-ford">The drowned road</h2></div>
-  </div>
-  <div class="prose">
-    <p>At the Frontier Waystone, Nera’s name shone in the same blue as her message. Below it, two wheel ruts led under the moss toward the Flooded Crypt. The old road went right through the hill.</p>
-    <p>The people who cut it buried their dead in the walls. Each family kept a little bronze lamp by the door of its tomb. A traveler could follow those lamps for a mile underground and come out on the high bank, above the worst of the spring floods.</p>
-    <p>The oldest story the carters tell is about the Wyvern’s Court, a council of ancient wyverns that keeps the secrets of the mountains. One of them took a liking to the warm stone above the lamps. For the price of a jar of oil at each crossing, the creature kept the high road clear.</p>
-    <p>After the flood the lamps went out. The people at the ridge still see the Guardian circling the ruined sanctuary, waiting for somebody to pay the toll.</p>
-    <p>At the water’s edge Mara held her lantern low. A line of white arrows showed through the green scum. The last pointed up a little stair behind a row of empty lamp hooks.</p>
-    <p>On the landing stood a broken wheel. Garran knew the deep notch in its rim. As a young guard he had cut that mark to tell his cart from all the others in the yard.</p>
-    <blockquote>“They got across,” Garran said. For the first time in seven years, he could finish the story.</blockquote>
-  </div>
-  <aside class="evidence"><span class="small">In the game &nbsp; / &nbsp; Old crossings</span><p>The <b>Moonwell</b> predates the road. The <b>Forgotten Battlefield</b> still bears rusted standards. The Court is a legend. The <a href="#woods">Wyvern Guardian</a> is the boss you face.</p></aside>
-  <footer><a href="#contents">Contents</a><a href="#oath">Next tale &nbsp; / &nbsp; The bell keeper’s oath &nbsp; ›</a><span>15</span></footer>
+<div class="head"><span>Frontier Saga</span><span>Campfire tales &nbsp; / &nbsp; IV</span></div>
+<div class="story-title">
+<img src="../../assets/scenes/floor-2.png" alt="">
+<div><p class="eyebrow">The Wyvern Road &nbsp; / &nbsp; Verdant Woods</p>
+<h2 id="title-ford">The drowned road</h2>
+</div>
+</div>
+<div class="prose">
+<p>At the Frontier Waystone, Nera’s name shone in the same blue as her message. Below it, two wheel ruts led under the moss toward the Flooded Crypt. The old road went right through the hill.</p>
+<p>The people who cut it buried their dead in the walls. Each family kept a little bronze lamp by the door of its tomb. A traveler could follow those lamps for a mile underground and come out on the high bank, above the worst of the spring floods.</p>
+<p>The oldest story the carters tell is about the Wyvern’s Court, a council of ancient wyverns that keeps the secrets of the mountains. One of them took a liking to the warm stone above the lamps. For the price of a jar of oil at each crossing, the creature kept the high road clear.</p>
+<p>After the flood the lamps went out. The people at the ridge still see the Guardian circling the ruined sanctuary, waiting for somebody to pay the toll.</p>
+<p>At the water’s edge Mara held her lantern low. A line of white arrows showed through the green scum. The last pointed up a little stair behind a row of empty lamp hooks.</p>
+<p>On the landing stood a broken wheel. Garran knew the deep notch in its rim. As a young guard he had cut that mark to tell his cart from all the others in the yard.</p>
+<blockquote>“They got across,” Garran said. For the first time in seven years, he could finish the story.</blockquote>
+</div>
+<aside class="evidence"><span class="small">In the game &nbsp; / &nbsp; Old crossings</span><p>The <b>Moonwell</b> predates the road. The <b>Forgotten Battlefield</b> still bears rusted standards. Defeat the <a href="#woods">Wyvern Guardian</a> and return victorious to earn the grain road record.</p></aside>
+<footer><a href="#contents">Contents</a><a href="#oath">Next tale &nbsp; / &nbsp; The bell keeper’s oath &nbsp; ›</a><span>15</span></footer>
 </section>
-
 <section class="sheet region" id="woods" aria-labelledby="title-woods">
-  <div class="head"><span>Frontier Saga</span><span>Atlas of the frontier</span></div>
-  <p class="eyebrow">I &nbsp; / &nbsp; The Wyvern Road &nbsp; · &nbsp; Open from the start</p>
-  <h2 id="title-woods">Verdant Woods</h2>
-  <img class="panorama block" src="../../assets/scenes/verdant-gate.png" alt="">
-  <p class="lead">Sunlight still reaches the old stone gate. Deeper in the woods, water fills a crypt and the trees give way to a chapel of ash. Look for rusted shields in a clearing where nothing grows.</p>
-  <ol class="route minor" aria-label="Dungeon levels in order">
-    <li>Verdant Gate</li>
-    <li>Flooded Crypt</li>
-    <li>Ash Chapel</li>
-    <li>Wyvern Sanctum</li>
-  </ol>
-  <div class="columns block">
-    <div><h3>Follow the road</h3>
-  <p>Moss Wolves, Bandit Scouts and Crypt Spiders share the gate. Ash Cultists join them in the crypt. In the chapel, Wyvern Whelps and Gloom Knights carry Fang for a War Band.</p>
-  <p>Tap the name above the foes to open the forecast. A lone Moss Wolf becomes a <b>Wolf Pack</b> when joined by other wolves. A scout with wolves belongs to a <b>Bandit Wolf Patrol</b>.</p></div>
-    <div><h3>The Lost Scout</h3>
-  <p>A wounded scout knows a way through the woods. <b>Spend a Supply Kit</b> to help and receive 1 Hide, 2 Iron and 1 Renown.</p>
-  <p>If you are down to your last kit, <b>Take Directions</b> instead. Your leader fills their meter unless it is Mana.</p></div>
-  </div>
-  <article class="boss block">
-    <img src="../../assets/art/wyvern-guardian.png" alt="">
-    <div><div class="small">Boss bounty &nbsp; / &nbsp; 25 gold</div><h3>Wyvern Guardian</h3><p>Talon Dive hits the rear. Wing Sweep hits front and rear. <b>Broken Sky</b> adds 8% attack and alternates Skyfire against everyone with Talon Dive. Expose or Weaken the Guardian to halve its attack. Try Tracker or Frost.</p></div>
-  </article>
-  <p class="block"><b>Wyvern Ward.</b> Collect Wyvern Edge, Guardian Mail and Hero Signet. Two pieces give +2 Attack and +1 Armor. All three add 15% damage against regional bosses. You keep the two-piece bonus as well.</p>
-  <footer><a href="#contents">Frontier Saga &nbsp; / &nbsp; Contents</a><span>16</span></footer>
+<div class="head"><span>Frontier Saga</span><span>Atlas of the frontier</span></div>
+<p class="eyebrow">I &nbsp; / &nbsp; The Wyvern Road &nbsp; · &nbsp; Open from the start</p>
+<h2 id="title-woods">Verdant Woods</h2>
+<img class="panorama block" src="../../assets/scenes/verdant-gate.png" alt="">
+<p class="lead">Sunlight still reaches the old stone gate. Deeper in the woods, water fills a crypt and the trees give way to a chapel of ash. Look for rusted shields in a clearing where nothing grows.</p>
+<ol class="route minor" aria-label="Dungeon levels in order">
+<li>Verdant Woods</li>
+<li>Flooded Crypt</li>
+<li>Ash Chapel</li>
+<li>Wyvern Sanctum</li>
+</ol>
+<div class="columns block">
+<div><h3>Follow the road</h3>
+<p>Moss Wolves, Bandit Scouts and Crypt Spiders share the gate. Ash Cultists join them in the crypt. In the chapel, Wyvern Whelps and Gloom Knights carry Fang for a War Band.</p>
+<p>Tap the name above the foes to open the forecast. A lone Moss Wolf becomes a <b>Wolf Pack</b> when joined by other wolves. A scout with wolves belongs to a <b>Bandit Wolf Patrol</b>.</p></div>
+<div><h3>The Lost Scout</h3>
+<p>A wounded scout knows a way through the woods. <b>Spend a Supply Kit</b> to help and receive 1 Hide, 2 Iron and 1 Renown.</p>
+<p>If you are down to your last kit, <b>Take Directions</b> instead. Your leader fills their meter unless it is Mana.</p></div>
+</div>
+<article class="boss block">
+<img src="../../assets/art/wyvern-guardian.png" alt="">
+<div><div class="small">Boss bounty &nbsp; / &nbsp; 25 gold</div><h3>Wyvern Guardian</h3><p>Talon Dive hits the rear. Wing Sweep hits front and rear. <b>Broken Sky</b> adds 8% attack and alternates Skyfire against everyone with Talon Dive. Expose or Weaken the Guardian before impact to halve its attack.</p></div>
+</article>
+<p class="block"><b>Wyvern Ward.</b> Collect Wyvern Edge, Guardian Mail and Hero Signet. Two pieces give +2 Attack and +1 Armor. All three add 15% damage against regional bosses. You keep the two-piece bonus as well.</p>
+<footer><a href="#contents">Frontier Saga &nbsp; / &nbsp; Contents</a><span>16</span></footer>
 </section>
-
 <section class="sheet tale legend" id="oath" aria-labelledby="title-oath">
-  <div class="head"><span>Frontier Saga</span><span>Campfire tales &nbsp; / &nbsp; V</span></div>
-  <div class="story-title">
-    <img src="../../assets/scenes/frostpeak-bastion-boss.png" alt="">
-    <div><p class="eyebrow">The White Siege &nbsp; / &nbsp; Frostpeak Bastion</p>
-    <h2 id="title-oath">The bell keeper’s oath</h2></div>
-  </div>
-  <div class="prose">
-    <p>Mara knew the bell by its bad third note. Even in summer, when the little bells along the White Road rang clear, the great bronze bell above the fortress had a cough in it.</p>
-    <p>Once, every bell on the mountain belonged to the same chain. A gatekeeper counted the carts as they passed and rang the number on to the next post. At the summit the Castellan waited for a reply from the far slope. Only then could the watch stand down.</p>
-    <p>During the White Siege, the far tower disappeared in a fall of ice. The Castellan swore to keep the road open until the last cart answered. A winter passed, then another. Rime grew over the buckles of the guard. When the bell cracked, it went on ringing.</p>
-    <p>That is why the people of the pass leave a place at supper for the watch. In the villages under the wall, children still take turns carrying the last bowl of soup to an empty chair by the door.</p>
-    <p>Three outriders were warming their hands over a single coal below the wall. The oldest remembered four carts coming up from the river. One had a little iron wheel where a wooden one should have been.</p>
-    <p>“We gave them a bell for the descent,” he said. “You can hear them try it some mornings.”</p>
-    <p>Mara lay awake that night with her ear against the ice. In the small hours she heard four faint notes from deep in the glacier. She knocked four times against her shield. For one whole minute the mountain was quiet.</p>
-  </div>
-  <aside class="evidence"><span class="small">In the game &nbsp; / &nbsp; What the watch left behind</span><p>Look for the <b>Stranded Cohort</b>, the <b>Last Ember Brazier</b> and the <b>Bell of the White Oath</b>. The forge still follows the design of the Castellan’s guard when it makes <a href="#bastion">White Siege Mail</a>.</p></aside>
-  <footer><a href="#contents">Contents</a><a href="#pilgrims">Next tale &nbsp; / &nbsp; The star at noon &nbsp; ›</a><span>17</span></footer>
+<div class="head"><span>Frontier Saga</span><span>Campfire tales &nbsp; / &nbsp; V</span></div>
+<div class="story-title">
+<img src="../../assets/scenes/frostpeak-bastion-boss.png" alt="">
+<div><p class="eyebrow">The White Siege &nbsp; / &nbsp; Frostpeak Bastion</p>
+<h2 id="title-oath">The bell keeper’s oath</h2>
+</div>
+</div>
+<div class="prose">
+<p>Mara knew the bell by its bad third note. Even in summer, when the little bells along the White Road rang clear, the great bronze bell above the fortress had a cough in it.</p>
+<p>Once, every bell on the mountain belonged to the same chain. A gatekeeper counted the carts as they passed and rang the number on to the next post. At the summit the Castellan waited for a reply from the far slope. Only then could the watch stand down.</p>
+<p>During the White Siege, the far tower disappeared in a fall of ice. The Castellan swore to keep the road open until the last cart answered. A winter passed, then another. Rime grew over the buckles of the guard. When the bell cracked, it went on ringing.</p>
+<p>That is why the people of the pass leave a place at supper for the watch. In the villages under the wall, children still take turns carrying the last bowl of soup to an empty chair by the door.</p>
+<p>Three outriders were warming their hands over a single coal below the wall. The oldest remembered four carts coming up from the river. One had a little iron wheel where a wooden one should have been.</p>
+<p>“We gave them a bell for the descent,” he said. “You can hear them try it some mornings.”</p>
+<p>Mara lay awake that night with her ear against the ice. In the small hours she heard four faint notes from deep in the glacier. She knocked four times against her shield. For one whole minute the mountain was quiet.</p>
+</div>
+<aside class="evidence"><span class="small">In the game &nbsp; / &nbsp; What the watch left behind</span><p>Look for the <b>Stranded Cohort</b>, the <b>Last Ember Brazier</b> and the <b>Bell of the White Oath</b>. The forge still follows the design of the Castellan’s guard when it makes <a href="#bastion">White Siege Mail</a>.</p></aside>
+<footer><a href="#contents">Contents</a><a href="#pilgrims">Next tale &nbsp; / &nbsp; The star at noon &nbsp; ›</a><span>17</span></footer>
 </section>
-
 <section class="sheet region" id="bastion" aria-labelledby="title-bastion">
-  <div class="head"><span>Frontier Saga</span><span>Atlas of the frontier</span></div>
-  <p class="eyebrow">II &nbsp; / &nbsp; The White Siege &nbsp; · &nbsp; 4 Renown</p>
-  <h2 id="title-bastion">Frostpeak Bastion</h2>
-  <img class="panorama block" src="../../assets/scenes/frostpeak-bastion-2.png" alt="">
-  <p class="lead">A cracked oath bell rings without moving. As the old wardens answer the call, outriders huddle beneath shields crusted with frost.</p>
-  <ol class="route minor" aria-label="Dungeon levels in order">
-    <li>Pilgrim Ascent</li>
-    <li>White Siege Wall</li>
-    <li>Glacier Cavern</li>
-    <li>Aurora Ramparts</li>
-    <li>Castellan’s Crown</li>
-  </ol>
-  <div class="columns block">
-    <div><h3>Cold follows you</h3>
-  <p>Each round that costs you Shield or HP adds one Cold. Healing falls 10% per point, down to 60% at four Cold. Descending won’t clear it.</p>
-  <p>Check Shields and rest below 25 Mana. Levels 4 and 5 cap normal fights at seven enemies including the boss.</p></div>
-    <div><h3>Last Ember Brazier</h3>
-  <p>Keep 12 discovery gold in the pack if you can. <b>Kindle the Coal</b> spends it to clear three Cold and grant Stone Skin. A Frost Seer can mend a Revenant. Finish either one before the cast.</p>
-  <p>Short on gold? <b>Warm the Rations</b> heals your leader and removes one Cold.</p></div>
-  </div>
-  <article class="boss block">
-    <img src="../../assets/art/rimebound-castellan.png" alt="">
-    <div><div class="small">Boss bounty &nbsp; / &nbsp; 50 gold</div><h3>Rimebound Castellan</h3><p>Rime Hammer hits the front hero. Cold Front hits the first two. <b>The White Siege</b> adds 15% attack and 1 Armor. Toll of Winter replaces Hammer and drains 12 Energy from each unshielded hero. Bastion’s Shields halve hits and block the drain.</p></div>
-  </article>
-  <p class="block"><b>White Siege.</b> Look for the Blade, Mail and Seal bearing the set’s name. Two pieces grant +3 Armor and improve automatic healing by 8 percentage points. The full set makes squad Shield techniques grant 12 to non-Mana meters. Gather Rime Crystal here for the forge.</p>
-  <footer><a href="#contents">Frontier Saga &nbsp; / &nbsp; Contents</a><span>18</span></footer>
+<div class="head"><span>Frontier Saga</span><span>Atlas of the frontier</span></div>
+<p class="eyebrow">II &nbsp; / &nbsp; The White Siege &nbsp; · &nbsp; 4 Renown</p>
+<h2 id="title-bastion">Frostpeak Bastion</h2>
+<img class="panorama block" src="../../assets/scenes/frostpeak-bastion-2.png" alt="">
+<p class="lead">A cracked oath bell rings without moving. As the old wardens answer the call, outriders huddle beneath shields crusted with frost.</p>
+<ol class="route minor" aria-label="Dungeon levels in order">
+<li>Pilgrim Ascent</li>
+<li>White Siege Wall</li>
+<li>Glacier Cavern</li>
+<li>Aurora Ramparts</li>
+<li>Castellan’s Crown</li>
+</ol>
+<div class="columns block">
+<div><h3>Cold follows you</h3>
+<p>Each round that costs you Barrier, Guard or HP adds one Cold. Healing falls 10% per point, down to 60% at four Cold. Descending won’t clear it.</p>
+<p>Check Guard and compare Mana with the equipped spell’s cost. Levels 4 and 5 cap normal fights at seven enemies including the boss.</p></div>
+<div><h3>Last Ember Brazier</h3>
+<p>Keep 12 discovery gold in the pack if you can. <b>Kindle the Coal</b> spends it to clear three Cold and grant Stone Skin. A Frost Seer can mend a Revenant. Finish either one before the cast.</p>
+<p>Short on gold? <b>Warm the Rations</b> heals your leader and removes one Cold.</p></div>
+</div>
+<article class="boss block">
+<img src="../../assets/art/rimebound-castellan.png" alt="">
+<div><div class="small">Boss bounty &nbsp; / &nbsp; 50 gold</div><h3>Rimebound Castellan</h3><p>Rime Hammer hits the front hero. Cold Front hits the first two. <b>The White Siege</b> adds 15% attack and 1 Armor. Toll of Winter replaces Hammer and drains up to 12 Energy per hero. Even 1 Guard at impact halves the hit and prevents the drain. Barrier alone cannot stop the drain.</p></div>
+</article>
+<p class="block"><b>White Siege.</b> Look for the Blade, Mail and Seal bearing the set’s name. Two pieces grant +3 Armor and improve automatic healing by 8 percentage points. The full set makes squad Guard techniques grant 12 to non-Mana meters. Gather Rime Crystal here for the forge.</p>
+<footer><a href="#contents">Frontier Saga &nbsp; / &nbsp; Contents</a><span>18</span></footer>
 </section>
-
 <section class="sheet tale legend" id="pilgrims" aria-labelledby="title-pilgrims">
-  <div class="head"><span>Frontier Saga</span><span>Campfire tales &nbsp; / &nbsp; VI</span></div>
-  <div class="story-title">
-    <img src="../../assets/scenes/sunscar-wastes-2.png" alt="">
-    <div><p class="eyebrow">The Glass Pilgrimage &nbsp; / &nbsp; Sunscar Wastes</p>
-    <h2 id="title-pilgrims">The star at noon</h2></div>
-  </div>
-  <div class="prose">
-    <p>The glass pilgrims travel at noon. They tie cloth over their eyes against the glare and guide the wagons by the pitch of the sand. A low note means deep, loose grains. A high, sweet whistle means a shelf of glass strong enough to carry a wheel.</p>
-    <p>Long ago the rulers of Sunscar laid a road of polished brass across that shelf. At its end stood a menagerie where the wealthiest visitors paid to see the beast that ate gold. They dropped coins through the bars to watch a new scale bloom on its back.</p>
-    <p>Then a prince fed it his crown.</p>
-    <p>The guides disagree about what happened to the prince. They agree on the size of the tracks leading out of the largest cage. To this day, a pilgrim who hears something heavy following the caravan will drop a coin behind the last wagon.</p>
-    <p>At the Buried Observatory, Ilyan brushed sand from the bearings of a great brass lens. Its maker had set it to follow a star invisible in daylight. Someone had marked a second setting on the rim in surveyor’s chalk. Four short lines.</p>
-    <p>He swung the lens round to the mark. Two shadows fell from his hand. In the circle of white light on the floor, Sable could make out a shelf of books and a woman at a desk, sewing a loose page back into a ledger.</p>
-    <p>Ilyan put a hand through the light. It came back smelling of dust and book glue. “Mind the step,” he said, and vanished up to his waist.</p>
-  </div>
-  <aside class="evidence"><span class="small">In the game &nbsp; / &nbsp; Along the pilgrimage</span><p>The <b>Singing Dunes</b>, <b>Sunken Menagerie</b> and <b>Buried Observatory</b> each offer a choice. The <a href="#wastes">Gilded Devourer</a> still wears its gold when it enters Crown of Noon.</p></aside>
-  <footer><a href="#contents">Contents</a><a href="#king">Next tale &nbsp; / &nbsp; A king made of ink &nbsp; ›</a><span>19</span></footer>
+<div class="head"><span>Frontier Saga</span><span>Campfire tales &nbsp; / &nbsp; VI</span></div>
+<div class="story-title">
+<img src="../../assets/scenes/sunscar-wastes-2.png" alt="">
+<div><p class="eyebrow">The Glass Pilgrimage &nbsp; / &nbsp; Sunscar Wastes</p>
+<h2 id="title-pilgrims">The star at noon</h2>
+</div>
+</div>
+<div class="prose">
+<p>The glass pilgrims travel at noon. They tie cloth over their eyes against the glare and guide the wagons by the pitch of the sand. A low note means deep, loose grains. A high, sweet whistle means a shelf of glass strong enough to carry a wheel.</p>
+<p>Long ago the rulers of Sunscar laid a road of polished brass across that shelf. At its end stood a menagerie where the wealthiest visitors paid to see the beast that ate gold. They dropped coins through the bars to watch a new scale bloom on its back.</p>
+<p>Then a prince fed it his crown.</p>
+<p>The guides disagree about what happened to the prince. They agree on the size of the tracks leading out of the largest cage. To this day, a pilgrim who hears something heavy following the caravan will drop a coin behind the last wagon.</p>
+<p>At the Buried Observatory, Ilyan brushed sand from the bearings of a great brass lens. Its maker had set it to follow a star invisible in daylight. Someone had marked a second setting on the rim in surveyor’s chalk. Four short lines.</p>
+<p>He swung the lens round to the mark. Two shadows fell from his hand. In the circle of white light on the floor, Sable could make out a shelf of books and a woman at a desk, sewing a loose page back into a ledger.</p>
+<p>Ilyan put a hand through the light. It came back smelling of dust and book glue. “Mind the step,” he said, and vanished up to his waist.</p>
+</div>
+<aside class="evidence"><span class="small">In the game &nbsp; / &nbsp; Along the pilgrimage</span><p>The <b>Singing Dunes</b>, <b>Sunken Menagerie</b> and <b>Buried Observatory</b> each offer a choice. The <a href="#wastes">Gilded Devourer</a> still wears its gold when it enters Crown of Noon.</p></aside>
+<footer><a href="#contents">Contents</a><a href="#king">Next tale &nbsp; / &nbsp; A king made of ink &nbsp; ›</a><span>19</span></footer>
 </section>
-
 <section class="sheet region" id="wastes" aria-labelledby="title-wastes">
-  <div class="head"><span>Frontier Saga</span><span>Atlas of the frontier</span></div>
-  <p class="eyebrow">III &nbsp; / &nbsp; The Glass Pilgrimage &nbsp; · &nbsp; 11 Renown</p>
-  <h2 id="title-wastes">Sunscar Wastes</h2>
-  <img class="panorama block" src="../../assets/scenes/sunscar-wastes-1.png" alt="">
-  <p class="lead">The glass dunes sing in the wind. A buried lens tracks an invisible star. Giant footprints lead past golden cages half swallowed by the sand.</p>
-  <ol class="route minor" aria-label="Dungeon levels in order">
-    <li>Glass Pilgrim Road</li>
-    <li>Observatory of Mirages</li>
-    <li>Fossil Canyon</li>
-    <li>Sun Vault</li>
-    <li>Crown of Noon</li>
-  </ol>
-  <div class="columns block">
-    <div><h3>Let Heat work for you</h3>
-  <p>Each round with incoming damage adds one Heat, up to five. Each point adds 6% squad damage and 5% enemy gold. Descending removes one Heat.</p>
-  <p>At Heat 3, 4 or 5 a damaging round also deals 1, 2 or 3 Scorch damage to <em>each</em> standing hero. Shields absorb it first.</p></div>
-    <div><h3>Glass Oasis</h3>
-  <p><b>Drink Deep</b> restores 24% of your leader’s HP and removes two Heat. All foes here have at least 20% Armor penetration. Glass Hex blocks one Shield gain in round 3.</p>
-  <p><b>Glass Vow</b> is the optional level 4 Hunt. Win for 4 extra Sunshard. <b>Wager</b> stakes those shards for +20 bonus XP. Defeat the Adept by round 2 and win with everyone standing.</p>
-  <p><b>Harvest the Rim</b> gives 3 Sunshard and Quick Blood at the cost of one more Heat. Check the weakest hero first.</p></div>
-  </div>
-  <article class="boss block">
-    <img src="../../assets/art/gilded-devourer.png" alt="">
-    <div><div class="small">Boss bounty &nbsp; / &nbsp; 75 gold</div><h3>The Gilded Devourer</h3><p>Golden Bite steals HP from the most injured hero. Tail Lash hits the last two. <b>Crown of Noon</b> adds 20% attack and 3 Armor. Noon Feast replaces Bite and feeds on two heroes. Poison or Bleed stops feeding and cuts Bite and Feast damage by 35%.</p></div>
-  </article>
-  <p class="block"><b>Crown of Noon.</b> Collect Noon Edge, Pilgrim Carapace and Crown of Noon. Two pieces give +3 Attack and 6 extra percentage points of critical chance. With all three equipped, carrying any Heat in Sunscar adds another 12% damage.</p>
-  <footer><a href="#contents">Frontier Saga &nbsp; / &nbsp; Contents</a><span>20</span></footer>
+<div class="head"><span>Frontier Saga</span><span>Atlas of the frontier</span></div>
+<p class="eyebrow">III &nbsp; / &nbsp; The Glass Pilgrimage &nbsp; · &nbsp; 11 Renown</p>
+<h2 id="title-wastes">Sunscar Wastes</h2>
+<img class="panorama block" src="../../assets/scenes/sunscar-wastes-1.png" alt="">
+<p class="lead">The glass dunes sing in the wind. A buried lens tracks an invisible star. Giant footprints lead past golden cages half swallowed by the sand.</p>
+<ol class="route minor" aria-label="Dungeon levels in order">
+<li>Glass Pilgrim Road</li>
+<li>Observatory of Mirages</li>
+<li>Fossil Canyon</li>
+<li>Sun Vault</li>
+<li>Crown of Noon</li>
+</ol>
+<div class="columns block">
+<div><h3>Let Heat work for you</h3>
+<p>Taking damage adds one Heat per round, up to five. Each point adds 6% squad damage and 5% enemy gold. Descending removes one.</p>
+<p>At Heat 3, 4 or 5 a damaging round also deals 1, 2 or 3 Scorch to each standing hero. Barrier absorbs it first, then Guard.</p>
+<p>Foes have at least 20% Armor penetration. Glass Hex blocks the marked hero’s first Guard or Barrier gain in round 3.</p></div>
+<div><h3>Glass Oasis</h3>
+<p><b>Drink Deep</b> restores 24% of your leader’s HP and removes two Heat.</p>
+<p><b>Harvest the Rim</b> gives 3 Sunshard and Quick Blood for one more Heat. Check your weakest hero first.</p>
+<p>Win the optional level 4 Hunt <b>Glass Vow</b> for 4 extra Sunshard. <b>Wager</b> stakes those shards for +20 bonus XP. Defeat the Adept by round 2 and finish with everyone standing.</p></div>
+</div>
+<article class="boss block">
+<img src="../../assets/art/gilded-devourer.png" alt="">
+<div><div class="small">Boss bounty &nbsp; / &nbsp; 75 gold</div><h3>The Gilded Devourer</h3><p>Golden Bite steals HP from the most injured hero. Tail Lash hits the last two. <b>Crown of Noon</b> adds 20% attack and 3 Armor. Noon Feast replaces Bite and feeds on two heroes. Poison or Bleed stops feeding and cuts Bite and Feast damage by 35%.</p></div>
+</article>
+<p class="block"><b>Crown of Noon.</b> Equip two of Noon Edge, Pilgrim Carapace and Crown of Noon for +3 Attack and 6 extra percentage points of critical chance. All three add 12% damage with any Heat in Sunscar.</p>
+<footer><a href="#contents">Frontier Saga &nbsp; / &nbsp; Contents</a><span>20</span></footer>
 </section>
-
 <section class="sheet tale legend" id="king" aria-labelledby="title-king">
-  <div class="head"><span>Frontier Saga</span><span>Campfire tales &nbsp; / &nbsp; VII</span></div>
-  <div class="story-title">
-    <img src="../../assets/scenes/astral-archive-2.png" alt="">
-    <div><p class="eyebrow">Library Beyond Midnight &nbsp; / &nbsp; Astral Archive</p>
-    <h2 id="title-king">A king made of ink</h2></div>
-  </div>
-  <div class="prose">
-    <p>The first librarians kept a copy of every traveler’s account. When two accounts disagreed, they bound them face to face. A reader could hold a page up to a lamp and see where the stories parted.</p>
-    <p>That custom ended with the appointment of the Royal Redactors. They asked for one true account of the world, with a single law to govern it. They got as far as six Laws. On the seventh day they began cutting out the parts that would not fit.</p>
-    <p>The scraps gathered in the aisles. A sleeve formed from disputed borders. A hand took shape from the signatures of witnesses nobody believed. At last a figure rose in a mantle of pages, wearing the broken circle where a royal seal had been. The Redactors bowed to their Unwritten King.</p>
-    <p>At the Index of the Dead, Sable pulled open the drawer marked Venn. There was a card for Nera. Behind it were cards for the other eleven travelers, each with the same neat entry. Lost at the river.</p>
-    <p>The King turned a page. Black bars began to close over the drawer.</p>
-    <p>Sable took a needle from her cuff. She stitched Mara’s toll slip to the first card, face to face, as the old librarians had done. The paper warmed between her fingers. Light shone through four little holes.</p>
-    <blockquote>On the other side of the card a woman said, “Sable, can I borrow that needle?”</blockquote>
-  </div>
-  <aside class="evidence"><span class="small">In the game &nbsp; / &nbsp; The record of the missing</span><p>The <b>Index of the Dead</b> and <b>The Censored Wing</b> reveal what the Archive can erase. Read about <a href="#archive">the King</a> and the <a href="#laws">six Laws</a> before the last descent.</p></aside>
-  <footer><a href="#contents">Contents</a><a href="#home">Next tale &nbsp; / &nbsp; The answering light &nbsp; ›</a><span>21</span></footer>
+<div class="head"><span>Frontier Saga</span><span>Campfire tales &nbsp; / &nbsp; VII</span></div>
+<div class="story-title">
+<img src="../../assets/scenes/astral-archive-2.png" alt="">
+<div><p class="eyebrow">Library Beyond Midnight &nbsp; / &nbsp; Astral Archive</p>
+<h2 id="title-king">A king made of ink</h2>
+</div>
+</div>
+<div class="prose">
+<p>The first librarians kept a copy of every traveler’s account. When two accounts disagreed, they bound them face to face. A reader could hold a page up to a lamp and see where the stories parted.</p>
+<p>That custom ended with the appointment of the Royal Redactors. They asked for one true account of the world, with a single law to govern it. They got as far as six Laws. On the seventh day they began cutting out the parts that would not fit.</p>
+<p>The scraps gathered in the aisles. A sleeve formed from disputed borders. A hand took shape from the signatures of witnesses nobody believed. At last a figure rose in a mantle of pages, wearing the broken circle where a royal seal had been. The Redactors bowed to their Unwritten King.</p>
+<p>At the Index of the Dead, Sable pulled open the drawer marked Venn. There was a card for Nera. Behind it were cards for the other eleven travelers, each with the same neat entry. Lost at the river.</p>
+<p>The King turned a page. Black bars began to close over the drawer.</p>
+<p>Sable took a needle from her cuff. She stitched Mara’s toll slip to the first card, face to face, as the old librarians had done. The paper warmed between her fingers. Light shone through four little holes.</p>
+<blockquote>On the other side of the card a woman said, “Sable, can I borrow that needle?”</blockquote>
+</div>
+<aside class="evidence"><span class="small">In the game &nbsp; / &nbsp; The record of the missing</span><p>The <b>Index of the Dead</b> and <b>The Censored Wing</b> reveal what the Archive can erase. Read about <a href="#archive">the King</a> and the <a href="#laws">six Laws</a> before the last descent.</p></aside>
+<footer><a href="#contents">Contents</a><a href="#home">Next tale &nbsp; / &nbsp; The answering light &nbsp; ›</a><span>21</span></footer>
 </section>
-
 <section class="sheet region" id="archive" aria-labelledby="title-archive">
-  <div class="head"><span>Frontier Saga</span><span>Atlas of the frontier</span></div>
-  <p class="eyebrow">IV &nbsp; / &nbsp; Library Beyond Midnight &nbsp; · &nbsp; 20 Renown</p>
-  <h2 id="title-archive">Astral Archive</h2>
-  <img class="panorama block" src="../../assets/scenes/astral-archive-1.png" alt="">
-  <p class="lead">The librarian lends objects that have yet to be invented. They were due yesterday. A brass catalogue has a drawer for every missing explorer.</p>
-  <ol class="route minor" aria-label="Dungeon levels in order">
-    <li>Uncatalogued Threshold</li>
-    <li>Palimpsest Stacks</li>
-    <li>Cartographer’s Gallery</li>
-    <li>Theorem Observatory</li>
-    <li>Eclipse Causeway</li>
-    <li>The Missing Final Chapter</li>
-  </ol>
-  <div class="columns block">
-    <div><h3>Read the active Law</h3>
-  <p>Open <b>Patrol</b> on entry and after each descent. A new Law may change damage, healing, Energy or Armor. Your squad carries its wounds across that boundary.</p>
-  <p>Watch for Theorem Serpents and Censored Giants on the approach to the Causeway.</p></div>
-    <div><h3>The Censored Wing</h3>
-  <p><b>Walk the Margins</b> lets you choose a different Law that will govern the next fight and gives you Guardian’s Oath. Weaken a Theorem Serpent before Twin Strike hits your two best-shielded heroes.</p>
-  <p><b>Speak a Hidden Title</b> deals 12 damage to your leader and gives 4 Void Ink and Keen Edge. The fight starts straight away.</p></div>
-  </div>
-  <article class="boss block">
-    <img src="../../assets/art/unwritten-king.png" alt="">
-    <div><div class="small">Boss bounty &nbsp; / &nbsp; 110 gold</div><h3>The Unwritten King</h3><p>Redaction marks the hero with most Energy. Ink Rain hits everyone. <b>The Missing Final Chapter</b> adds 24% attack and 4 Armor. Final Edit replaces Redaction and marks two. Use a skill to dodge your mark and its 24 Energy drain. Try a Cantor early.</p></div>
-  </article>
-  <p class="block"><b>Living Index.</b> Seek King’s Last Word, Unwritten Regalia and Crownless Seal. Two pieces grant +4 Insight and improve automatic healing by 10 percentage points. All three extend beneficial effects and statuses you inflict by one turn.</p>
-  <footer><a href="#contents">Frontier Saga &nbsp; / &nbsp; Contents</a><span>22</span></footer>
+<div class="head"><span>Frontier Saga</span><span>Atlas of the frontier</span></div>
+<p class="eyebrow">IV &nbsp; / &nbsp; Library Beyond Midnight &nbsp; · &nbsp; 20 Renown + three records</p>
+<h2 id="title-archive">Astral Archive</h2>
+<img class="panorama block" src="../../assets/scenes/astral-archive-1.png" alt="">
+<p class="lead">The librarian lends objects that have yet to be invented. They were due yesterday. A brass catalogue has a drawer for every missing explorer.</p>
+<ol class="route minor" aria-label="Dungeon levels in order">
+<li>Uncatalogued Threshold</li>
+<li>Palimpsest Stacks</li>
+<li>Cartographer’s Gallery</li>
+<li>Theorem Observatory</li>
+<li>Eclipse Causeway</li>
+<li>The Missing Final Chapter</li>
+</ol>
+<div class="columns block">
+<div><h3>Read the active Law</h3>
+<p>Open <b>Patrol</b> on entry and after each descent. A new Law may change damage, healing, Energy or Armor. Your squad carries its wounds across that boundary.</p>
+<p>Watch for Theorem Serpents and Censored Giants on the approach to the Causeway.</p></div>
+<div><h3>The Censored Wing</h3>
+<p><b>Walk the Margins</b> lets you choose a different Law that will govern the next fight and gives you Guardian’s Oath. Weaken a Theorem Serpent before Twin Strike hits the two heroes with the most Guard.</p>
+<p><b>Speak a Hidden Title</b> deals 12 damage to your leader and gives 4 Void Ink and Keen Edge. The fight starts straight away.</p></div>
+</div>
+<article class="boss block">
+<img src="../../assets/art/unwritten-king.png" alt="">
+<div><div class="small">Boss bounty &nbsp; / &nbsp; 110 gold</div><h3>The Unwritten King</h3><p>Redaction marks the hero with most Energy. Ink Rain hits everyone. <b>The Missing Final Chapter</b> adds 24% attack and 4 Armor. Final Edit replaces Redaction and marks two. Check initiative. A marked hero must use a skill before the King acts to dodge the hit and its 24 Energy drain.</p></div>
+</article>
+<p class="block"><b>Living Index.</b> Seek King’s Last Word, Unwritten Regalia and Crownless Seal. Two pieces grant +4 Insight and improve automatic healing by 10 percentage points. All three extend beneficial effects and statuses you inflict by one turn.</p>
+<footer><a href="#contents">Frontier Saga &nbsp; / &nbsp; Contents</a><span>22</span></footer>
 </section>
-
 <section class="sheet" id="laws" aria-labelledby="title-laws">
-  <div class="head"><span>Frontier Saga</span><span>Atlas of the frontier</span></div>
-  <h2 id="title-laws">The six Astral Laws</h2>
-  <p class="lead">The Law changes on each descent. Tap <b>At risk › Quest Energy</b> to see how it affects the next fight.</p>
-  <img class="panorama block" src="../../assets/scenes/astral-archive-3.png" alt="The floating halls of the Archive beneath a violet night sky.">
-  <table class="block wide-first">
-    <thead><tr><th scope="col">Law</th><th scope="col">Effect and field advice</th></tr></thead>
-    <tbody>
-      <tr><td data-label="Law">Red Ink</td><td data-label="Effect and field advice">Squad damage rises 18% and enemy damage rises 15%. Finish short fights quickly. A charged boss is especially dangerous.</td></tr>
-      <tr><td data-label="Law">Generous Margin</td><td data-label="Effect and field advice">Enemy damage rises 8%. Each positive resource gain adds 12 extra, except Mana.</td></tr>
-      <tr><td data-label="Law">Bound Mercies</td><td data-label="Effect and field advice">Healing increases 35% and timed statuses last one extra turn. A good time to restore HP. Watch for longer hostile effects too.</td></tr>
-      <tr><td data-label="Law">Censorial Edict</td><td data-label="Effect and field advice">Squad damage rises 12%. Enemy strikes ignore 85% of Armor. Shields still absorb hits, so replenish them before searching.</td></tr>
-      <tr><td data-label="Law">Recursive Index</td><td data-label="Effect and field advice">Statuses last one extra turn and Energy gains get +12. Healing falls 10%. Rend can deal a fourth Bleed tick.</td></tr>
-      <tr><td data-label="Law">Quiet Catalogue</td><td data-label="Effect and field advice">Squad damage falls 12%, enemy damage falls 14% and healing falls 25%. Leave enough HP for a drawn-out encounter.</td></tr>
-    </tbody>
-  </table>
-  <h3 class="block">Collect the six Laws</h3>
-  <p>Win one encounter under a Law to master it. Open <b>Journal › Frontier Codex › Expedition Lore</b> to find the gaps. Master all six for the <b>Six Impossible Laws</b> achievement and 5 Renown. You can finish this over multiple patrols.</p>
-  <p class="tip block"><strong>Silent Reading Room.</strong> <b>Rest in Silence</b> heals your leader and clears hostile statuses. <b>Annotate the Law</b> rerolls the Law, fills your leader’s meter except Mana and adds 28 pack gold before bonuses.</p>
-  <footer><a href="#contents">Frontier Saga &nbsp; / &nbsp; Contents</a><span>23</span></footer>
+<div class="head"><span>Frontier Saga</span><span>Atlas of the frontier</span></div>
+<h2 id="title-laws">The six Astral Laws</h2>
+<p class="lead">The Law changes on each descent. Tap <b>At risk › Quest Energy</b> to see how it affects the next fight.</p>
+<img class="panorama block" src="../../assets/scenes/astral-archive-3.png" alt="The floating halls of the Archive beneath a violet night sky.">
+<table class="block wide-first"><thead><tr><th scope="col">Law</th><th scope="col">Effect and field advice</th></tr></thead><tbody>
+<tr><td data-label="Law">Red Ink</td><td data-label="Effect and field advice">Squad damage rises 18% and enemy damage rises 15%. Finish short fights quickly. A charged boss is especially dangerous.</td></tr>
+<tr><td data-label="Law">Generous Margin</td><td data-label="Effect and field advice">Enemy damage rises 8%. Each positive resource gain adds 12 extra, except Mana.</td></tr>
+<tr><td data-label="Law">Bound Mercies</td><td data-label="Effect and field advice">Healing increases 35% and timed statuses last one extra turn. A good time to restore HP. Watch for longer hostile effects too.</td></tr>
+<tr><td data-label="Law">Censorial Edict</td><td data-label="Effect and field advice">Squad damage rises 12%. Enemy strikes ignore 85% of Armor. A block can still use Guard. Repair it before searching.</td></tr>
+<tr><td data-label="Law">Recursive Index</td><td data-label="Effect and field advice">Statuses last one extra turn and Energy gains get +12. Healing falls 10%. Rend can deal a fourth Bleed tick.</td></tr>
+<tr><td data-label="Law">Quiet Catalogue</td><td data-label="Effect and field advice">Squad damage falls 12%, enemy damage falls 14% and healing falls 25%. Leave enough HP for a drawn-out encounter.</td></tr>
+</tbody></table>
+<h3 class="block">Collect the six Laws</h3>
+<p>Win one encounter under a Law to master it. Open <b>Journal › Frontier Codex › Expedition Lore</b> to find the gaps. Master all six for the <b>Six Impossible Laws</b> achievement and 5 Renown. You can finish this over multiple patrols.</p>
+<p class="tip block"><strong>Silent Reading Room.</strong> <b>Rest in Silence</b> heals your leader and clears hostile statuses. <b>Annotate the Law</b> rerolls the Law, fills your leader’s meter except Mana and adds 28 pack gold before bonuses.</p>
+<footer><a href="#contents">Frontier Saga &nbsp; / &nbsp; Contents</a><span>23</span></footer>
 </section>
-
 <section class="sheet tale legend" id="home" aria-labelledby="title-home">
-  <div class="head"><span>Frontier Saga</span><span>Campfire tales &nbsp; / &nbsp; VIII</span></div>
-  <div class="story-title">
-    <img src="../../assets/scenes/camp.png" alt="">
-    <div><p class="eyebrow">Epilogue &nbsp; / &nbsp; Back at the lookout</p>
-    <h2 id="title-home">The answering light</h2></div>
-  </div>
-  <div class="prose">
-    <p>On the far side of the page, Nera Venn sat on a flour barrel. Behind her stood a timber lookout, a forge and tents under the pines. For a moment you thought you were looking at your own camp.</p>
-    <p>Then you saw the river. It ran the other way.</p>
-    <p>The four carts had made it down the far side of Frostpeak. By then the passes were gone. The travelers had put up a roof, then a lookout. By the third winter there were children. Every spring they sent out scouts to look for the people on the ridge.</p>
-    <p>“Last week I found a copy of Mother’s book,” Nera said. “I could see the light of her lamp through the paper. I tried writing to her.”</p>
-    <p>Then she held up her own register. You could just read the names. The smith. The woman who lent the mules. Your own name, with a note in the margin.</p>
-    <blockquote>Went for a wheel. Expected back before dark.</blockquote>
-    <p>“We’ve been looking for you,” she said.</p>
-    <p>The night you got home, the keeper took down her lamp. Ilyan fitted his chipped prism behind the wick. Mara covered the light with her palm and uncovered it four times.</p>
-    <p>In the glass, against a dark stretch of pines, four small flashes answered.</p>
-    <p>The keeper ruled a third column in her book. She called it Word Received.</p>
-  </div>
-  <aside class="evidence"><span class="small">Build your own record</span><p>Open <b>Journal › Frontier Codex › Expedition Lore</b>. Resolve a Discovery or win a battle under a Law to record it. Find 24 regional Discoveries, <a href="#kits">seven kit Discoveries</a> and six Laws. <a href="#progress">Continue to progression.</a></p></aside>
-  <footer><a href="#contents">Contents</a><a href="#tracks">Next tale &nbsp; / &nbsp; The road behind them &nbsp; ›</a><span>24</span></footer>
+<div class="head"><span>Frontier Saga</span><span>Campfire tales &nbsp; / &nbsp; VIII</span></div>
+<div class="story-title">
+<img src="../../assets/scenes/camp.png" alt="">
+<div><p class="eyebrow">Epilogue &nbsp; / &nbsp; Back at the lookout</p>
+<h2 id="title-home">The answering light</h2>
+</div>
+</div>
+<div class="prose">
+<p>On the far side of the page, Nera Venn sat on a flour barrel. Behind her stood a timber lookout, a forge and tents under the pines. For a moment you thought you were looking at your own camp.</p>
+<p>Then you saw the river. It ran the other way.</p>
+<p>The four carts had made it down the far side of Frostpeak. By then the passes were gone. The travelers had put up a roof, then a lookout. By the third winter there were children. Every spring they sent out scouts to look for the people on the ridge.</p>
+<p>“Last week I found a copy of Mother’s book,” Nera said. “I could see the light of her lamp through the paper. I tried writing to her.”</p>
+<p>Then she held up her own register. You could just read the names. The smith. The woman who lent the mules. Your own name, with a note in the margin.</p>
+<blockquote>Went for a wheel. Expected back before dark.</blockquote>
+<p>“We’ve been looking for you,” she said.</p>
+<p>The night you got home, the keeper took down her lamp. Ilyan fitted his chipped prism behind the wick. Mara covered the light with her palm and uncovered it four times.</p>
+<p>In the glass, against a dark stretch of pines, four small flashes answered.</p>
+<p>The keeper ruled a third column in her book. She called it Word Received.</p>
+</div>
+<aside class="evidence"><span class="small">Build your own record</span><p>Open <b>Journal › Frontier Codex › Expedition Lore</b>. Resolve a Discovery or win a battle under a Law to record it. Find regional Discoveries, <a href="#kits">eight kit Discoveries</a> and six Laws. <a href="#progress">Continue to progression.</a></p></aside>
+<footer><a href="#contents">Contents</a><a href="#tracks">Next tale &nbsp; / &nbsp; The road behind them &nbsp; ›</a><span>24</span></footer>
 </section>
-
 <section class="sheet" id="progress" aria-labelledby="title-progress">
-  <div class="head"><span>Frontier Saga</span><span>Campaign reference</span></div>
-  <h2 id="title-progress">Renown and dungeon depth</h2>
-  <p class="lead">Renown unlocks regions. Everyone faces the same depth curve.</p>
-  <h3 class="block">How to reach Frostpeak</h3>
-  <p><b>First Blood</b> gives 1 Renown. <b>Guardian Fallen</b> adds 3 for defeating the Wyvern Guardian. That opens Frostpeak. Check the region card for Wyvern Ward recipes. Verdant Hunts help fund a second piece. <b>Return Victorious</b> adds 1 more in Verdant.</p>
-  <p>Another route is <b>Safe Hands</b> for 2 Renown after five extractions, plus helping the Lost Scout or shattering the Cursed Idol. <b>Journal › Achievements</b> pays automatically.</p>
-  <p><b>Boss XP.</b> Bosses add 20 bonus XP in Verdant and Frostpeak, 40 in Sunscar and 55 in Astral. Clear the group to keep it all.</p>
-  <h3 class="block">When Auto pauses</h3>
-  <p>Auto pauses for a new skill warning, charged foe, possible knockout, boss phase change or hero at 35% HP or less. Use Fight or Run when Auto is unavailable. Opening the manual or hiding the game stops Auto. It never starts another encounter.</p>
-  <h3 class="block">Reforge at camp</h3>
-  <p>In Forge, choose worn or stored gear. A Rare reroll costs 120 gold and 6 regional ingredients. Epic costs 240 and 12. Use Ember, Rime, Sunshard or Void Ink according to the gear’s region. Choose one bonus to replace. You can take either new roll or keep the original. The fee is spent either way. Reloading preserves the offer.</p>
-  <h3 class="block">Danger rises with depth</h3>
-  <p>Patrol Setup shows how party power changes enemy HP and Attack. Attack, penetration, critical chance, skill strength, maximum Shield and Armor set your rating. Current and maximum HP have no effect. The rating holds until you return. Elite pair odds rise by 12 percentage points per descent, from 0% on floor 1 to 60% on floor 6.</p>
-  <p>Check <b>Quest Energy</b> for the odds. An Ironbound foe can guard beside a Brutal attacker. In an ambush, two elites start one hit from full charge.</p>
-  <aside class="note block"><span class="small">Plan your clear</span>Regional victories grant 1, 2, 3 or 4 Renown in atlas order. Clear Frostpeak three times for Hold the Pass and Astral three times for Keepers of the Archive once the contracts unlock.</aside>
-  <footer><a href="#contents">Frontier Saga &nbsp; / &nbsp; Contents</a><span>25</span></footer>
+<div class="head"><span>Frontier Saga</span><span>Campaign reference</span></div>
+<h2 id="title-progress">Renown and dungeon depth</h2>
+<p class="lead">Record <a href="#woods">the grain wagon</a>, <a href="#bastion">the oath</a> and <a href="#wastes">the treaty</a>. Earn 20 Renown for access to <a href="#archive">Astral</a>. Bring all four records to Court. Keep patrolling for glory.</p>
+<h3 class="block">How to reach Frostpeak</h3>
+<p><b>First Blood</b> (1 Renown) and <b>Guardian Fallen</b> (3) open Frostpeak. <b>Return Victorious</b> adds 1 in Verdant. Check the region card for Wyvern Ward recipes. Verdant Hunts help fund a second piece.</p>
+<p>Or combine First Blood with <b>Safe Hands</b> (2 for five extractions) and 1 for aiding the Lost Scout or shattering the Cursed Idol. <b>Journal › Achievements</b> pays automatically.</p>
+<p><b>Boss XP.</b> Each boss adds 20 depth points. That is 60 XP in Verdant, 80 in Frostpeak, 170 in Sunscar and 200 in Astral before the power factor. Clear the group to keep it all.</p>
+<h3 class="block">When Auto pauses</h3>
+<p>Auto pauses for a new skill warning, charged foe, possible knockout, boss phase change or hero at 35% HP or less. When Auto is unavailable, choose <b>Fight next move</b>, <b>Fight 1 round</b> or <b>Run</b>. Opening the manual or hiding the game stops Auto. It never starts another encounter.</p>
+<h3 class="block">Reforge at camp</h3>
+<p>In Forge, choose worn or stored gear. A Rare reroll costs 120 gold and 6 regional ingredients. Epic costs 240 and 12. Use Ember, Rime, Sunshard or Void Ink according to the gear’s region. Choose one bonus to replace. You can take either new roll or keep the original. The fee is spent either way. Reloading preserves the offer.</p>
+<h3 class="block">Danger rises with depth</h3>
+<p>Patrol Setup shows how the deployed squad affects enemy HP and Attack. Equipment and training matter. Current and maximum HP do not. A fallen ally stays in the rating. Five heroes use combined power without a surcharge. Elite pair odds rise 12 points per descent, from 0% to 60%.</p>
+<p>Check <b>Quest Energy</b> for the odds. An Ironbound foe can guard beside a Brutal attacker. In an ambush, two elites start one hit from full charge.</p>
+<aside class="note block"><span class="small">Plan your clear</span>Regional victories grant 1, 2, 3 or 4 Renown in atlas order. Clear Frostpeak three times for Hold the Pass and Astral three times for Keepers of the Archive once the contracts unlock.</aside>
+<footer><a href="#contents">Frontier Saga &nbsp; / &nbsp; Contents</a><span>25</span></footer>
 </section>
-
 <section class="sheet" id="reference" aria-labelledby="title-reference">
-  <div class="head"><span>Frontier Saga</span><span>Campaign reference</span></div>
-  <h2 id="title-reference">Controls and saves</h2>
-  <p class="lead">On the title screen, <b>Continue</b> resumes your save. <b>Replay intro</b> shows the prologue and returns you to the title screen.</p>
-  <p>Find the Field Manual on the right or at the bottom on a phone. Close it with X or Escape.</p>
-  <dl class="key block">
-    <dt>Patrol</dt><dd>Check the pack, kits, boons and <b>Patrol Log</b>. Tap <a href="#trail">Quest Energy</a> for descent chance, bonus material odds and regional effects.</dd>
-    <dt>Squad</dt><dd>At camp, <a href="#formation">choose companions, appearances, paths and kits</a>. Equip techniques and gear, salvage spares or spend talent points.</dd>
-    <dt>Camp</dt><dd>Choose a region. Compare recipe costs in <b>Forge</b>.</dd>
-    <dt>Journal</dt><dd>Claim completed quests at camp. Review achievements, enemies, gear, discoveries and Laws in the other sections.</dd>
-    <dt>Options</dt><dd>Set music, effects and motion. Find help, saves and the <b>Title Screen</b>.</dd>
-  </dl>
-  <p class="minor"><b>Back at camp?</b> Use <b>Full report</b> for the last haul. A shortcut may offer a talent point to spend, gear to compare, a reward to claim or a forge upgrade to inspect.</p>
-  <h3 class="block">Protect your campaign</h3>
-  <p>The game autosaves in this browser. Export before moving the game, updating, switching browsers or clearing site data.</p>
-  <ol class="steps block">
-    <li>Open <b>Options › Save Management</b>. Press <b>Export</b> and copy all the selected text into a plain text file. Keep it somewhere you can find it.</li>
-    <li>In the destination copy, back up any existing progress first. Paste the entire saved text into <b>Save data</b> and press <b>Import</b>. A successful import replaces that browser’s campaign.</li>
-    <li>Check the success message, your leader, level and current patrol. Keep your backup until you have reopened the game and confirmed your progress.</li>
-  </ol>
-  <div class="columns block">
-    <div><h3>Can’t go deeper?</h3><p>You need a win on this level. Keep searching after the first win. At the final level, you have a 62% chance to find the boss on the first search and a guarantee on the second.</p></div>
-    <div><h3>Can’t rest?</h3><p>Finish the battle or Discovery first. Check your Quest Energy. If a rest would change nothing, choose a different preparation or continue.</p></div>
-  </div>
-  <p class="tip block"><strong>Storage warning?</strong> Export before closing the tab. A failed import leaves your game in place. <b>Confirm Reset</b> clears the save. <b>New Journey</b> keeps it until you confirm <b>Replace save</b>.</p>
-  <footer><a href="#contents">Frontier Saga &nbsp; / &nbsp; Contents</a><span>26</span></footer>
+<div class="head"><span>Frontier Saga</span><span>Campaign reference</span></div>
+<h2 id="title-reference">Controls and saves</h2>
+<p class="lead">On the title screen, <b>Continue</b> resumes your save. <b>Replay intro</b> shows the prologue and returns you to the title screen.</p>
+<p>Ridge Camp shows the buildings spread across the terrain. Select a building or a service icon on the right to open a full-screen view. On patrol, open the Field Manual for more detail. Close it with X or Escape.</p>
+<dl class="key block">
+<dt>Patrol</dt><dd>Check the pack, kits, boons and <b>Patrol Log</b>. Tap <a href="#trail">Quest Energy</a> for descent chance, bonus material odds and regional effects.</dd>
+<dt>Squad</dt><dd>Use Barracks for your <a href="#formation">squad</a>, Training Hall for skills and Equipment to equip or salvage gear.</dd>
+<dt>Camp</dt><dd>Choose a region. Visit the Blacksmith to craft and the Market to trade.</dd>
+<dt>Journal</dt><dd>Claim completed quests at camp. Review achievements, enemies, gear, discoveries and Laws in the other sections.</dd>
+<dt>Options</dt><dd>Set music, effects and motion. Find help, saves and the <b>Title Screen</b>.</dd>
+</dl>
+<p class="minor"><b>Back at camp?</b> Use <b>Full report</b> for the last haul. A shortcut may offer a talent point to spend, gear to compare, a reward to claim or a forge upgrade to inspect.</p>
+<h3 class="block">Protect your campaign</h3>
+<p>The game autosaves in this browser. Export before moving the game, updating, switching browsers or clearing site data.</p>
+<ol class="steps block">
+<li>Open <b>Options › Save Management</b>. Press <b>Export</b> and copy all the selected text into a plain text file. Keep it somewhere you can find it.</li>
+<li>In the destination copy, back up any existing progress first. Paste the entire saved text into <b>Save data</b> and press <b>Import</b>. A successful import replaces that browser’s campaign.</li>
+<li>Check the success message, your leader, level and current patrol. Keep your backup until you have reopened the game and confirmed your progress.</li>
+</ol>
+<div class="columns block">
+<div><h3>Can’t go deeper?</h3><p>You need a win on this level. Keep searching after the first win. At the final level, you have a 62% chance to find the boss on the first search and a guarantee on the second.</p></div>
+<div><h3>Can’t rest?</h3><p>Finish the battle or Discovery first. Check Quest Energy. A long rest also needs one Supply Kit. Only the long rest revives fallen heroes.</p></div>
+</div>
+<p class="tip block"><strong>Storage warning?</strong> Export before closing the tab. A failed import leaves your game in place. <b>Confirm Reset</b> clears the save. <b>New Journey</b> keeps it until you confirm <b>Replace save</b>.</p>
+<footer><a href="#contents">Frontier Saga &nbsp; / &nbsp; Contents</a><span>26</span></footer>
 </section>
-
 <section class="sheet" id="formation" aria-labelledby="title-formation">
-  <div class="head"><span>Frontier Saga</span><span>Choosing companions</span></div>
-  <h2 id="title-formation">Formations and paths</h2>
-  <p class="lead">Pick a hero under <b>First to act</b>. That hero leads in the field. You can change every slot at the Barracks. Each hero keeps a name of up to 32 characters, appearance, banner, path and kit while in reserve.</p>
-  <nav class="lineup block" aria-label="Hero profiles and Class Paths">
-    <a href="#front"><span class="portrait fighter" aria-hidden="true"></span>Fighter</a>
-    <a href="#front"><span class="portrait" data-hero="party:warden" aria-hidden="true"></span>Mara</a>
-    <a href="#support"><span class="portrait ilyan" aria-hidden="true"></span>Ilyan</a>
-    <a href="#support"><span class="portrait" data-hero="party:medic" aria-hidden="true"></span>Sable</a>
-    <a href="#hunters"><span class="portrait rowan" aria-hidden="true"></span>Rowan</a>
-    <a href="#hunters"><span class="portrait" data-hero="party:duelist" aria-hidden="true"></span>Vey</a>
-    <a href="#makers"><span class="portrait orin" aria-hidden="true"></span>Orin</a>
-    <a href="#makers"><span class="portrait" data-hero="party:alchemist" aria-hidden="true"></span>Nim</a>
-  </nav>
-  <ol class="steps block">
-    <li><b>Before camp.</b> Tap a reserve, then the companion to replace. Select a portrait and tap the full figure to <b>Compare paths</b>. Each of the three Class Paths has a distinct outfit and fighting style for both appearances.</li>
-    <li><b>At camp.</b> Tap a portrait to change paths or <b>Appearance</b>. Appearance has no effect on stats. Use <b>Swap</b> to replace any hero or <b>Earlier</b> and <b>Later</b> to change turn order.</li>
-    <li><b>Personal kits.</b> Every hero wears their chosen kit. Pick <b>Patrol opportunity</b> for a possible <a href="#kits">Discovery</a> or <b>Battle bonus</b> for a combat benefit. The Fighter’s Sword Knot grants 12 starting Fury. Supply Kits are separate.</li>
-  </ol>
-  <p>In <b>Barracks upgrades</b>, Pack frames raise Supply Kits from two to three at 2 Renown. Reserve cistern raises maximum Quest Energy to 1,100 at 4 Renown. Signal relay restores 225 per hour at 10 Renown. Fifth bunk at 18 Renown lets you switch between four and five heroes. Enemies scale against 150% of the combined rating when five deploy.</p>
-  <article class="company block">
-    <p class="small">First clear &nbsp; / &nbsp; Balanced defense</p>
-    <h3>Oathguard · Bastion · Storm · Triage</h3>
-    <p>Bring Mara, Ilyan and Sable. Give Mara <b>Pulse Coil</b> to refill the Fighter’s Shield as it absorbs hits for others. For more damage against groups, switch her to Tempest.</p>
-  </article>
-  <article class="company block">
-    <p class="small">Boss hunt &nbsp; / &nbsp; One heavy target</p>
-    <h3>Ridgebreaker · Tracker · Ember · Surgeon</h3>
-    <p>Against a fresh target, Rowan can mark on his second action. Ilyan can cast on his first and third. If the same enemy is still strongest, Ember hits an Exposed foe. Sable heals and feeds Energy to the injured.</p>
-  </article>
-  <article class="company block">
-    <p class="small">Fast patrol &nbsp; / &nbsp; Crowded roads</p>
-    <h3>Twinfang · Herald · Blade Dancer · Botanist</h3>
-    <p>Orin feeds Energy to Vey and Nim before they act. Give him the <b>Brass Reed</b> and Vey the <b>Tempo Sash</b>. Nim is your only healer. Bank a good find while everyone is still standing.</p>
-  </article>
-  <p class="tip block"><strong>Try a lineup.</strong> These examples assume the Fighter leads. At camp, tap your leader and open <b>Try a lineup</b>. Each preset adapts to keep your leader first. You can restore the previous squad before deploying or reloading.</p>
-  <footer><a href="#contents">Frontier Saga &nbsp; / &nbsp; Contents</a><span>27</span></footer>
+<div class="head"><span>Frontier Saga</span><span>Choosing companions</span></div>
+<h2 id="title-formation">Formations and paths</h2>
+<p class="lead">Any hired hero can lead. Take one or more heroes up to your bunk capacity. Swap owned heroes freely at camp. Each hero’s profile separates their role from their ability and lists one stat per row beside its icon.</p>
+<nav class="lineup block" aria-label="Hero profiles and Class Paths">
+<a href="#front"><span class="portrait fighter" aria-hidden="true"></span>Vanguard</a>
+<a href="#front"><span class="portrait" data-hero="party:warden" aria-hidden="true"></span>Mara</a>
+<a href="#support"><span class="portrait ilyan" aria-hidden="true"></span>Ilyan</a>
+<a href="#support"><span class="portrait" data-hero="party:medic" aria-hidden="true"></span>Sable</a>
+<a href="#hunters"><span class="portrait rowan" aria-hidden="true"></span>Rowan</a>
+<a href="#hunters"><span class="portrait" data-hero="party:duelist" aria-hidden="true"></span>Vey</a>
+<a href="#makers"><span class="portrait orin" aria-hidden="true"></span>Orin</a>
+<a href="#makers"><span class="portrait" data-hero="party:alchemist" aria-hidden="true"></span>Nim</a>
+</nav>
+<ol class="steps block">
+<li><b>Recruit.</b> Start with a Vanguard or Warden. The second bunk unlocks the other starter, Arcanist and Field Medic. With that bunk, Ranger and Duelist become available at 2 Renown, Cantor and Alchemist at 4. Each hero needs a separate contract. Heroes you already hired stay in your Company.</li>
+<li><b>Train.</b> At level 2 equip a second skill and choose one of two passives for free. At level 3 equip an accessory. At level 5 choose one of three reversible class paths.</li>
+<li><b>Personal kits.</b> Pick <b>Patrol opportunity</b> for a possible <a href="#kits">Discovery</a> or <b>Battle bonus</b> for combat. The Vanguard’s Sword Knot adds 12 starting Fury. Supply Kits are separate.</li>
+</ol>
+<p class="minor"><b>Bunk prices.</b> Buy in order. A second bunk costs 60 gold and a third costs 1,500. The fourth requires 2 Renown, 20,000 gold and 3 Iron. The fifth requires 18 Renown, 130,000 gold and 25 Sunshard. A contract costs 30 gold separately.</p>
+<p><b>Camp upgrades.</b> Pack frames expand <a href="#supplies">field supplies</a>. Reserve cistern raises Quest Energy to 1,100. Signal relay restores 225 per hour.</p>
+<article class="company block">
+<p class="small">First clear &nbsp; / &nbsp; Balanced defense</p>
+<h3>Oathguard · Bastion · Storm · Triage</h3>
+<p>Give Mara <b>Pulse Coil</b> to restore the Guard your Vanguard spends covering Ilyan and Sable.</p>
+</article>
+<article class="company block">
+<p class="small">Boss hunt &nbsp; / &nbsp; One heavy target</p>
+<h3>Ridgebreaker · Tracker · Ember · Surgeon</h3>
+<p>Let Rowan mark a tough foe before Ilyan’s Ember lands. Sable heals and grants Energy.</p>
+</article>
+<article class="company block">
+<p class="small">Fast patrol &nbsp; / &nbsp; Crowded roads</p>
+<h3>Twinfang · Herald · Blade Dancer · Botanist</h3>
+<p>Give Orin higher initiative than Vey and Nim to feed them Energy. Nim heals alone.</p>
+</article>
+<p class="tip block"><b>Build your own lineup.</b> These level 5 examples use a Vanguard, but any hired hero can lead. A larger party attracts stronger foes. Consider improving your current squad first.</p>
+<footer><a href="#contents">Frontier Saga &nbsp; / &nbsp; Contents</a><span>27</span></footer>
 </section>
-
 <section class="sheet" id="trail" aria-labelledby="title-trail">
-  <div class="head"><span>Frontier Saga</span><span>Patrol decisions</span></div>
-  <h2 id="title-trail">Quest Energy and risk</h2>
-  <p class="lead">An early exit protects your haul. A longer patrol spreads the cost of leaving camp over more searches. The choice gets harder once the squad is tired.</p>
-  <div class="columns block">
-    <div><h3>Count the searches</h3>
-      <p>Start with <b>1,000 Quest Energy</b>. Recover 1 every 18 seconds even offline. Five hours fills an empty reserve.</p>
-      <p>Entry costs 25 in Verdant, 35 in Frostpeak, 40 in Sunscar and 50 in the Archive. Have one more for the first search. Continue and Hunt cost 1 each. Short rests cost 1 and long rests cost 10. Only searches raise danger and rewards.</p>
-    </div>
-    <div><h3>Read the energy meter</h3>
-      <p>When you can Continue, Rest or Exit, <b>Quest Energy</b> shows the next search’s gold and foe damage bonuses. Tap it for current and next bonus material odds and XP per energy.</p>
-      <p>During combat, use <b>At risk › Quest Energy</b>. Descent keeps the search count. A new patrol resets it. The blue bar tracks each hero’s own resource.</p>
-    </div>
-  </div>
-  <h3 class="block">A long patrol in Verdant Woods</h3>
-  <div class="ledger" role="region" aria-label="Trail bonuses by search">
-    <table class="minor tight">
-      <thead><tr><th scope="col">Search</th><th scope="col">Total spent</th><th scope="col">Gold bonus</th><th scope="col">Extra material</th><th scope="col">Foe damage</th></tr></thead>
-      <tbody>
-        <tr><td data-label="Search">1</td><td data-label="Total spent">26</td><td data-label="Gold bonus">+0%</td><td data-label="Extra material">+0 pts</td><td data-label="Foe damage">+0%</td></tr>
-        <tr><td data-label="Search">5</td><td data-label="Total spent">30</td><td data-label="Gold bonus">+24%</td><td data-label="Extra material">+8 pts</td><td data-label="Foe damage">+4%</td></tr>
-        <tr><td data-label="Search">11</td><td data-label="Total spent">36</td><td data-label="Gold bonus">+60%</td><td data-label="Extra material">+20 pts</td><td data-label="Foe damage">+10%</td></tr>
-        <tr><td data-label="Search">14</td><td data-label="Total spent">39</td><td data-label="Gold bonus">+78%</td><td data-label="Extra material">+20 pts</td><td data-label="Foe damage">+13%</td></tr>
-        <tr><td data-label="Search">15</td><td data-label="Total spent">40</td><td data-label="Gold bonus">+84%</td><td data-label="Extra material">+20 pts</td><td data-label="Foe damage">+14%</td></tr>
-      </tbody>
-    </table>
-  </div>
-  <p class="minor">Each search after the first adds 6 points to kill gold and 1 to foe damage. Searches 2 through 11 add 2 points each to the chance of an extra material. The chance caps at 95%.</p>
-  <p><b>At zero,</b> finish the encounter, leave or wait for a point. Camp does not refill the reserve. Search bonuses reset on entry.</p>
-  <aside class="block trail-example"><span class="small">A decision at the gate</span>
-    <p>Ten searches in one Verdant trip cost <b>35</b>. Two trips of five cost <b>60</b>. Stay longer to spread the entry fee or leave with the XP and ingredients you need.</p>
-  </aside>
-  <footer><a href="#contents">Frontier Saga &nbsp; / &nbsp; Contents</a><span>28</span></footer>
+<div class="head"><span>Frontier Saga</span><span>Patrol decisions</span></div>
+<h2 id="title-trail">Quest Energy and risk</h2>
+<p class="lead">An early exit protects your haul. A longer patrol spreads the cost of leaving camp over more searches. The choice gets harder once the squad is tired.</p>
+<div class="columns block">
+<div><h3>Count the searches</h3>
+<p>Start with <b>1,000 Quest Energy</b>. Recover 1 every 18 seconds even offline. Five hours fills an empty reserve.</p>
+<p>Entry costs 25 in Verdant, 35 in Frostpeak, 40 in Sunscar and 50 in the Archive. Have one more for the first search. Continue, Hunt and Scavenge cost 1 each. Short rests cost 2 and long rests cost 10 plus one Supply Kit. Only searches raise danger and rewards.</p>
+</div>
+<div><h3>Read the energy meter</h3>
+<p>Between fights, <b>Quest Energy</b> shows the next search’s gold and foe damage bonuses. Tap it for current and next bonus material odds and XP per energy.</p>
+<p>During combat, use <b>At risk › Quest Energy</b>. Descent keeps the search count. A new patrol resets it. The blue bar tracks each hero’s own resource.</p>
+</div>
+</div>
+<h3 class="block">A long patrol in Verdant Woods</h3>
+<div class="ledger" role="region" aria-label="Trail bonuses by search">
+<table class="minor tight"><thead><tr><th scope="col">Search</th><th scope="col">Total spent</th><th scope="col">Gold bonus</th><th scope="col">Extra material</th><th scope="col">Foe damage</th></tr></thead><tbody>
+<tr><td data-label="Search">1</td><td data-label="Total spent">26</td><td data-label="Gold bonus">+0%</td><td data-label="Extra material">+0 pts</td><td data-label="Foe damage">+0%</td></tr>
+<tr><td data-label="Search">5</td><td data-label="Total spent">30</td><td data-label="Gold bonus">+24%</td><td data-label="Extra material">+8 pts</td><td data-label="Foe damage">+4%</td></tr>
+<tr><td data-label="Search">11</td><td data-label="Total spent">36</td><td data-label="Gold bonus">+60%</td><td data-label="Extra material">+20 pts</td><td data-label="Foe damage">+10%</td></tr>
+<tr><td data-label="Search">14</td><td data-label="Total spent">39</td><td data-label="Gold bonus">+78%</td><td data-label="Extra material">+20 pts</td><td data-label="Foe damage">+13%</td></tr>
+<tr><td data-label="Search">15</td><td data-label="Total spent">40</td><td data-label="Gold bonus">+84%</td><td data-label="Extra material">+20 pts</td><td data-label="Foe damage">+14%</td></tr>
+</tbody></table>
+</div>
+<p class="minor">Each search after the first adds 6 points to kill gold and 1 to foe damage. Searches 2 through 11 add 2 points each to the chance of an extra material. The chance caps at 95%.</p>
+<p><b>At zero,</b> finish the encounter, leave or wait for a point. Camp does not refill the reserve. Search bonuses reset on entry.</p>
+<aside class="block trail-example"><span class="small">A decision at the gate</span>
+<p>Ten searches in one Verdant trip cost <b>35</b>. Two trips of five cost <b>60</b>. Stay longer to spread the entry fee or leave with the XP and ingredients you need.</p>
+</aside>
+<footer><a href="#contents">Frontier Saga &nbsp; / &nbsp; Contents</a><span>28</span></footer>
 </section>
-
 <section class="sheet tale origins recruit-story" id="tracks" aria-labelledby="title-tracks">
-  <div class="head"><span>Frontier Saga</span><span>Campfire tales &nbsp; / &nbsp; IX</span></div>
-  <div class="story-title">
-    <div><p class="eyebrow">The second watch &nbsp; / &nbsp; Rowan and Vey</p>
-    <h2 id="title-tracks">The road behind them</h2></div>
-  </div>
-  <div class="prose">
-    <article class="memory">
-      <div class="likeness recruit" aria-hidden="true"><span class="sprite rowan"></span></div>
-      <div><p class="small">Rowan &nbsp; / &nbsp; Ranger</p><h3>Six mules and a half</h3>
-        <p>Rowan used to find animals for the woman who kept the book. She paid by the head. The year of the flood he spent a week tracking six mules and came back with a seventh animal’s left shoe.</p>
-        <p>He kept his half fee on the windowsill for seven years.</p>
-        <p>When word came from the far camp, he asked Nera how many mules she had taken across the ridge.</p>
-        <p>“Six. We shod the lame one backwards to spare a sore heel.”</p>
-        <p>That evening he bought a little glass from Ilyan with the half fee. Through it he could see a smith’s stamp on the shoe, worn almost smooth. He had followed the same animal in two directions.</p>
-      </div>
-    </article>
-    <article class="memory">
-      <div class="likeness recruit" aria-hidden="true"><canvas data-hero="party:duelist"></canvas></div>
-      <div><p class="small">Vey &nbsp; / &nbsp; Duelist</p><h3>A seat by the stove</h3>
-        <p>Vey took challenges in the yard of the river inn. The winner got a brass token good for a hot meal. On a busy night she could feed the whole table by the stove.</p>
-        <p>One winter a carter beat her six nights running. On the seventh Vey caught him watching her reflection in the window. She always lifted her left heel just before she moved.</p>
-        <p>Years later, when Rowan needed someone to watch a road behind him, he found her at the forge. She was teaching the youngest guards to stand quite still. The smith had polished the back of every kettle in camp.</p>
-      </div>
-    </article>
-  </div>
-  <aside class="evidence"><span class="small">Out on patrol</span><p>Take Rowan’s <b>Trail Lens</b> to read <b>The Double Trail</b>, or Vey’s <b>Challenge Token</b> to play <b>The Opening Wager</b>. <a href="#hunters">Meet the Ranger and Duelist.</a></p></aside>
-  <footer><a href="#contents">Contents</a><a href="#refrain">Next tale &nbsp; / &nbsp; The night shift &nbsp; ›</a><span>29</span></footer>
+<div class="head"><span>Frontier Saga</span><span>Campfire tales &nbsp; / &nbsp; IX</span></div>
+<div class="story-title">
+<div><p class="eyebrow">The second watch &nbsp; / &nbsp; Rowan and Vey</p>
+<h2 id="title-tracks">The road behind them</h2>
+</div>
+</div>
+<div class="prose">
+<article class="memory">
+<div class="likeness recruit" aria-hidden="true"><span class="sprite rowan"></span></div>
+<div><p class="small">Rowan &nbsp; / &nbsp; Ranger</p><h3>Six mules and a half</h3>
+<p>Rowan used to find animals for the woman who kept the book. She paid by the head. The year of the flood he spent a week tracking six mules and came back with a seventh animal’s left shoe.</p>
+<p>He kept his half fee on the windowsill for seven years.</p>
+<p>When word came from the far camp, he asked Nera how many mules she had taken across the ridge.</p>
+<p>“Six. We shod the lame one backwards to spare a sore heel.”</p>
+<p>That evening he bought a little glass from Ilyan with the half fee. Through it he could see a smith’s stamp on the shoe, worn almost smooth. He had followed the same animal in two directions.</p>
+</div>
+</article>
+<article class="memory">
+<div class="likeness recruit" aria-hidden="true"><canvas data-hero="party:duelist"></canvas></div>
+<div><p class="small">Vey &nbsp; / &nbsp; Duelist</p><h3>A seat by the stove</h3>
+<p>Vey took challenges in the yard of the river inn. The winner got a brass token good for a hot meal. On a busy night she could feed the whole table by the stove.</p>
+<p>One winter a carter beat her six nights running. On the seventh Vey caught him watching her reflection in the window. She always lifted her left heel just before she moved.</p>
+<p>Years later, when Rowan needed someone to watch a road behind him, he found her at the forge. She was teaching the youngest guards to stand quite still. The smith had polished the back of every kettle in camp.</p>
+</div>
+</article>
+</div>
+<aside class="evidence"><span class="small">Out on patrol</span><p>Take Rowan’s <b>Trail Lens</b> to read <b>The Double Trail</b>, or Vey’s <b>Challenge Token</b> to play <b>The Opening Wager</b>. <a href="#hunters">Meet the Ranger and Duelist.</a></p></aside>
+<footer><a href="#contents">Contents</a><a href="#refrain">Next tale &nbsp; / &nbsp; The night shift &nbsp; ›</a><span>29</span></footer>
 </section>
-
 <section class="sheet" id="hunters" aria-labelledby="title-hunters">
-  <div class="head"><span>Frontier Saga</span><span>Heroes of the frontier</span></div>
-  <h2 id="title-hunters">Rowan and Vey</h2>
-  <p class="lead">Rowan opens a target for the squad. Vey can finish an injured foe or interrupt a charged attacker. Their Class Paths change which enemy catches their eye.</p>
-  <article class="bio block">
-    <div class="profile">
-      <div class="portrait rowan" aria-hidden="true"></div>
-      <div><div class="small">Ranger &nbsp; / &nbsp; Wayfinder’s Mark</div><h3>Rowan</h3>
-        <div class="statline">49 HP &nbsp; · &nbsp; 10 Shield &nbsp; · &nbsp; 78 Aim</div>
-        <div class="statline">Attack 10–17 &nbsp; · &nbsp; Armor 2 &nbsp; · &nbsp; 14% critical</div>
-      </div>
-    </div>
-    <p><b>Tracker</b> hits the enemy with the most combined HP and Shield at 112% power. If it survives, it becomes Exposed for three rounds including this one. Hits against an Exposed foe deal 25% more damage.</p>
-    <p><b>Falconer</b> marks up to two enemies at 75% power each and Exposes both for two rounds. Place Rowan before Ilyan’s Storm to make use of the opening. <b>Stalker</b> picks the foe with the most combined HP and Shield for a 165% hit and three rounds of Bleed in place of Exposure.</p>
-    <p><b>Trail Lens</b> can reveal an ambush opportunity. <b>Dusk Lens</b> drains 24 Energy from each surviving target of the Mark, a useful pairing with Falconer.</p>
-  </article>
-  <article class="bio block">
-    <div class="profile">
-      <div class="portrait" data-hero="party:duelist" aria-hidden="true"></div>
-      <div><div class="small">Duelist &nbsp; / &nbsp; Final Flourish</div><h3>Vey</h3>
-        <div class="statline">45 HP &nbsp; · &nbsp; 8 Shield &nbsp; · &nbsp; 54 Momentum</div>
-        <div class="statline">Attack 11–19 &nbsp; · &nbsp; Armor 2 &nbsp; · &nbsp; 14% critical</div>
-      </div>
-    </div>
-    <p><b>Finisher</b> hits the weakest target at 125% power, or 215% at half HP or less. As a companion, Vey can act late so others have time to bring a foe below that threshold.</p>
-    <p><b>Fencer</b> hits the enemy with the most Energy at 130% and drains 45 Energy. <b>Blade Dancer</b> hits up to three targets at 85% each. One or more kills refund 10 Momentum once per cast. Tempo Sash adds 24 for a total of 34.</p>
-    <p><b>Challenge Token</b> can set up a duel before battle. <b>Tempo Sash</b> refunds 24 Momentum if Flourish kills an enemy. Even a triple finish earns one refund.</p>
-  </article>
-  <aside class="note block"><span class="small">Two ways to slow a boss</span>Rowan’s Dusk Lens works well while the boss is the strongest target. Switch Vey to Fencer to watch the charge bars. Drain the boss below 82 Energy to remove the 1.55× bonus. Its announced move still happens.</aside>
-  <footer><a href="#contents">Frontier Saga &nbsp; / &nbsp; Contents</a><span>30</span></footer>
+<div class="head"><span>Frontier Saga</span><span>Heroes of the frontier</span></div>
+<h2 id="title-hunters">Rowan and Vey</h2>
+<p class="lead">Rowan opens a target for the squad. Vey can finish an injured foe or interrupt a charged attacker. Their Class Paths change which enemy catches their eye.</p>
+<article class="bio block">
+<div class="profile">
+<div class="portrait rowan" aria-hidden="true"></div>
+<div><div class="small">Ranger &nbsp; / &nbsp; Wayfinder’s Mark</div><h3>Rowan</h3>
+<div class="statline">49 HP &nbsp; · &nbsp; 10 Guard &nbsp; · &nbsp; 78 Aim</div>
+<div class="statline">Attack 10–17 &nbsp; · &nbsp; Armor 2 &nbsp; · &nbsp; 14% critical</div>
+</div>
+</div>
+<p><b>Tracker</b> hits the enemy with the most combined HP and Shield at 112% power. If it survives, it becomes Exposed for three rounds including this one. Hits against an Exposed foe deal 25% more damage.</p>
+<p><b>Falconer</b> marks up to two enemies at 75% power each and Exposes both for two rounds. Give Rowan higher initiative than Ilyan so Storm can exploit the opening. <b>Stalker</b> picks the foe with the most combined HP and Shield for a 165% hit and three rounds of Bleed in place of Exposure.</p>
+<p><b>Trail Lens</b> can reveal an ambush opportunity. <b>Dusk Lens</b> drains 24 Energy from each surviving target of the Mark, a useful pairing with Falconer.</p>
+</article>
+<article class="bio block">
+<div class="profile">
+<div class="portrait" data-hero="party:duelist" aria-hidden="true"></div>
+<div><div class="small">Duelist &nbsp; / &nbsp; Final Flourish</div><h3>Vey</h3>
+<div class="statline">45 HP &nbsp; · &nbsp; 8 Guard &nbsp; · &nbsp; 54 Momentum</div>
+<div class="statline">Attack 11–19 &nbsp; · &nbsp; Armor 2 &nbsp; · &nbsp; 14% critical</div>
+</div>
+</div>
+<p><b>Finisher</b> hits the weakest target at 125% power, or 215% at half HP or less. As a companion, Vey can act late so others have time to bring a foe below that threshold.</p>
+<p><b>Fencer</b> hits the enemy with the most Energy at 130% and drains 45 Energy. <b>Blade Dancer</b> hits up to three targets at 85% each. One or more kills refund 10 Momentum once per cast. Tempo Sash adds 24 for a total of 34.</p>
+<p><b>Challenge Token</b> can set up a duel before battle. <b>Tempo Sash</b> refunds 24 Momentum if Flourish kills an enemy. Even a triple finish earns one refund.</p>
+</article>
+<aside class="note block"><span class="small">Two ways to slow a boss</span>Rowan’s Dusk Lens works well while the boss is the strongest target. Switch Vey to Fencer to watch the charge bars. Drain the boss below 82 Energy to remove the 1.55× bonus. Its announced move still happens.</aside>
+<footer><a href="#contents">Frontier Saga &nbsp; / &nbsp; Contents</a><span>30</span></footer>
 </section>
-
 <section class="sheet tale origins recruit-story" id="refrain" aria-labelledby="title-refrain">
-  <div class="head"><span>Frontier Saga</span><span>Campfire tales &nbsp; / &nbsp; X</span></div>
-  <div class="story-title">
-    <div><p class="eyebrow">The second watch &nbsp; / &nbsp; Orin and Nim</p>
-    <h2 id="title-refrain">The night shift</h2></div>
-  </div>
-  <div class="prose">
-    <article class="memory">
-      <div class="likeness recruit" aria-hidden="true"><span class="sprite orin"></span></div>
-      <div><p class="small">Orin &nbsp; / &nbsp; Cantor</p><h3>The empty bar</h3>
-        <p>Every gate on the White Road had its own verse. Sing up to the last one you passed and the keeper could work out what you owed.</p>
-        <p>Orin knew all the verses. He had written three of them, including the unfortunate rhyme about the price of geese. After the ice took the far tower he left a bar of silence in its place.</p>
-        <p>Mara brought him a sheet of paper from the lookout. A child at the far camp had drawn a row of bells on it, some large and some small. He tried the notes on his pipe.</p>
-        <p>They fitted the empty bar exactly. He tested the song on the night watch. By breakfast everyone in camp knew the new tune, and the price of geese.</p>
-      </div>
-    </article>
-    <article class="memory">
-      <div class="likeness recruit" aria-hidden="true"><canvas data-hero="party:alchemist"></canvas></div>
-      <div><p class="small">Nim &nbsp; / &nbsp; Alchemist</p><h3>Four minutes by the kettle</h3>
-        <p>Nim learned to make medicine in a wagon on the glass road. Her teacher could judge a boil by the sound it made against the copper. Nim could hear only the wheels.</p>
-        <p>She worked out that a spring tonic took four verses of the toll song. Two gave you a foul green soup. Five left a clean circle on the bottom of the pan and a smell that would bring every animal in the dunes to investigate.</p>
-        <p>At the ridge she took the bench beside the night watch. The first time Orin sang the new tune, she reached across and caught his sleeve.</p>
-        <p>“Keep that little pause before the high note,” she said. “I’ve got twelve bottles riding on it.”</p>
-      </div>
-    </article>
-  </div>
-  <aside class="evidence"><span class="small">Out on patrol</span><p>Orin carries the <b>Echo Pipe</b> for <b>The Toll Song</b>. Nim’s <b>Still Flask</b> can replenish a kit during <b>A Hasty Distillation</b>. <a href="#makers">Meet the Cantor and Alchemist.</a></p></aside>
-  <footer><a href="#contents">Contents</a><a href="#lore">Back to the first tale &nbsp; ›</a><span>31</span></footer>
+<div class="head"><span>Frontier Saga</span><span>Campfire tales &nbsp; / &nbsp; X</span></div>
+<div class="story-title">
+<div><p class="eyebrow">The second watch &nbsp; / &nbsp; Orin and Nim</p>
+<h2 id="title-refrain">The night shift</h2>
+</div>
+</div>
+<div class="prose">
+<article class="memory">
+<div class="likeness recruit" aria-hidden="true"><span class="sprite orin"></span></div>
+<div><p class="small">Orin &nbsp; / &nbsp; Cantor</p><h3>The empty bar</h3>
+<p>Every gate on the White Road had its own verse. Sing up to the last one you passed and the keeper could work out what you owed.</p>
+<p>Orin knew all the verses. He had written three of them, including the unfortunate rhyme about the price of geese. After the ice took the far tower he left a bar of silence in its place.</p>
+<p>Mara brought him a sheet of paper from the lookout. A child at the far camp had drawn a row of bells on it, some large and some small. He tried the notes on his pipe.</p>
+<p>They fitted the empty bar exactly. He tested the song on the night watch. By breakfast everyone in camp knew the new tune, and the price of geese.</p>
+</div>
+</article>
+<article class="memory">
+<div class="likeness recruit" aria-hidden="true"><canvas data-hero="party:alchemist"></canvas></div>
+<div><p class="small">Nim &nbsp; / &nbsp; Alchemist</p><h3>Four minutes by the kettle</h3>
+<p>Nim learned to make medicine in a wagon on the glass road. Her teacher could judge a boil by the sound it made against the copper. Nim could hear only the wheels.</p>
+<p>She worked out that a spring tonic took four verses of the toll song. Two gave you a foul green soup. Five left a clean circle on the bottom of the pan and a smell that would bring every animal in the dunes to investigate.</p>
+<p>At the ridge she took the bench beside the night watch. The first time Orin sang the new tune, she reached across and caught his sleeve.</p>
+<p>“Keep that little pause before the high note,” she said. “I’ve got twelve bottles riding on it.”</p>
+</div>
+</article>
+</div>
+<aside class="evidence"><span class="small">Out on patrol</span><p>Orin carries the <b>Echo Pipe</b> for <b>The Toll Song</b>. Nim’s <b>Still Flask</b> can replenish a kit during <b>A Hasty Distillation</b>. <a href="#makers">Meet the Cantor and Alchemist.</a></p></aside>
+<footer><a href="#contents">Contents</a><a href="#lore">Back to the first tale &nbsp; ›</a><span>31</span></footer>
 </section>
-
 <section class="sheet" id="makers" aria-labelledby="title-makers">
-  <div class="head"><span>Frontier Saga</span><span>Heroes of the frontier</span></div>
-  <h2 id="title-makers">Orin and Nim</h2>
-  <p class="lead">Orin helps the squad act sooner. Nim can keep hurting an enemy long after her turn ends. Together they can make a second round count.</p>
-  <article class="bio block">
-    <div class="profile">
-      <div class="portrait orin" aria-hidden="true"></div>
-      <div><div class="small">Cantor &nbsp; / &nbsp; Dawn Chorus</div><h3>Orin</h3>
-        <div class="statline">54 HP &nbsp; · &nbsp; 12 Shield &nbsp; · &nbsp; 76 Harmony</div>
-        <div class="statline">Attack 8–14 &nbsp; · &nbsp; Armor 2 &nbsp; · &nbsp; 14% critical</div>
-      </div>
-    </div>
-    <p><b>Herald</b> gives every other standing hero 24 Energy and strikes once. Basics give Orin 12 Harmony and each allied skill adds 10. His song cannot restore Mana.</p>
-    <p><b>Skald</b> gives 45 Energy to the least charged ally, then strikes at 155% power. A Fighter who just used a technique is often first in line. <b>Hymnist</b> gives 12 Energy to the other heroes, restores 20% of maximum Shield to everyone standing, then attacks.</p>
-    <p><b>Echo Pipe</b> lets Orin rally the squad before a fight if he hears <a href="#kits">The Toll Song</a>. <b>Brass Reed</b> adds 6 Energy to each recipient of Dawn Chorus.</p>
-  </article>
-  <article class="bio block">
-    <div class="profile">
-      <div class="portrait" data-hero="party:alchemist" aria-hidden="true"></div>
-      <div><div class="small">Alchemist &nbsp; / &nbsp; Spore Bloom</div><h3>Nim</h3>
-        <div class="statline">48 HP &nbsp; · &nbsp; 10 Shield &nbsp; · &nbsp; 65 Reagents</div>
-        <div class="statline">Attack 8–14 &nbsp; · &nbsp; Armor 2 &nbsp; · &nbsp; 14% critical</div>
-      </div>
-    </div>
-    <p><b>Botanist</b> hits up to two foes at 70% power, Poisons survivors for two rounds and heals the most injured standing hero for a base 10% HP. Poison and Bleed can hurt the same foe at the start of a round.</p>
-    <p><b>Venomist</b> strikes the strongest foe at 110% power and doubles Poison damage for three rounds. It gives up the base heal. <b>Apothecary</b> hits one foe at 90% and heals one ally for a base 22% HP, with no Poison.</p>
-    <p><b>Still Flask</b> can yield an extra Supply Kit. <b>Bloom Vial</b> adds 3 HP to a repair before regional effects and allows a small repair even with Venomist.</p>
-  </article>
-  <aside class="note block"><span class="small">Try it on the road</span>Nim gains 18 Reagents per basic, plus 12 if a foe has Poison or Bleed. Pair her with Stalker Rowan and use Orin’s Chorus to bring Spore Bloom forward.</aside>
-  <footer><a href="#contents">Frontier Saga &nbsp; / &nbsp; Contents</a><span>32</span></footer>
+<div class="head"><span>Frontier Saga</span><span>Heroes of the frontier</span></div>
+<h2 id="title-makers">Orin and Nim</h2>
+<p class="lead">Orin helps the squad act sooner. Nim can keep hurting an enemy long after her turn ends. Together they can make a second round count.</p>
+<article class="bio block">
+<div class="profile">
+<div class="portrait orin" aria-hidden="true"></div>
+<div><div class="small">Cantor &nbsp; / &nbsp; Dawn Chorus</div><h3>Orin</h3>
+<div class="statline">54 HP &nbsp; · &nbsp; 12 Guard &nbsp; · &nbsp; 76 Harmony</div>
+<div class="statline">Attack 8–14 &nbsp; · &nbsp; Armor 2 &nbsp; · &nbsp; 14% critical</div>
+</div>
+</div>
+<p><b>Herald</b> gives every other standing hero 24 Energy and strikes once. Basics give Orin 12 Harmony and each allied skill adds 10. His song cannot restore Mana.</p>
+<p><b>Skald</b> gives 45 Energy to the least charged ally, then strikes at 155% power. A Vanguard who just used a technique is often first in line. <b>Hymnist</b> grants every standing hero a magical Barrier worth 20% of maximum Guard. Other allies gain 12 Energy except Mana. Orin then attacks.</p>
+<p><b>Echo Pipe</b> lets Orin rally the squad before a fight if he hears <a href="#kits">The Toll Song</a>. <b>Brass Reed</b> adds 6 Energy to each recipient of Dawn Chorus.</p>
+</article>
+<article class="bio block">
+<div class="profile">
+<div class="portrait" data-hero="party:alchemist" aria-hidden="true"></div>
+<div><div class="small">Alchemist &nbsp; / &nbsp; Spore Bloom</div><h3>Nim</h3>
+<div class="statline">48 HP &nbsp; · &nbsp; 10 Guard &nbsp; · &nbsp; 65 Reagents</div>
+<div class="statline">Attack 8–14 &nbsp; · &nbsp; Armor 2 &nbsp; · &nbsp; 14% critical</div>
+</div>
+</div>
+<p><b>Botanist</b> hits up to two foes at 70% power, Poisons survivors for two rounds and heals the most injured standing hero for a base 10% HP. Poison and Bleed can hurt the same foe at the start of a round.</p>
+<p><b>Venomist</b> strikes the strongest foe at 110% power and doubles Poison damage for three rounds. It gives up the base heal. <b>Apothecary</b> hits one foe at 90% and heals one ally for a base 22% HP, with no Poison.</p>
+<p><b>Still Flask</b> can yield an extra Supply Kit. <b>Bloom Vial</b> adds 3 HP to a repair before regional effects and allows a small repair even with Venomist.</p>
+</article>
+<aside class="note block"><span class="small">Try it on the road</span>Nim gains 18 Reagents per basic, plus 12 if a foe has Poison or Bleed. Pair her with Stalker Rowan and use Orin’s Chorus to bring Spore Bloom forward.</aside>
+<footer><a href="#contents">Frontier Saga &nbsp; / &nbsp; Contents</a><span>32</span></footer>
 </section>
-
 <section class="sheet" id="kits" aria-labelledby="title-kits">
-  <div class="head"><span>Frontier Saga</span><span>Fieldcraft</span></div>
-  <h2 id="title-kits">Eight kit Discoveries</h2>
-  <p class="lead">All eight heroes can turn an encounter in your favor, whether they lead or follow. You can also take the prize and risk a fight against a fully charged enemy group.</p>
-  <p class="block">At camp, choose the <b>Patrol opportunity</b> kit in <a href="#formation">Formation &amp; paths</a>. With at least one eligible hero standing, 25% of ordinary enemy contacts offer a kit Discovery. One eligible hero gets the opportunity. You can find these in any region before the boss level.</p>
-  <table class="kit-guide">
-    <thead><tr><th scope="col">Hero and kit</th><th scope="col">First choice · Advantage</th><th scope="col">Second choice · Alarm</th></tr></thead>
-    <tbody>
-      <tr><td><a href="#front">Garran</a><small>Breaching Bar</small></td><td data-label="Advantage"><b>The Fallen Gate.</b> Take 3 Armor off every foe for three rounds and gain 24 Fury.</td><td data-label="Alarm">Salvage 4 Iron.</td></tr>
-      <tr><td><a href="#hunters">Rowan</a><small>Trail Lens</small></td>
-        <td data-label="Advantage"><b>The Double Trail.</b> Ambush the patrol. All enemies take damage equal to 15% of their maximum HP, Shield first, and start with zero Energy.</td>
-        <td data-label="Alarm">Snatch the payroll for 40 gold.</td></tr>
-      <tr><td><a href="#front">Mara</a><small>Folding Barricade</small></td>
-        <td data-label="Advantage"><b>The Broken Cart.</b> All standing heroes gain full Shields and 16 Energy.</td>
-        <td data-label="Alarm">Take 4 Iron and 22 gold.</td></tr>
-      <tr><td><a href="#support">Ilyan</a><small>Rune Prism</small></td>
-        <td data-label="Advantage"><b>The Glass Knot.</b> Strip every enemy Shield and Expose all foes.</td>
-        <td data-label="Alarm">Gain Keen Edge and 2 Ember.</td></tr>
-      <tr><td><a href="#support">Sable</a><small>Rescue Satchel</small></td>
-        <td data-label="Advantage"><b>A Moment to Breathe.</b> Revive or heal the weakest ally for 45% HP before regional effects. Add 30 Energy.</td>
-        <td data-label="Alarm">Gain Deep Reserves and 3 Hide.</td></tr>
-      <tr><td><a href="#hunters">Vey</a><small>Challenge Token</small></td>
-        <td data-label="Advantage"><b>The Opening Wager.</b> The foe with the highest maximum HP takes 40% of it as damage, Shield first.</td>
-        <td data-label="Alarm">Take 3 Fang and 30 gold.</td></tr>
-      <tr><td><a href="#makers">Orin</a><small>Echo Pipe</small></td>
-        <td data-label="Advantage"><b>The Toll Song.</b> Grant 36 Energy to every standing hero.</td>
-        <td data-label="Alarm">Gain Quick Blood and 25 gold.</td></tr>
-      <tr><td><a href="#makers">Nim</a><small>Still Flask</small></td>
-        <td data-label="Advantage"><b>A Hasty Distillation.</b> Regain a Supply Kit. If your pack is full, all standing heroes gain 24 Energy.</td>
-        <td data-label="Alarm">Take 2 Ember, 2 Iron and 20 gold.</td></tr>
-    </tbody>
-  </table>
-  <p class="minor">Energy here means each class’s blue meter. Energy bonuses never restore Mana. Gold values are before Pathfinder. All goods go into your pack and remain at risk. Boons last until you return.</p>
-  <aside class="note block"><span class="small">When to leave the payroll</span>Both choices start a fight. The second alerts every foe, putting them at 100 Energy. Your heroes still act first. If the squad can’t finish or drain several foes before they strike, take the advantage or press <b>Exit</b> before choosing.</aside>
-  <footer><a href="#contents">Frontier Saga &nbsp; / &nbsp; Contents</a><span>33</span></footer>
+<div class="head"><span>Frontier Saga</span><span>Fieldcraft</span></div>
+<h2 id="title-kits">Eight kit Discoveries</h2>
+<p class="lead">Each hero can give you an edge or take a prize and alert every foe.</p>
+<p class="block">Equip <b>Patrol opportunity</b> in <a href="#formation">Formation &amp; paths</a>. With an eligible hero standing, 25% of ordinary enemy contacts offer one hero a kit Discovery in any region before the boss level.</p>
+<table class="kit-guide"><thead><tr><th scope="col">Hero and kit</th><th scope="col">First choice · Advantage</th><th scope="col">Second choice · Alarm</th></tr></thead><tbody>
+<tr><td data-label="Hero and kit"><a href="#front">Garran</a><small>Breaching Bar</small></td><td data-label="Advantage"><b>The Fallen Gate.</b> Reduce each foe’s Armor by 3 for three rounds and gain up to 24 Fury.</td><td data-label="Alarm">Take up to 4 Iron. Every foe starts charged.</td></tr>
+<tr><td data-label="Hero and kit"><a href="#hunters">Rowan</a><small>Trail Lens</small></td><td data-label="Advantage"><b>The Double Trail.</b> Ambush the patrol. All enemies take damage equal to 15% of their maximum HP, Shield first, and start with zero Energy.</td><td data-label="Alarm">Snatch the payroll for 40 gold.</td></tr>
+<tr><td data-label="Hero and kit"><a href="#front">Mara</a><small>Folding Barricade</small></td><td data-label="Advantage"><b>The Broken Cart.</b> All standing heroes regain full Guard. Non-Mana heroes gain 16 Energy.</td><td data-label="Alarm">Take 4 Iron and 22 gold.</td></tr>
+<tr><td data-label="Hero and kit"><a href="#support">Ilyan</a><small>Rune Prism</small></td><td data-label="Advantage"><b>The Glass Knot.</b> Strip every enemy Shield and Expose all foes.</td><td data-label="Alarm">Gain Keen Edge and 2 Ember.</td></tr>
+<tr><td data-label="Hero and kit"><a href="#support">Sable</a><small>Rescue Satchel</small></td><td data-label="Advantage"><b>A Moment to Breathe.</b> Heal the weakest standing ally for 45% HP before regional effects. Add 30 Energy.</td><td data-label="Alarm">Gain Deep Reserves and 3 Hide.</td></tr>
+<tr><td data-label="Hero and kit"><a href="#hunters">Vey</a><small>Challenge Token</small></td><td data-label="Advantage"><b>The Opening Wager.</b> The foe with the highest maximum HP takes 40% of it as damage, Shield first.</td><td data-label="Alarm">Take 3 Fang and 30 gold.</td></tr>
+<tr><td data-label="Hero and kit"><a href="#makers">Orin</a><small>Echo Pipe</small></td><td data-label="Advantage"><b>The Toll Song.</b> Grant 36 Energy to every standing hero.</td><td data-label="Alarm">Gain Quick Blood and 25 gold.</td></tr>
+<tr><td data-label="Hero and kit"><a href="#makers">Nim</a><small>Still Flask</small></td><td data-label="Advantage"><b>A Hasty Distillation.</b> Regain a Supply Kit. If your pack is full, all standing heroes gain 24 Energy.</td><td data-label="Alarm">Take 2 Ember, 2 Iron and 20 gold.</td></tr>
+</tbody></table>
+<p class="minor">Energy here means each class’s blue meter. Energy bonuses never restore Mana. Gold values are before Pathfinder. All goods go into your pack and remain at risk. Boons last until you return.</p>
+<aside class="note block"><span class="small">When to leave the payroll</span>Both choices start combat. Alarm gives every foe 100 Energy. Initiative decides who acts first. If you can’t stop the charged hits, take Advantage or <b>Exit Patrol</b> before choosing.</aside>
+<footer><a href="#contents">Frontier Saga &nbsp; / &nbsp; Contents</a><span>33</span></footer>
+</section>
+<section class="sheet" id="supplies" aria-labelledby="title-supplies">
+<div class="head"><span>Frontier Saga</span><span>Fieldcraft</span></div>
+<h2 id="title-supplies">Supplies and field choices</h2>
+<p class="lead">A Supply Kit buys a long rest, a trap or a way through a Discovery. A <a href="#kits">personal kit</a> stays with its hero.</p>
+<h3 class="block">Before leaving Ridge Camp</h3>
+<table class="block tight"><thead><tr><th scope="col">Pack</th><th scope="col">Supply Kits</th><th scope="col">Materials in Verdant</th><th scope="col">Requirements</th></tr></thead><tbody>
+<tr><td data-label="Pack">Standard</td><td data-label="Supply Kits">2</td><td data-label="Materials in Verdant">160</td><td data-label="Requirements">Available immediately</td></tr>
+<tr><td data-label="Pack">Pack frames</td><td data-label="Supply Kits">3</td><td data-label="Materials in Verdant">240</td><td data-label="Requirements">2 Renown, 140 gold and 6 Hide</td></tr>
+</tbody></table>
+<p class="minor">Each region has one shared limit for all materials. Frostpeak fits 450, Sunscar 550 and Astral 600. Pack frames raise each by 50%. Check <b>At risk</b> before a Hunt. Excess ingredients stay behind.</p>
+<h3 class="block">Spend the last kit or keep it?</h3>
+<p><b>Find more.</b> After the first win, <b>Scavenge</b> for 1 Quest Energy. Each scavenging victory has a 28% chance of a kit if you have room. You might win several times without finding one. Descending never refills your supply.</p>
+<p><b>Ambush.</b> One in four Scavenge searches offers <b>Fresh tracks</b>. A standing Ranger scouts free with either personal kit. Otherwise lay a trap for one Supply Kit. Both ambushes empty enemy Energy and hit all foes for 15% of their maximum HP, Shield first. Engage normally to save the kit.</p>
+<p><b>Rest.</b> For 2 Quest Energy, standing heroes recover a base 12% HP up to 65%, 16% Guard and 18 Mana for the Arcanist. For 10 and a kit, a long rest revives allies, restores a base 75% HP, fills Guard and Mana, adds 48 to other meters, clears Frail and removes two Cold. Check your preview for modifiers.</p>
+<p><b>Warden’s Watch.</b> Take a long rest with a Warden in your deployed party. Each standing hero gains Barrier worth 30% of maximum Guard, up to the cap, as each of the next four fights begins. Only a Warden refreshes this protection. Any party can choose a preparation for the next fight. Spending your last Supply Kit on a trap leaves you without a long rest until you find another kit.</p>
+<h3 class="block">At a blocked cave</h3>
+<p>In Verdant, a Vanguard with 20 maximum Attack can push the boulder. An Arcanist can spend 25 Mana. Anyone can spend one kit on explosives or take 4 gold outside and leave.</p>
+<p>Defeat the goblins. Equip <b>Lockpicks</b> in the Training Hall from level 3. A Ranger wearing them opens the chest for 120 gold and 6 Iron. Smash it for a 50% chance of 45 gold and 2 Iron. Otherwise each hero loses 20% of maximum HP, down to 1. You can also leave it.</p>
+<aside class="note block"><span class="small">One kit left and a wounded ally?</span>Keep the kit for recovery if you can handle a normal fight. If the next hit would end the patrol, the opening ambush may be worth more. Check <a href="#return">what comes home</a> first.</aside>
+<footer><a href="#contents">Frontier Saga &nbsp; / &nbsp; Contents</a><span>34</span></footer>
 </section>
 </main>
 <script src="../../content/hero-art.js"></script>
 <script>
+
+  const query = document.getElementById("query");
+  const results = document.getElementById("results");
+  const resultCount = document.getElementById("result-count");
+  const pages = [...document.querySelectorAll(".sheet:not(#contents):not(#cover)")].map(sheet => ({
+    id: sheet.id, title: sheet.querySelector("h2").textContent,
+    passages: [...sheet.querySelectorAll("h2,h3,p,li,tr,aside,dd,figcaption")].map(el => el.innerText.replace(/\s+/g, " ").trim())
+  }));
+  function lookup() {
+    const terms = query.value.toLowerCase().trim().split(/\s+/).filter(Boolean);
+    results.replaceChildren();
+    resultCount.textContent = "";
+    if (!terms.length) return;
+    const matches = pages.map(page => ({...page, text:page.passages.find(s=>terms.every(word=>s.toLowerCase().includes(word)))}))
+      .filter(page=>page.text).sort((a,b)=>Number(b.text===b.title)-Number(a.text===a.title));
+    resultCount.textContent = matches.length ? matches.length + (matches.length===1?" chapter":" chapters") : "No matching chapter. Try a hero, item or region.";
+    for (const match of matches) {
+      const a = document.createElement("a");
+      a.href = "#" + match.id;
+      const title = document.createElement("b");
+      title.textContent = match.title;
+      a.append(title);
+      if (match.text !== match.title) {
+        const start = Math.max(0, match.text.toLowerCase().indexOf(terms[0]) - 50);
+        a.append((start ? "…" : "") + match.text.slice(start, start + 130) + (start+130 < match.text.length?"…":""));
+      }
+      results.append(a);
+    }
+  }
+  query.addEventListener("input", lookup);
+  query.addEventListener("keydown", event => {
+    if (event.key === "Enter") results.querySelector("a")?.click();
+    if (event.key === "Escape") { query.value=""; lookup(); }
+  });
+  document.getElementById("find").addEventListener("click", () => query.focus());
+  lookup();
+
   // Use the same base poses in the guide as in the roster.
   for (const element of document.querySelectorAll("[data-hero]")) {
     const key = element.dataset.hero;

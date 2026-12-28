@@ -1,7 +1,7 @@
 const STORAGE_KEY = "dungeon-legends-vertical-slice";
 const CORRUPT_SAVE_KEY = `${STORAGE_KEY}-corrupt-backup`;
 const ONBOARDING_KEY = `${STORAGE_KEY}-onboarding-v2`;
-const SAVE_SCHEMA_VERSION = 6;
+const SAVE_SCHEMA_VERSION = 7;
 const SAVE_EXPORT_FORMAT = "frontier-saga-save";
 const MAX_SAVE_CHARACTERS = 2_000_000;
 const MAX_INVENTORY_ITEMS = 200;
@@ -10,28 +10,44 @@ const MAX_LOG_ENTRY_LENGTH = 500;
 const QUEST_ENERGY_CAP = 1000;
 const QUEST_REGEN_MS = 18_000; // 200 points per hour, also while closed.
 const ENTRY_FEES = { "verdant-woods": 25, "frostpeak-bastion": 35, "sunscar-wastes": 40, "astral-archive": 50 };
-const MAX_PARTY_MEMBERS = 4;
+const STARTING_PARTY_SIZE = 1;
+const FOUNDING_GOLD = 30;
+const CONTRACT_PRICE = 30;
+const MAX_PARTY_MEMBERS = 5;
 const MAX_ENEMIES_PER_FIGHT = 10;
-const PATROL_RECOVERY_KITS = 2; // Discovery supplies only.
+const PATROL_RECOVERY_KITS = 2;
+const supplyRules = { chance: 0.28, scouting: 0.25, barrier: 0.3, duration: 4, contact: 0.8 };
 // Class meters use the existing 0–100 save slot. Enemy charge and Quest Energy are separate.
 const HEAT_DAMAGE_PER_STACK = 0.06;
-const restCosts = { short: 1, long: 10 };
+const restCosts = { short: 2, long: 10 };
 const classResources = {
-  vanguard: { name: "Fury", rule: "Gain 24 on a damaging basic action (30 for Twinfang) and 6 per enemy hit taken, including Shield damage." },
-  warden: { name: "Resolve", rule: "Gain 16 on a basic and 6 whenever an enemy strike hits a friendly Shield." },
-  arcanist: { name: "Mana", rule: "Spells cost 25. Basic attacks alternate with spells while Mana lasts. Only rests restore Mana. Long rests also ready the next spell." },
-  medic: { name: "Care", rule: "Gain 16 on a basic, plus 12 if anyone is hurt. Urgent healing costs 78 below 72% HP. Normal healing costs 100." },
+  vanguard: { name: "Fury" },
+  warden: { name: "Resolve", rule: "Gain 16 on a basic and 6 when an enemy strike removes Guard from any hero." },
+  arcanist: { name: "Mana", rule: "Only rests restore Mana. A short rest restores up to 18 Mana. After a spell lands, use Basic attack or take a long rest to clear spell recovery." },
+  medic: { name: "Care", rule: "Gain 16 on a basic, plus 12 if anyone is hurt. Heal only HP lost this fight. Urgent healing costs 78 below 72% HP. Assist spends 100 on a wound of at least 15% max HP." },
   ranger: { name: "Aim", rule: "Gain 18 on a basic, plus 12 against a full-HP or Exposed target." },
   duelist: { name: "Momentum", rule: "Gain 18 on a basic, plus 18 on a critical hit or kill." },
   cantor: { name: "Harmony", rule: "Gain 12 on a basic and 10 whenever another hero uses a skill." },
   alchemist: { name: "Reagents", rule: "Gain 18 on a basic, plus 12 if a foe is Poisoned or Bleeding." },
 };
 const resourceName = hero => classResources[hero.id]?.name || "Energy";
+function resourceRule(id, player) {
+  if (id === "arcanist") {
+    const equipped = heroBuild(id, player).skills;
+    const costs = skillBook(id, player).filter(skill => equipped.includes(skill.id))
+      .map(({ data }) => `${data[0]} ${data[1]} Mana`);
+    return costs.length ? costs.join(" · ") + ". " + classResources[id].rule : "No spells equipped. Only rests restore Mana.";
+  }
+  if (id !== "vanguard") return classResources[id].rule;
+  const base = getSpecialization(id, player).id === "fury" ? 30 : 24;
+  const gain = base + (heroBuild(id, player).passive === 0 ? 6 : 0);
+  return `Gain ${gain} Fury when a basic attack deals damage. Each enemy hit gives you another 6, even if Guard or Barrier absorbs it.`;
+}
 const campSkills = {
   vanguard: { short: "+12 Fury", long: "+30 Fury", name: "Find the seam", effect: "Sunder the most armored foe by 3 for 3 rounds." },
-  warden: { short: "+10% Shield for everyone", long: "+25 Resolve", name: "Brace the line", effect: "After round 1, restore 50% Shield to survivors." },
-  arcanist: { short: "+25 Mana", long: "Full Mana and ready to cast", name: "Unravel wards", effect: "Strip 60% of each foe’s current Shield." },
-  medic: { short: "+4% HP for everyone", long: "+10% HP for everyone", name: "Field dressing", effect: "After round 1, heal survivors for 20% HP." },
+  warden: { short: "+3% Guard for everyone", long: `+25 Resolve. Warden’s Watch gives the party Barrier at the start of the next ${supplyRules.duration} fights.`, name: "Brace the line", effect: "After round 1, restore 50% Guard to survivors." },
+  arcanist: { short: "+18 Mana", long: "Full Mana and ready to cast", name: "Unravel wards", effect: "Strip 60% of each foe’s current Shield." },
+  medic: { short: "+2% HP for everyone", long: "+10% HP for everyone", name: "Field dressing", effect: "After round 1, heal this fight’s wounds by up to 20% HP." },
   ranger: { short: "+12 Aim and remove 1 Cold", long: "+30 Aim and clear Cold", name: "Lay a snare", effect: "Drain 35 Energy from every foe." },
   duelist: { short: "+15 to the lowest meter except Mana", long: "+35 to the lowest meter except Mana", name: "Call a challenge", effect: "Expose the strongest foe for 3 rounds." },
   cantor: { short: "+6 to all meters except Mana", long: "+12 to all meters except Mana", name: "Marching song", effect: "Grant 30 to all standing heroes’ meters except Mana." },
@@ -41,16 +57,18 @@ const campSkills = {
 const COMBAT_ENERGY_MAX = 100;
 const ARMOR_CONSTANT = 8;
 const COMBAT_ENERGY_GAIN = 24;
-const FOCUS_ENERGY_COST = 12;
+const BASE_GUARD_CHANCE = 80;
 const CHARGED_STRIKE_BONUS = 32;
 const DUNGEON_BOSS_FLOOR = 4;
 const BOSS_CLEAR_GOLD_BONUS = 25;
+const archiveBudget = 150;
 const BOSS_KILL_XP = 20;
-const depthXpRates = { "sunscar-wastes": 2, "astral-archive": 2.75 };
+const depthXpRates = { "verdant-woods": 3, "frostpeak-bastion": 4, "sunscar-wastes": 8.5, "astral-archive": 10 };
+const BOUNTY_PER_DEPTH = 0.10;
 
 function regionalRewards(regionId) {
   const rate = depthXpRates[regionId] || 1;
-  return `Depth XP ×${rate} · Boss +${BOSS_KILL_XP * rate} XP` +
+  return `Depth XP ×${rate} · Boss +${BOSS_KILL_XP * rate} XP before power · Bounties +${BOUNTY_PER_DEPTH * 100}% per level below the first` +
     (regionId === "sunscar-wastes" ? " · Foes have at least 20% Armor penetration." : "");
 }
 const XP_PER_LEVEL = 100;
@@ -63,7 +81,7 @@ const MAX_FOCUS = 3;
 const POWER_STRIKE_COST = 3;
 const BRACE_DAMAGE_REDUCTION = 0.52;
 const ENEMY_GUARD_REDUCTION = 0.5;
-const MAX_EQUIPPED_ABILITIES = 3;
+const MAX_EQUIPPED_ABILITIES = 4;
 const BASE_ELITE_CHANCE = 0.16;
 const EXPEDITION_EVENT_CHANCE = 0.58;
 const VULNERABLE_DAMAGE_MULTIPLIER = 1.25;
@@ -91,7 +109,7 @@ const partyRoleTemplates = [
     hpScale: 1,
     shieldScale: 0.34,
     attackScale: 0.92,
-    energyStart: 42,
+    energyStart: 0,
     skill: "Breaker",
   },
   {
@@ -173,17 +191,26 @@ const partyRoleTemplates = [
   },
 ];
 const partyRoleById = new Map(partyRoleTemplates.map((role) => [role.id, role]));
-const defaultPartyIds = partyRoleTemplates.slice(0, MAX_PARTY_MEMBERS).map((role) => role.id);
+// The first four share a portrait atlas regardless of the number deployed.
+const founderIds = partyRoleTemplates.slice(0, 4).map((role) => role.id);
+const defaultPartyIds = founderIds.slice(0, STARTING_PARTY_SIZE);
 const defaultLeaderId = defaultPartyIds[0];
+// The four founderIds also index the portrait atlas. Signing rules are separate.
+const startingContracts = ["vanguard", "warden"];
+const barracksContracts = [
+  { ids: ["arcanist", "medic"], renown: 0 },
+  { ids: ["ranger", "duelist"], renown: 2 },
+  { ids: ["cantor", "alchemist"], renown: 4 },
+];
 const classLore = {
-  vanguard: "A road guard who survived the flood. Break the enemy line, chain quick strikes or spend personal Shield to protect allies.",
-  warden: "A gatekeeper trained to shelter caravans. Rebuild the squad’s Shields before a volley or cover a wounded ally.",
-  arcanist: "A scholar of the blue script. Spend a limited store of Mana on lightning, fire or wards. Only resting refills it.",
-  medic: "A field surgeon from the river hospice. Watch the injured and hold Care until someone needs treatment.",
-  ranger: "A pathfinder who reads tracks before dawn. Mark prey for the squad, spread Exposure or bleed a stubborn foe.",
-  duelist: "A former toll-road champion. Finish weakened foes, steal a charged turn or cut through the front rank.",
-  cantor: "A keeper of the marching songs. Turn allied skills into rhythm and accelerate the party’s next techniques.",
-  alchemist: "A distiller from the flooded gardens. Poison groups, exploit lingering wounds or turn the same mixtures into medicine.",
+  vanguard: "The Vanguard fights on the front line. Land basic attacks or take hits to build Fury, then spend it on a powerful technique.",
+  warden: "The Warden protects the whole squad. Build Resolve with basic attacks, then restore everyone’s Guard before the next volley.",
+  arcanist: "The blue script calls down lightning. A spell can strike several foes, but only rest restores Mana.",
+  medic: "At the river hospice, the worst wounds come first. Spend Care to treat injuries from this fight.",
+  ranger: "A bent fern gives away a hiding place. Mark a foe to Expose it to the squad’s attacks.",
+  duelist: "On the toll road, a duel ends the moment someone falters. Save Flourish for a wounded foe.",
+  cantor: "The squad knows these marching songs by heart. When an ally uses a skill, you gain Harmony for the next Chorus.",
+  alchemist: "The flooded gardens supply both poison and medicine. Spore Bloom hurts a foe and heals an ally.",
 };
 const standards = { Amber: "#ffbf69", Tide: "#62dadd", Rose: "#ff8498", Sage: "#a8d891", Iris: "#bdabff" };
 function rosterName(id, player) {
@@ -201,7 +228,7 @@ function bannerPicker(id, player) {
 }
 
 function heroClassName(id) {
-  return id === "vanguard" ? "Fighter" : partyRoleById.get(id).role;
+  return partyRoleById.get(id).role;
 }
 
 function normalizeHeroName(value, leaderId) {
@@ -221,15 +248,15 @@ const fieldKitDefinitions = {
     { id: "sword-knot", name: "Sword Knot", description: "Start each patrol with 12 extra Fury." },
   ],
   warden: [
-    { id: "folding-barricade", name: "Folding Barricade", description: "Find cover to recharge the party’s Shields." },
-    { id: "pulse-coil", name: "Pulse Coil", description: "Bulwark Pulse restores 2 extra Shield per ally." },
+    { id: "folding-barricade", name: "Folding Barricade", description: "Find cover to restore the party’s Guard." },
+    { id: "pulse-coil", name: "Pulse Coil", description: "Bulwark Pulse restores 2 extra Guard per ally." },
   ],
   arcanist: [
     { id: "rune-prism", name: "Rune Prism", description: "Dispel enemy Shields before battle." },
     { id: "prism", name: "Storm Prism", description: "Chain Spark deals 12% more damage." },
   ],
   medic: [
-    { id: "rescue-satchel", name: "Rescue Satchel", description: "Revive or heal the weakest ally before battle." },
+    { id: "rescue-satchel", name: "Rescue Satchel", description: "Heal the weakest standing ally before battle." },
     { id: "mend-wrap", name: "Mender’s Wrap", description: "Field Mend restores 4 extra HP before regional effects." },
   ],
   ranger: [
@@ -252,68 +279,67 @@ const fieldKitDefinitions = {
 // Paths have stable save IDs. Renaming a path does not reset its combat rules or a player's choice.
 const specializationDefinitions = {
   vanguard: [
-    { id: "arms", name: "Ridgebreaker", style: "Line breaker", description: "A two-handed opener. First hits against full HP deal +15% and cut Armor by 3 for two rounds so allies can follow through." },
-    { id: "fury", name: "Twinfang", style: "Technique specialist", description: "Two 55% strikes can split across foes. Gain 30 Fury per damaging basic. After a technique, keep 10 Fury for the next one." },
-    { id: "protection", name: "Oathguard", style: "Bodyguard", description: "+2 Armor. Spend Shield to intercept 25% for allies, 40% below half HP. Guard skills restore 50% Shield to self, 24% to allies. Basics −15%." },
+    { id: "arms", name: "Ridgebreaker", style: "Line breaker", description: "Hit a foe at full HP for 15% more damage. The hit also lowers its Armor by 3 for two rounds." },
+    { id: "fury", name: "Twinfang", style: "Technique specialist", description: "Strike twice at 55% power. The second hit can reach another foe. Mauls still swing once. A damaging basic builds 30 Fury. Keep 10 Fury after a technique." },
+    { id: "protection", name: "Oathguard", style: "Bodyguard", description: "+2 Armor. Spend Guard to intercept 25% for allies, 40% below half HP. Guard skills restore 50% Guard to self, 24% to allies. Basics −15%." },
   ],
   warden: [
-    { id: "bastion", name: "Bastion", style: "Party defense", description: "Pulse restores 42% Shield to all standing heroes, then strikes." },
-    { id: "sentinel", name: "Sentinel", style: "Rescue", description: "Raise a physical shield for the most injured ally and yourself. Restore 75% Shield to each, then strike." },
-    { id: "tempest", name: "Tempest", style: "Counterattack", description: "Pulse restores 25% Shield to all and strikes up to two foes." },
+    { id: "bastion", name: "Bastion", style: "Party defense", description: "Bulwark Pulse restores 42% Guard to every standing hero, then hits one foe." },
+    { id: "sentinel", name: "Sentinel", style: "Rescue", description: "Restore 75% Guard to yourself and the most injured ally, then strike." },
+    { id: "tempest", name: "Tempest", style: "Counterattack", description: "Restore 25% Guard to standing allies and strike up to two foes." },
   ],
   arcanist: [
     { id: "storm", name: "Storm", style: "Crowd damage", description: "Chain Spark hits up to three foes at 105% power each." },
-    { id: "ember", name: "Ember", style: "Single target", description: "Focus a 185% Spark on the strongest foe. Deals 225% if Exposed." },
-    { id: "frost", name: "Frost", style: "Control", description: "Cast Frost Ward on all standing heroes for 25% Shield. Hit up to two foes at 85% and Weaken them." },
+    { id: "ember", name: "Ember", style: "Single target", description: "Hit the strongest foe at 185% power, or 225% if it’s Exposed." },
+    { id: "frost", name: "Frost", style: "Control", description: "Give each standing hero a Barrier worth 25% of their maximum Guard. Hit up to two foes at 85% power and Weaken them." },
   ],
   medic: [
-    { id: "triage", name: "Triage", style: "Emergency care", description: "Urgent Mend restores 28% HP and some Shield. Normal Mend heals 20%." },
-    { id: "lifebloom", name: "Lifebloom", style: "Group care", description: "Mend heals each injured hero for 12% HP plus a quarter of the healing bonus. No Shield repair." },
-    { id: "surgeon", name: "Surgeon", style: "Battle support", description: "Mend restores 21% HP and grants 32 resource. A mage’s share goes to the lowest living non-Mana meter. No Shield repair." },
+    { id: "triage", name: "Triage", style: "Emergency care", description: "Mend restores 20% HP. Urgent treatment restores 28% HP and some Guard." },
+    { id: "lifebloom", name: "Lifebloom", style: "Group care", description: "Mend restores 12% HP to each wounded hero, plus a quarter of the healing bonus. Guard stays unchanged." },
+    { id: "surgeon", name: "Surgeon", style: "Battle support", description: "Mend restores 21% HP and gives the patient 32 Energy. A mage’s share goes to the standing ally with the lowest meter other than Mana. Guard stays unchanged." },
   ],
   ranger: [
     { id: "tracker", name: "Tracker", style: "Mark", description: "Mark hits the strongest foe at 112% and Exposes it for three rounds." },
-    { id: "falconer", name: "Falconer", style: "Crowd control", description: "Mark up to two foes at 75% each and Expose both for two rounds." },
-    { id: "stalker", name: "Stalker", style: "Pursuit", description: "Hit the foe with the most HP + Shield at 165%. Apply Bleed for three rounds instead of Exposure." },
+    { id: "falconer", name: "Falconer", style: "Crowd control", description: "Hit up to two foes at 75% power and Expose them for two rounds." },
+    { id: "stalker", name: "Stalker", style: "Pursuit", description: "Strike the foe with the most HP and Shield combined at 165% power. The hit causes three rounds of Bleed instead of Exposure." },
   ],
   duelist: [
-    { id: "finisher", name: "Finisher", style: "Execute", description: "Flourish hits at 125%, rising to 215% at half HP or less." },
-    { id: "fencer", name: "Fencer", style: "Disruption", description: "Hit the most charged foe at 130% and drain 45 Energy." },
+    { id: "finisher", name: "Finisher", style: "Execute", description: "Flourish hits at 125% power. If the foe has half its HP or less, it hits at 215%." },
+    { id: "fencer", name: "Fencer", style: "Disruption", description: "Strike the foe with the most Energy at 130% power and drain 45 Energy." },
     { id: "dancer", name: "Blade Dancer", style: "Cleave", description: "Flourish hits up to three foes at 85% each. A kill refunds 10 Momentum once per cast, plus 24 with Tempo Sash." },
   ],
   cantor: [
-    { id: "herald", name: "Herald", style: "Tempo", description: "Chorus grants 24 to other standing heroes’ meters except Mana, then strikes." },
-    { id: "skald", name: "Skald", style: "Soloist", description: "Chorus adds 45 to the lowest allied meter except Mana and strikes at 155%." },
-    { id: "hymnist", name: "Hymnist", style: "Sustain", description: "Restore 20% Shield to all, add 12 to other heroes’ meters except Mana, then strike." },
+    { id: "herald", name: "Herald", style: "Tempo", description: "Chorus gives every other standing hero 24 Energy, then hits one foe. It won’t restore Mana." },
+    { id: "skald", name: "Skald", style: "Soloist", description: "Chorus adds 45 to the lowest allied meter other than Mana, then hits one foe at 155% power." },
+    { id: "hymnist", name: "Hymnist", style: "Sustain", description: "Give each standing ally 20% of maximum Guard as Barrier. Grant other heroes 12 Energy, then strike. Mana stays unchanged." },
   ],
   alchemist: [
-    { id: "botanist", name: "Botanist", style: "Poison & aid", description: "Bloom hits two foes at 70%, Poisons for two rounds and heals one hero for 10%." },
-    { id: "venom", name: "Venomist", style: "Persistent damage", description: "Bloom hits the strongest foe at 110% and inflicts double Poison for three rounds. No base heal." },
+    { id: "botanist", name: "Botanist", style: "Poison & aid", description: "Hit up to two foes at 70% power and Poison them for two rounds. Heal one hero for 10% HP." },
+    { id: "venom", name: "Venomist", style: "Persistent damage", description: "Bloom hits the strongest foe at 110% power and inflicts double Poison for three rounds. It no longer heals." },
     { id: "apothecary", name: "Apothecary", style: "Restoration", description: "Bloom hits one foe at 90% and heals one hero for 22% instead of inflicting Poison." },
   ],
 };
 
 function getSpecialization(roleId, player = app.state.player) {
   const choices = specializationDefinitions[roleId];
+  if(!pathsOpen(player)) {
+    const base=partyRoleById.get(roleId);
+    const description={
+      vanguard:"Build Fury with basic hits. Spend 50 Fury on Berserk for 150% damage and +25 percentage points of critical chance.",
+      warden:"Restore 34% Guard to the squad and strike once.",
+      arcanist:"Chain Spark strikes up to two foes for 105% spell damage each.",
+      medic:"Treat wounds from this fight. Mend costs 78 Care if the patient is below 72% HP and 100 otherwise.",
+      ranger:"Strike and Expose one enemy for two rounds.",
+      duelist:"Hit one foe for 125%, rising to 175% below half health.",
+      cantor:"Give other standing allies 18 Energy and strike one foe. This won’t restore Mana.",
+      alchemist:"Poison one foe and heal the most injured ally.",
+    };
+    return {id:"base",name:base.skill,style:heroClassName(roleId),description:description[roleId]};
+  }
   return choices.find((spec) => spec.id === player.specializations?.[roleId]) || choices[0];
 }
 
-// Each row is in turn order. Unlisted kit choices use the companion's patrol kit.
-const formationPresets = [
-  {
-    id: "first-clear", name: "First clear", summary: "Protect the squad and repair damage.",
-    lineup: [["vanguard", "protection"], ["warden", "bastion", "pulse-coil"], ["arcanist", "storm"], ["medic", "triage"]],
-  },
-  {
-    id: "boss-hunt", name: "Boss hunt", summary: "Pair Tracker and Ember against a single foe.",
-    lineup: [["vanguard", "arms"], ["ranger", "tracker"], ["arcanist", "ember", "prism"], ["medic", "surgeon", "mend-wrap"]],
-  },
-  {
-    id: "fast-patrol", name: "Fast patrol", summary: "Charge allies early and clear groups.",
-    lineup: [["vanguard", "fury"], ["cantor", "herald", "brass-reed"], ["duelist", "dancer", "tempo-sash"], ["alchemist", "botanist"]],
-  },
-];
-
+// Each row is in formation order. Unlisted kit choices use the companion's patrol kit.
 const combatantFrames = {
   "alt:warden": [655, 17, 481, 579],
   "alt:medic": [688, 648, 470, 592],
@@ -348,12 +374,217 @@ const expansionContent = globalThis.FRONTIER_EXPANSION_CONTENT || {
   sets: [],
 };
 const affixDefinitions = expansionContent.affixes || [];
-const abilityDefinitions = expansionContent.abilities || [];
+const abilityDefinitions = (expansionContent.abilities || []).map(a=>a.id==="whirlwind"?{...a,unlockLevel:2}:a);
+// Training defines legal fighting styles. Personal equipment supplies quality, traits and sets.
+const PATH_LEVEL = 5;
+const pathsOpen = player => player.level >= PATH_LEVEL || player.legacyPaths === true;
+const trainedRoles = {
+  vanguard:  [14, ["greatsword","maul","blade"], ["mail","plate"]],
+  warden:    [15, ["shield","maul"], ["mail","plate"]],
+  arcanist:  [11, ["staff","wand","orb"], ["mail","silk"]],
+  medic:     [10, ["staff","shield"], ["mail","silk"]],
+  ranger:    [18, ["bow","blade"], ["mail","silk"]],
+  duelist:   [17, ["blade","greatsword"], ["mail","silk"]],
+  cantor:    [13, ["staff","shield","wand"], ["mail","silk"]],
+  alchemist: [12, ["wand","bow"], ["mail","silk"]],
+};
+const armaments = {
+  greatsword: ["Greatsword","Crit cleaves one other foe for 55% of the critical hit.",0],
+  maul: ["Great maul","−2 initiative. Wind up on turn 1, strike one foe for 240% with +45 penetration on turn 2. Jab for 65% during one recovery turn.",-2],
+  blade: ["Twin blades","+2 initiative, +8% crit. Basics deal 92%.",2],
+  shield: ["Shield mace","−1 initiative, +15 percentage points to block. Basics deal 90% and repair 2 personal Guard.",-1],
+  staff: ["Ash staff","75% basic damage. +20% skill power on scaling effects.",0],
+  wand: ["Ridge wand","+1 initiative. Full-strength single-target basics and normal spell recovery.",1],
+  orb: ["Watch orb","85% basic damage. Each basic grants you 15% of maximum Guard as Barrier.",0],
+  bow: ["Longbow","Single target. Basics gain 10 penetration. Crossfire can hit four foes.",0],
+  mail: ["Ridge mail","Medium armor weighs 3. It has no effect on Armor or initiative.",0],
+  silk: ["Scout leathers","Light armor weighs 1. Lose 1 Armor, gain 3 initiative and evade 8% of ordinary strikes.",3],
+  plate: ["Tower plate","Heavy armor weighs 6. Gain 2 Armor and lose 4 initiative. The plate gives no evasion.",-4],
+  lockpicks: ["Lockpicks","A Ranger can open the goblins’ chest without setting off the trap.",0],
+  clasp: ["March clasp","Standard issue. Gives no bonus.",0],
+  feather: ["Kestrel pin","Gain 2 initiative.",2],
+  lens: ["Amber lens","+5% critical chance on basic attacks.",0],
+  seal: ["Vigil seal","Start each encounter with a Barrier worth 20% of maximum Guard.",0],
+};
+const passivePairs = {
+  vanguard: [["Battle rhythm","+6 Fury on a damaging basic."],["Hold fast","+1 Armor and +5 percentage points to block."]],
+  warden: [["Early watch","+3 initiative."],["Stonework","+12% maximum Guard."]],
+  arcanist: [["Kindling","Fireball deals 300% instead of 260%."],["Spellweave","Star veil grants 55% of maximum Guard instead of 40%. Barrier still caps at 60%."]],
+  medic: [["Steady hands","+4 percentage points of healing bonus."],["Rapid aid","+3 initiative."]],
+  ranger: [["Hawk eye","+12 penetration."],["Trailblazer","+3 initiative."]],
+  duelist: [["Fine edge","+8% critical chance."],["Footwork","+6% ordinary strike evasion."]],
+  cantor: [["Overture","+3 initiative."],["Encore","+6 Harmony on a basic."]],
+  alchemist: [["Catalyst","+6 Reagents on a basic."],["Field tonic","+4 percentage points of healing bonus."]],
+};
+// id, name, cost, cooldown (subsequent activations skipped), unlock level, effect
+const techniques = {
+  spin: ["Whirlwind",25,2,2,"Spin through every living foe for 100% weapon damage."],
+  fire: ["Fireball",40,2,2,"Two turns. Blast all foes for 260% spell damage on the second."],
+  barrier: ["Star veil",25,2,3,"Give all standing allies 40% of maximum Guard as a magical Barrier."],
+  brace: ["Cover",40,1,2,"Repair 60% Guard for the ally with the least Guard remaining."],
+  mend: ["First aid",40,1,2,"Heal the most injured ally for 14% HP plus healing bonuses."],
+  drain: ["Disrupt",35,1,2,"Hit for 80% and drain 40 Energy from the most charged foe. Focus overrides."],
+  pierce: ["Piercing strike",50,1,3,"Hit one foe for 150%, ignoring Armor and block."],
+  fan: ["Crossfire",55,2,4,"Strike up to three foes for 90% each."],
+  rallying: ["Cadence",50,2,3,"Give other standing allies 24 resource, excluding Mana."],
+  venom: ["Nightshade",45,1,3,"Strike one foe for 80% and Poison it for three rounds."],
+  weaken: ["Dampen",40,1,6,"Hit for 100% and Weaken the target for two attacks."],
+  shelter: ["Sanctuary",60,2,6,"Restore 30% Guard to all standing allies."],
+};
+const skillSchools = {
+  warden:["brace","pierce","fan","weaken"], arcanist:["fire","barrier","fan","weaken"],
+  medic:["mend","rallying","venom","shelter"], ranger:["drain","pierce","fan","weaken"],
+  duelist:["drain","pierce","fan","weaken"], cantor:["brace","rallying","mend","shelter"],
+  alchemist:["mend","venom","fan","weaken"],
+};
+const schoolUnlockLevels = [2, 3, 4, 6];
+function skillBook(id, player) {
+  if (id==="vanguard") return abilityDefinitions.map(a=>a.id==="whirlwind"
+    ? {id:a.id,data:techniques.spin}
+    : {id:a.id,data:[a.name,a.furyCost ?? 100,0,a.unlockLevel,getAutomatedDoctrineDescription(a)]});
+  const base=partyRoleById.get(id);
+  const main=[base.skill,id==="arcanist"?25:100,0,1,getSpecialization(id,player).description];
+  return [{id:"signature",data:main}, ...skillSchools[id].map((key,i)=>{
+    const data=[...techniques[key]];
+    data[3]=schoolUnlockLevels[i];
+    if(id==="arcanist") {
+      if(key==="fan" || key==="weaken") data[1]=20;
+      if(key==="fire" && player.training?.[id]?.passive===0) data[4]=data[4].replace("260","300");
+      if(key==="barrier" && player.training?.[id]?.passive===1) data[4]=data[4].replace("40","55");
+    }
+    if(key==="fan" && ["bow"].includes(player.training?.[id]?.weapon || trainedRoles[id][1][0]))data[4]="Strike up to four foes for 90% each.";
+    return {id:key,data};
+  })];
+}
+function accessoryChoices(id) {
+  return id === "ranger" ? ["feather","lens","seal","lockpicks"] : ["feather","lens","seal"];
+}
+function heroBuild(id,player) {
+  const [,weapons,armor]=trainedRoles[id];
+  const raw=player.training?.[id] || {};
+  const book=skillBook(id,player);
+  const choices=book.filter(s=>s.data[3]<=player.level);
+  const equipped=id==="vanguard"?player.equippedAbilities:raw.skills;
+  const skills=Array.isArray(equipped)?[...new Set(equipped)].filter(k=>choices.some(s=>s.id===k)).slice(0,4):["signature"];
+  return {
+    weapon:weapons.includes(raw.weapon)?raw.weapon:weapons[0],
+    armor:armor.includes(raw.armor)?raw.armor:armor[0],
+    charm:player.level>=3 && accessoryChoices(id).includes(raw.charm)?raw.charm:"clasp",
+    passive:player.level>=2 && [0,1].includes(raw.passive)?raw.passive:null,
+    skills, assist:raw.assist===true,
+  };
+}
+function trainMember(hero,player,saved) {
+  const id=hero.id;
+  const b=heroBuild(id,player);
+  const has=(roles,n)=>roles.includes(id)&&b.passive===n;
+  hero.initiative=trainedRoles[id][0]+[b.weapon,b.armor,b.charm].reduce((n,k)=>n+armaments[k][2],0)
+    +(has(["warden","cantor"],0)||has(["ranger","medic"],1)?3:0);
+  hero.weapon=b.weapon;
+  hero.blockChance=Math.min(95,BASE_GUARD_CHANCE+(b.weapon==="shield"?15:0)+(has(["vanguard"],1)?5:0));
+  hero.armor=Math.max(0,hero.armor+(b.armor==="plate"?2:b.armor==="silk"?-1:0)+(has(["vanguard"],1)?1:0));
+  hero.evasion=(b.armor==="silk"?8:0)+(has(["duelist"],1)?6:0);
+  hero.criticalChance=Math.min(.65,hero.criticalChance+(b.weapon==="blade"?.08:0)+(b.charm==="lens"?.05:0)+(has(["duelist"],0)?.08:0));
+  hero.armorPenetration=Math.min(100,hero.armorPenetration+(has(["ranger"],0)?12:0));
+  if(b.weapon==="staff") hero.skillPower*=1.20;
+  if(has(["medic"],0)||has(["alchemist"],1)) hero.healingBonus+=.04;
+  if(has(["warden"],1)) {
+    hero.maxShield=Math.ceil(hero.maxShield*1.12);
+    hero.shield=saved?clamp(toSafeInteger(saved.shield,0),0,hero.maxShield):hero.maxShield;
+  }
+  // Never expand the healable amount on a reload. A legacy fight starts tracking now.
+  hero.entryHp=clamp(toSafeInteger(saved?.entryHp,hero.hp),hero.hp,hero.maxHp);
+  hero.maxBarrier=Math.ceil(hero.maxShield*.6);
+  hero.barrier=clamp(toSafeInteger(saved?.barrier,0),0,hero.maxBarrier);
+  hero.cooldowns={};
+  for(const key of [...b.skills,"basic"]) {
+    const n=clamp(toSafeInteger(saved?.cooldowns?.[key],0),0,2);
+    if(n) hero.cooldowns[key]=n;
+  }
+  hero.casting=(saved?.casting==="fire" && b.skills.includes("fire") || saved?.casting==="basic" && b.weapon==="maul")?saved.casting:null;
+  hero.order=null;
+  if(!hero.casting && (saved?.order==="basic" || availableSkill(hero,saved?.order,player,null))) hero.order=saved.order;
+  return hero;
+}
+function initiativeOf(actor) {
+  if(partyRoleById.has(actor.id) && !actor.combatId) return actor.initiative ?? 10;
+  // Look up the authored base even for snapshots predating enemy initiative.
+  const base = enemyById.get(actor.id)?.initiative ?? (actor.boss ? 12 : 9);
+  return base + (actor.eliteTraitId ? 2 : 0);
+}
+const actorKey = actor => actor.combatId || actor.id;
+function hasActed(run, actor) {
+  return !!run.partialRound?.acted.includes(actorKey(actor));
+}
+function actionOrder(run) {
+  // Stable ties favor heroes, then formation order. Never sort the live arrays.
+  return [...run.party,...run.currentEnemies].filter(h=>h.hp>0 && !hasActed(run,h)).sort((a,b)=>initiativeOf(b)-initiativeOf(a));
+}
+function availableSkill(h,key,player=app.state.player,party=app.state.run.party) {
+  if(!key || h.hp<=0 || h.casting || h.cooldowns?.[key] || (h.id==="arcanist" && h.spellRecovery)) return null;
+  if(!heroBuild(h.id,player).skills.includes(key))return null;
+  const data=skillBook(h.id,player).find(s=>s.id===key)?.data;
+  if(h.id==="medic" && (key==="signature" || key==="mend")) {
+    // Hydration validates the stored order before the other heroes are available.
+    const treatment=party && medicTreatment(party);
+    if(party && !treatment)return null;
+    if(key==="signature")return h.energy>=(treatment?.cost ?? 78)?data:null;
+  }
+  return data && h.energy>=data[1]?data:null;
+}
+function openingBarrier(hero, player) {
+  return heroBuild(hero.id, player).charm === "seal" ? Math.ceil(hero.maxShield * .2) : 0;
+}
+function resetEncounterOrders(run) {
+  delete run.partialRound;
+  delete run.focusEnemyId;
+  delete run.focusBasics;
+  for(const hero of run.party) {
+    hero.casting=hero.order=null;
+    hero.cooldowns={};
+    hero.barrier=openingBarrier(hero, app.state.player);
+  }
+}
+function giveBarrier(hero,fraction,report) {
+  if(hero.barrier>=hero.maxBarrier)return;
+  if(!report.hexBlocked && previousHex(app.state.run)===hero.id){
+    report.hexBlocked=true;
+    report.highlight="Glass Hex blocked "+hero.name+"’s Barrier";
+    return;
+  }
+  hero.barrier=Math.min(hero.maxBarrier,hero.barrier+Math.ceil(hero.maxShield*fraction));
+}
+
+
 const achievementDefinitions = expansionContent.achievements || [];
 const boonDefinitions = expansionContent.boons || [];
 const eliteTraitDefinitions = expansionContent.eliteTraits || [];
 const specialistEventDefinitions = expansionContent.specialistEvents || [];
-const expeditionEventDefinitions = [...(expansionContent.events || []), ...specialistEventDefinitions];
+const boardJobs = [
+  { id: "courier", name: "Missing courier", target: "the courier", opening: "wall", foes: 2, escort: 2, gold: 75, supplies: 3,
+    story: "A riderless mare came home carrying an empty mailbag." },
+  { id: "convoy", name: "Night convoy", target: "the drivers", opening: "ambush", foes: 4, escort: 4, gold: 125, supplies: 5,
+    story: "Two drivers took the night road. Their lanterns are still burning by the ditch." }
+];
+const boardTrail = {
+  id: "cut-traces", name: "Cut traces", scheduled: true,
+  text: "Someone cut the harness and dragged it off the road. A trail of brass buckles leads into an ambush.",
+  choices: [
+    { id: "follow", label: "Follow the trail", detail: "Fight head on. No cost.", effects: {} },
+    { id: "trap", label: "Set a trap", detail: "Ambush the guards.", effects: {} },
+    { id: "dress", label: "Bind wounds", detail: "Treat a standing hero before the fight.", effects: {} }
+  ]
+};
+const mercenaryPost = {
+  id: "mercenary-post", name: "Mercenary post", scheduled: true,
+  text: "A sentry taps three gaps on the duty roster. “Three fights on this road and I can send my crew home.”",
+  choices: [
+    { id: "watch", label: "Stand watch", detail: "Take the pay in gold.", effects: {} },
+    { id: "haul", label: "Guard the stores", detail: "Take a share of the cargo.", effects: {} },
+    { id: "pass", label: "Pass through", detail: "Fight without a contract.", effects: {} }
+  ]
+};
+const expeditionEventDefinitions = [...(expansionContent.events || []), ...specialistEventDefinitions, boardTrail, mercenaryPost];
 const astralLawDefinitions = expansionContent.laws || [];
 const regionalQuestDefinitions = expansionContent.quests || [];
 const regionalEnemyDefinitions = expansionContent.enemies || [];
@@ -363,7 +594,7 @@ const regionDefinitions = expansionContent.regions || [];
 const equipmentSetDefinitions = expansionContent.sets || [];
 const SCENE_LOGICAL_HEIGHT = 360;
 const sceneAssetSources = {
-  camp: "assets/scenes/ridge-market.png",
+  camp: "assets/scenes/ridge-terraces.png",
   "floor-1": "assets/scenes/floor-1.png",
   "floor-2": "assets/scenes/floor-2.png",
   "floor-3": "assets/scenes/floor-3.png",
@@ -377,7 +608,7 @@ const sceneAssetSources = {
 const sceneAssets = new Map();
 const combatantAssetSources = {
   ...Object.fromEntries(partyRoleTemplates.map(({ id }) => [
-    `alt:${id}`, defaultPartyIds.includes(id) ? "assets/art/founders-alt.png" : "assets/art/recruits-alt.png",
+    `alt:${id}`, founderIds.includes(id) ? "assets/art/founders-alt.png" : "assets/art/recruits-alt.png",
   ])),
   fighter: "assets/art/fighter.png",
   "fighter:arms": "assets/art/fighter-builds.png",
@@ -385,6 +616,20 @@ const combatantAssetSources = {
   ...Object.fromEntries(
     Object.entries(partyPortraitSources).map(([id, source]) => [`party:${id}`, source])
   ),
+  // A small hooded sentry with a hooked iron pick. Shared by the cards, Codex and field.
+  "Cave Goblin": "data:image/svg+xml," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="168" height="176" viewBox="0 0 42 44" shape-rendering="crispEdges">
+    <path fill="#161622" d="M7 42v-4h3v-5H6v-7h3v-4h3v-3H8v-4H5V9l7 2V6h4V3h7V1h7v4h-3v4h3v3l8-3v6h-3v4h-5v5h3v8h-5v6h3v4h-9v-5h-5v5z"/>
+    <path fill="#593049" d="M11 14V9h3V6h4V4h9l-3 3 5 6-9-2zM9 31l6-12h10l5 11-5 5-8-2-5 2z"/>
+    <path fill="#a84239" d="M12 12l4-5 8-2-5 5zM13 24l9 2 6-5-2 6-8 1z"/>
+    <path fill="#658744" d="M7 12l7 3 5-3 9 3 8-3-5 6-4-1-3 6h-9l-3-6zM8 27h5v4H8zM28 26h4v5h-4z"/>
+    <path fill="#add364" d="M8 13l5 3-3-1zM14 15h8l-5 4h-5zM23 14l5 2-4 3-3-1zM8 27h4v2H8z"/>
+    <path fill="#171427" d="M13 14l5 2-3 2-2-1zM20 16l6-2-2 4h-3zM15 20h9l-5 2z"/>
+    <path fill="#ffdf87" d="M14 16h2v1h-2zM22 16h2v1h-2zM16 21v-2l2 2zM21 21l2-2v2zM17 29h4v3h-4z"/>
+    <path fill="#352331" d="M11 29h6v3h-6zM21 29h6v3h-6zM9 40l7-5v5zM23 35l6 5h-6z"/>
+    <path stroke="#231b2b" stroke-width="3" d="M11 37L4 20"/>
+    <path stroke="#bd7041" d="M11 37L4 20"/>
+    <path fill="#64819a" d="M0 25v-5l4-2 7 1 1 3H6l-4 5z"/><path fill="#c1e3e8" d="M0 22v-2l4-2 6 1-6 1z"/>
+  </svg>`),
   "Moss Wolf": "assets/art/moss-wolf.png",
   "Bandit Scout": "assets/art/bandit-scout.png",
   "Crypt Spider": "assets/art/crypt-spider.png",
@@ -486,57 +731,61 @@ const prologueChapters = [
   {
     "location": "The Frontier",
     "title": "Beyond the ridge",
-    "text": "The Kingdom is pushing its borders beyond the ridge. In the capital, the new roads run straight across the royal map. Out here on the Frontier, the last three grain wagons turned back.",
-    "note": "“Monsters hold the road through Verdant Woods. We have enough soldiers to guard the gates. Who’s going to feed the town?”"
+    "text": "The Crown wants to extend the border beyond the ridge. The royal map shows a road through Verdant Woods. The last three grain wagons to take it turned back.",
+    "note": "“Monsters on the road,” says the captain. “I can spare two guards. Any more and I leave the gate open. Can you get the grain through?”"
   },
   {
     "location": "Ridge Camp",
     "title": "Your royal warrant",
-    "text": "Adventurers come to Frontier towns chasing glory. Most sign on with a Company licensed by the Crown. Today, in the hiring hall at Ridge Camp, you founded one of your own.",
-    "note": "Your royal warrant gives you command. Hire heroes, hunt monsters and protect the towns by whatever means you see fit."
+    "text": "At the hiring hall in Ridge Camp, a clerk opens a fresh page in the Company roll. You sign at the top. Every line below your name is blank.",
+    "note": "The Crown gives you a royal warrant to hire adventurers, hunt monsters and protect the Frontier. You command the Company from camp."
   },
   {
     "location": "The Company roll",
     "title": "Gold and glory",
-    "text": "Every patrol carries a magic tablet. It records each monster slain and sends word to the royal treasury. After each fight, the gold goes straight to camp.",
-    "note": "Hunt monsters and complete quests to make your name. The Crown ranks Companies by glory, measured in total EXP."
+    "text": "The clerk hands you a magic tablet. “Send this with your patrol. It records each kill. After the fight, the treasury pays the bounty straight to camp.”",
+    "note": "The Crown ranks Companies by glory, measured in total EXP. Every point counts, even after you gain a level."
   },
   {
     "location": "Verdant Woods",
     "title": "The first contract",
-    "text": "The miller lays a broken wagon wheel on your desk. Three claw marks on the rim glow in answer to your tablet. Old hunters know that seal. It belongs to the Wyvern’s Court, a council older than the Kingdom.",
-    "note": "Send four heroes to clear the grain road. Bring back materials, forge better gear and follow the seal into the depths."
+    "text": "The miller rolls a broken wagon wheel up to your desk. Three claw marks glow as you bring the tablet near. An old hunter recognizes the seal of the Wyvern’s Court, a council older than the Kingdom.",
+    "note": "“I need the grain road open,” the miller says. “When can I send the next wagon?”"
   }
 ];
 
-// These are records of existing victories. A player can discover the regions in any order.
+// The three border records open Astral. Older Companies keep every earned record.
 const courtRecords = [
-  [
-    "verdant-woods",
-    "The grain road",
-    "The first grain wagon reaches Ridge Camp before dawn. At the mill, the driver presses your tablet against the three cuts on the wheel. A line appears beneath the bounty total. “Road reopened. Witnesses, forty households.”"
-  ],
-  [
-    "frostpeak-bastion",
-    "The old oath",
-    "The hinges of the innermost gate face into the mountain. Beneath the Castellan’s gauntlet lies a soldier’s oath, sworn before the Wyvern’s Court. “We hold this gate so that what sleeps below can never reach the road.”"
-  ],
-  [
-    "sunscar-wastes",
-    "Two signatures",
-    "A glassmaker holds a shard from the Devourer’s hoard to the sun. It casts the shadow of a treaty. A human hand and a wyvern’s claw signed the same promise. Anyone who builds a road must keep it safe for every traveller."
-  ],
-  [
-    "astral-archive",
-    "The summons",
-    "On the Unwritten King’s desk lies the Crown’s petition to extend its borders. The last page has been waiting for your tablet. In the margin, three cuts begin to glow. “Let the Company that kept the road come forward and speak.”"
-  ]
+  {
+    zone: "verdant-woods",
+    title: "The grain road",
+    consequence: "The first grain wagon reaches Ridge Camp. It carries enough to feed forty households.",
+    story: "The first grain wagon reaches Ridge Camp before dawn. As the miller weighs out the last sack, a new line appears on your tablet, just below the bounty. “Road reopened. Witnesses, forty households.”"
+  },
+  {
+    zone: "frostpeak-bastion",
+    title: "The old oath",
+    consequence: "The Castellan swore before the Court to guard the road from what sleeps below.",
+    story: "The bolts on the inner gate slide home from the road side. Under the Castellan’s gauntlet you find an oath sworn before the Wyvern’s Court. “What sleeps below this mountain must never reach the road.”"
+  },
+  {
+    zone: "sunscar-wastes",
+    title: "Two signatures",
+    consequence: "A treaty in glass binds humans and wyverns to protect every traveller on the road.",
+    story: "A glassmaker holds a shard from the Devourer’s hoard to the sun. The words of a treaty fall across the workbench. “Whoever builds a road shall keep it safe for every traveller.” A thumbprint and a claw mark seal the glass."
+  },
+  {
+    zone: "astral-archive",
+    title: "The summons",
+    consequence: "The Wyvern’s Court summons your Company to testify on the Crown’s border petition.",
+    story: "You set the tablet on the Unwritten King’s desk beside the Crown’s petition for new borders. Three claw marks glow in the margin. Below them, a summons appears. “Let the Company that kept the road come forward and speak.”"
+  }
 ];
 
 const onboardingSteps = [
   {
     title: "Into the woods",
-    text: "Command from Ridge Camp. Send four heroes into Verdant Woods to reopen the grain road. Cull the Verge asks for six kills across as many patrols as you need.",
+    text: "Defeat six foes across any number of patrols in Verdant Woods. Save 60 gold for a second bunk and 30 more for a new recruit.",
     points: [
       "Entry costs 25–50 Quest Energy. Each search or Hunt costs 1. Recover 200 per hour, even offline. Exit secures bonus XP.",
       "After a win, search for the way down or Hunt for extra materials. Every foe in a Hunt starts charged.",
@@ -545,20 +794,20 @@ const onboardingSteps = [
   },
   {
     title: "Fight or run",
-    text: "Fight plays one round. Heroes act in party order and spend class resources automatically. Most skills need 100. Spells cost 25 Mana and only rests refill it.",
+    text: "Fight next move plays one turn. Fight 1 round finishes the round. Heroes use Basic attack until you choose a skill or turn on Assist.",
     points: [
-      "Armor reduces each hit. Green Shield absorbs the rest before HP. Lose all yellow HP and a hero falls.",
-      "Focus marks a foe for single-target skills. Basics follow for one round and gain 12 less Energy if redirected.",
-      "The magic tablet pays for kills after each fight. That gold stays safe. Run saves 30% of each pack resource and defeat saves 10%.",
+      "Armor reduces each hit. Barrier absorbs damage first. On a block, Guard absorbs what it can. Any damage left comes out of HP. A hero falls at zero HP.",
+      "Focus directs single-target skills at one foe. Basic attacks follow for one round at no cost. Your orders and Focus survive a reload.",
+      "Kill bounties go straight to camp. If you run, you keep 30% of each material and 30% of the coins you found. Defeat leaves you 10%. The game rounds each amount down separately.",
     ],
   },
   {
     title: "Prepare for the next patrol",
-    text: "Rest as often as you like between fights. Spend 1 Quest Energy for a short rest or 10 for a long rest. Pick a hero to prepare for the next fight.",
+    text: "A short rest costs 2 Quest Energy. A long rest costs 10 and 1 Supply Kit. It revives fallen heroes. A deployed Warden adds four fights of Barrier. After a win, Scavenge for a chance to find another kit on this level.",
     points: [
-      "Each class has three paths. Select a hero at camp to switch paths or swap companions. Field kits unlock discoveries. Battle kits strengthen skills.",
+      "Choose a passive at level 2, an accessory at level 3 and a class path at level 5. Field kits open new choices on patrol. Battle kits improve skills.",
       "Visit the Barracks to change your squad, the Training Hall to learn skills, the Market to trade and the Blacksmith to forge.",
-      "Party power sets enemy strength on entry. Deeper floors raise the chance of elite pairs.",
+      "Your squad’s power sets enemy strength when you enter a region. The deeper you go, the more likely you are to face two elites together.",
     ],
   },
 ];
@@ -578,36 +827,44 @@ const enemiesByFloor = [
   {
     floor: 1,
     enemies: [
-      { id: "moss-wolf", name: "Moss Wolf", hp: 30, attack: [5, 8], gold: [8, 12], materials: { hide: 1, iron: 0, fang: 0, ember: 0 }, color: "#95d5b2" },
-      { id: "bandit-scout", name: "Bandit Scout", hp: 34, attack: [6, 9], gold: [10, 14], materials: { hide: 0, iron: 1, fang: 0, ember: 0 }, color: "#ffbe0b" },
+      { id: "moss-wolf", name: "Moss Wolf", initiative: 16, hp: 30, attack: [5, 8], gold: [8, 12], materials: { hide: 1, iron: 0, fang: 0, ember: 0 }, color: "#95d5b2" },
+      { id: "bandit-scout", name: "Bandit Scout", initiative: 16, hp: 34, attack: [6, 9], gold: [10, 14], materials: { hide: 0, iron: 1, fang: 0, ember: 0 }, color: "#ffbe0b" },
     ],
   },
   {
     floor: 2,
     enemies: [
-      { id: "crypt-spider", name: "Crypt Spider", hp: 40, attack: [7, 11], gold: [12, 18], materials: { hide: 1, iron: 1, fang: 0, ember: 0 }, color: "#90e0ef" },
-      { id: "ash-cultist", name: "Ash Cultist", hp: 44, attack: [8, 12], gold: [14, 19], materials: { hide: 0, iron: 2, fang: 0, ember: 0 }, color: "#ef476f" },
+      { id: "crypt-spider", name: "Crypt Spider", initiative: 9, hp: 40, attack: [7, 11], gold: [12, 18], materials: { hide: 1, iron: 1, fang: 0, ember: 0 }, color: "#90e0ef" },
+      { id: "ash-cultist", name: "Ash Cultist", initiative: 9, hp: 44, attack: [8, 12], gold: [14, 19], materials: { hide: 0, iron: 2, fang: 0, ember: 0 }, color: "#ef476f" },
     ],
   },
   {
     floor: 3,
     enemies: [
-      { id: "wyvern-whelp", name: "Wyvern Whelp", hp: 56, attack: [10, 15], gold: [18, 26], materials: { hide: 1, iron: 2, fang: 1, ember: 0 }, color: "#74c69d" },
-      { id: "gloom-knight", name: "Gloom Knight", hp: 62, attack: [11, 16], gold: [20, 28], materials: { hide: 0, iron: 3, fang: 1, ember: 0 }, color: "#cdb4db" },
+      { id: "wyvern-whelp", name: "Wyvern Whelp", initiative: 9, hp: 56, attack: [10, 15], gold: [18, 26], materials: { hide: 1, iron: 2, fang: 1, ember: 0 }, color: "#74c69d" },
+      { id: "gloom-knight", name: "Gloom Knight", initiative: 6, hp: 62, attack: [11, 16], gold: [20, 28], materials: { hide: 0, iron: 3, fang: 1, ember: 0 }, color: "#cdb4db" },
     ],
   },
   {
     floor: 4,
     enemies: [
-      { id: "wyvern-guardian", name: "Wyvern Guardian", hp: 94, attack: [14, 20], gold: [28, 38], materials: { hide: 0, iron: 3, fang: 2, ember: 1 }, color: "#ff7b00", boss: true,
+      { id: "wyvern-guardian", name: "Wyvern Guardian", initiative: 12, hp: 94, attack: [14, 20], gold: [28, 38], materials: { hide: 0, iron: 3, fang: 2, ember: 1 }, color: "#ff7b00", boss: true,
         phase: { threshold: 0.5, name: "Broken Sky", attackMultiplier: 1.08, armor: 0 } },
     ],
   },
 ];
 
+// These goblins guard the blocked cave and stay out of the regular patrol pool.
+const caveGoblin = {
+  id: "cave-goblin", name: "Cave Goblin", regionId: "verdant-woods", depths: [1, 2, 3],
+  initiative: 13, hp: 22, attack: [4, 7], gold: [6, 10], materials: { iron: 1 }, color: "#9ac66d"
+};
+const caveGuard = { name: "Goblin sentries", roster: [caveGoblin.id, caveGoblin.id] };
+
 const allEnemyDefinitions = [
   ...enemiesByFloor.flatMap((floor) => floor.enemies.map((enemy) => ({ ...enemy, regionId: "verdant-woods", depths: [floor.floor] }))),
   ...regionalEnemyDefinitions.map(enemy => ({ ...enemy })),
+  caveGoblin,
 ];
 
 const enemyParties = expansionContent.enemyParties;
@@ -638,17 +895,26 @@ const formationPools = Object.fromEntries(Object.entries(enemyParties).map(([reg
 
 // HP (current and maximum), spent Shields, downed status and temporary
 // buffs never change power. Rate every equipped hero, including fallen allies.
+function heroPower(hero) {
+  const meanHit = (hero.attack[0] + hero.attack[1]) / 2;
+  const offense = meanHit * (1 + hero.criticalChance * 0.5) * (1 + (hero.skillPower - 1) * 0.25) * (1 + (hero.armorPenetration || 0) / 1000);
+  const defense = hero.maxShield + hero.armor * 4;
+  return Math.round(Math.sqrt(offense * defense) * 10) / 10;
+}
+
 function partyPower(party) {
-  let offense = 0, defense = 0;
-  for (const hero of party) {
-    const meanHit = (hero.attack[0] + hero.attack[1]) / 2;
-    offense += meanHit * (1 + hero.criticalChance * 0.5) * (1 + (hero.skillPower - 1) * 0.25) * (1 + (hero.armorPenetration || 0) / 1000);
-    defense += hero.maxShield + hero.armor * 4;
-  }
-  // Five heroes also take a fifth action every round. Price the extra turn
-  // independently of current health, so losing a hero cannot weaken the encounter.
-  const rating = Math.round(Math.sqrt(offense * defense));
-  return party.length === 5 ? Math.round(rating * 1.5) : rating;
+  // Preserve tenths so weapon penetration still contributes on a small squad.
+  return Math.round(party.reduce((sum, hero) => sum + heroPower(hero), 0) * 10) / 10;
+}
+
+// The same squad earns the same power premium in every region. Applying it
+// before rounding keeps small upgrades useful over a long patrol.
+function powerReward(power = 0) {
+  return 1 + power / (power + 204);
+}
+
+function bountyFactor(run) {
+  return powerReward(run.partyPower) * (1 + BOUNTY_PER_DEPTH * (run.floor - 1));
 }
 
 // These reference parties match a starter squad and typical early regional gear.
@@ -657,12 +923,15 @@ const regionPower = { "verdant-woods": 68, "frostpeak-bastion": 115, "sunscar-wa
 function enemyStrength({ regionId, partyPower: power }) {
   const reference = regionPower[regionId] || regionPower["verdant-woods"];
   const ratio = (power || reference) / reference;
-  return { hp: Math.max(0.92, ratio ** 0.35), attack: Math.max(0.92, ratio ** 0.24) };
+  // Blend with the regional base so even a solo upgrade moves the curve
+  // smoothly. HP and Attack both grow more slowly than equipped power.
+  const blended = (1 + ratio) / 2;
+  return { hp: Math.sqrt(blended), attack: blended ** 0.32 };
 }
 
 function enemyStrengthText(regionId, power) {
   const stats = enemyStrength({ regionId, partyPower: power });
-  return `Party power ${power} · Foes at ${Math.round(stats.hp * 100)}% base HP and ${Math.round(stats.attack * 100)}% Attack`;
+  return `Party power ${power} · Foes at ${Math.round(stats.hp * 100)}% base HP and ${Math.round(stats.attack * 100)}% Attack · Kill and depth bonuses, bounties ×${powerReward(power).toFixed(2)}`;
 }
 
 function elitePairChance(floor) {
@@ -671,8 +940,8 @@ function elitePairChance(floor) {
 
 const formationTactics = {
   normal: () => "Watch the enemy Energy bars.",
-  guard: lead => `${lead} starts guarding. Bypass the block or switch targets.`,
-  rush: lead => `${lead} starts one strike from full charge.`,
+  guard: blockingAdvice,
+  rush: lead => `${lead.name} starts one strike from full charge.`,
   wall: () => "Ironbound guards. Watch the Brutal attacker.",
   ambush: () => "Brutal and Cunning start one hit from full charge.",
 };
@@ -688,13 +957,33 @@ function enemyPartyName(run) {
   return expansionContent.enemyPartyNames[key] || run.enemyParty || "Enemy Patrol";
 }
 
-function encounterTactic(run) {
+function blockingAdvice(lead, run, player) {
+  const warning = `${lead.name} blocks. Ordinary hits are halved.`;
+  // Foes roll a new intent after acting. Only recommend a bypass that can land first.
+  for (const hero of run.party) {
+    if (hero.hp <= 0 || initiativeOf(hero) < initiativeOf(lead)) continue;
+    const skills = hero.id === "vanguard" ? ["shield-bash", "sunder", "reckoning"] : ["pierce"];
+    for (const key of skills) {
+      if (key === "reckoning" && hero.hp > hero.maxHp * 0.3) continue;
+      // First-round saves rebuild this advice before app has been initialized.
+      const skill = availableSkill(hero, key, player, run.party);
+      if (skill) return `${warning} ${skill[0]} can bypass the block.`;
+    }
+  }
+  const alternative = getActiveCombatEnemies(run).some(foe =>
+    foe !== lead && foe.hp > 0 && getEnemyIntent(foe).tone !== "guard");
+  return warning + (alternative ? " Focus an unblocked foe." : " Check the forecast before attacking.");
+}
+
+function encounterTactic(run, player = app.state.player) {
   const group = enemyParties[run.regionId]?.[run.floor - 1]?.find(row => row.name === run.enemyParty);
   const title = (group?.elite ? "Elite pair · " : "") + enemyPartyName(run);
   if (run.huntMaterial) return title + (run.enemyParty === glassHunt.name ? " · Glass Hex in round 2." : "") + " · All foes start charged.";
   if (!group || run.turn > 1) return title;
-  const lead = getActiveCombatEnemies(run).find(foe => !foe.boss);
-  return lead ? title + " · " + formationTactics[group.opening](lead.name) : title;
+  const lead = getActiveCombatEnemies(run).find(foe => !foe.boss && foe.hp > 0);
+  if (!lead) return title;
+  if (group.opening === "guard" && getEnemyIntent(lead).tone !== "guard") return title;
+  return title + " · " + formationTactics[group.opening](lead, run, player);
 }
 
 function lineupKey(ids) {
@@ -776,7 +1065,7 @@ const craftingRecipes = [
   {
     id: "forge-ironblade",
     name: "Forge Ironblade",
-    description: "Craft a sturdy weapon upgrade for the squad.",
+    description: "Wrap the hilt in hide and fit an iron blade.",
     costGold: 45,
     materials: { iron: 3, hide: 1, fang: 0, ember: 0 },
     createItemId: "ironblade",
@@ -784,7 +1073,7 @@ const craftingRecipes = [
   {
     id: "forge-wardplate",
     name: "Forge Wardplate",
-    description: "Turn monster scraps into durable armor.",
+    description: "Rivet iron plates to a double layer of hide.",
     costGold: 60,
     materials: { iron: 3, hide: 2, fang: 0, ember: 0 },
     createItemId: "wardplate",
@@ -792,7 +1081,7 @@ const craftingRecipes = [
   {
     id: "forge-war-band",
     name: "Forge War Band",
-    description: "A small charm that sharpens battlefield instincts.",
+    description: "Set a fang in a band of iron.",
     costGold: 40,
     materials: { iron: 2, hide: 0, fang: 1, ember: 0 },
     createItemId: "war-band",
@@ -823,64 +1112,64 @@ const talentDefinitions = [
     id: "brutality",
     name: "Brutality",
     maxRank: 2,
-    description: "Heavy training raises the squad's attack range.",
+    description: "Practice cutting through a straw target in one stroke.",
     effect: "Gain +2 attack per rank.",
   },
   {
     id: "bulwark",
     name: "Bulwark",
     maxRank: 2,
-    description: "Shield discipline softens enemy blows.",
+    description: "Turn a shoulder so the blow glances off your armor.",
     effect: "Add 1 Armor before class modifiers per rank.",
   },
   {
     id: "scavenger",
     name: "Scavenger",
     maxRank: 2,
-    description: "You know which monster parts and coin pouches to keep.",
+    description: "Check the lining of a purse and the stitching on a hide.",
     effect: "Gain +10% battle gold and +1 extra material on wins per rank.",
   },
   {
     id: "precision",
     name: "Precision",
     maxRank: 3,
-    description: "Measured footwork turns narrow openings into decisive strikes.",
+    description: "Aim for the gap where two plates meet.",
     effect: "Gain +4% critical chance per rank.",
   },
   {
     id: "field-medicine",
     name: "Field Medicine",
     maxRank: 3,
-    description: "Frontier medicine keeps the entire squad moving.",
-    effect: "Medic skills heal +5% and field recovery repairs +3% HP per rank.",
+    description: "Teach the squad to dress a wound on the march.",
+    effect: "Medic skills heal +5% and rests restore an extra 0.5% HP (short) or 3% HP (long) per rank.",
   },
   {
     id: "adrenaline",
     name: "Adrenaline",
     maxRank: 2,
-    description: "Enter every patrol ready to unleash advanced techniques.",
+    description: "Warm up at camp so the squad can use skills sooner.",
     effect: "Start with +12 class resource per rank. Mana already starts full.",
   },
   {
     id: "executioner",
     name: "Executioner",
     maxRank: 2,
-    description: "Exploit failing defenses to close dangerous fights quickly.",
+    description: "Watch for a wounded foe to drop its guard.",
     effect: "Deal +15% damage per rank below 35% enemy HP.",
   },
   {
     id: "pathfinder",
     name: "Pathfinder",
     maxRank: 2,
-    description: "Secret routes reveal richer caches and overlooked salvage.",
+    description: "Follow cart tracks to caches off the main road.",
     effect: "Gain one extra cache material, +15% discovery gold and +4 points of bonus material chance per rank.",
   },
   {
     id: "warden",
     name: "Warden",
     maxRank: 2,
-    description: "Perfect shield angles protect the entire formation.",
-    effect: "Increase squad Shields and shield recharge by 8% per rank.",
+    description: "Drill the squad in locking shields and closing gaps.",
+    effect: "Increase squad Guard and Guard recovery by 8% per rank.",
   },
 ];
 
@@ -888,7 +1177,7 @@ const questTemplates = [
   {
     id: "kill-count",
     name: "Cull the Verge",
-    description: "The millers need the grain road open. Defeat 6 enemies across any number of patrols.",
+    description: "The millers need the grain road open. Defeat 6 enemies across any number of patrols. Ordinary kills count even if you run or fall.",
     type: "kills",
     target: 6,
     rewardGold: 35,
@@ -897,7 +1186,7 @@ const questTemplates = [
   {
     id: "deep-delve",
     name: "Into the Dark",
-    description: "Reach Dungeon Level 3 in one patrol.",
+    description: "Follow the trail to Dungeon Level 3 in a single patrol.",
     type: "floor",
     target: 3,
     rewardGold: 45,
@@ -906,7 +1195,7 @@ const questTemplates = [
   {
     id: "forge-duty",
     name: "Forge Duty",
-    description: "Craft any 2 items at camp.",
+    description: "Forge 2 items at the Blacksmith in camp.",
     type: "crafts",
     target: 2,
     rewardGold: 30,
@@ -923,6 +1212,10 @@ let storyPage = 0;
 let storyReplay = false;
 let startingParty = null;
 let storageUnavailable = false;
+// undefined means the initial read failed. Never assume that slot is empty.
+let lastStoredSave;
+let protectedSave = null;
+let recoveryCopy = null;
 const sidebarPanelTitles = {
   patrol: "Patrol",
   fighter: "Squad",
@@ -933,8 +1226,74 @@ const sidebarPanelTitles = {
 let resetSaveArmed = false;
 let salvageArmedItemId = null;
 let inventorySlotFilter = "all";
+let gearTarget = null;
+let forgeList = null;
 let formationSlot = 0;
-let formationBackup = null;
+// The drill lives outside the saved Company. Keep the controls available while the player reads.
+const combatLessons = [
+  ["Read the order", "#loanThreats .move-queue, #loanThreats .initiative-line", "Higher Initiative acts first, from left to right. Heroes win ties. Try Fight next move to watch one turn."],
+  ["Pick a target", "#loanThreats .enemy-roster", "Select a foe to focus your attacks. The number beside a name tells identical enemies apart. A foe at zero HP loses its turn."],
+  ["Read the bars", "#loanField .party-roster", "Striped sections show how much protection and HP you might lose. A critical hit, a dodge or a kill before the enemy acts can change that estimate."],
+  ["Survive a hit", "#loanField .party-roster", "Armor reduces a hit. A magical Barrier absorbs damage first. Physical Guard can then block damage. If the block fails, the hit reaches HP. Penetration ignores some Armor."],
+  ["Give an order", "#loanField .party-roster", "Select a hero to see their skills. Basic attack saves their resource. Choose an affordable skill yourself, or select Assist to let that hero spend their resource automatically."],
+  ["Build a resource", "#loanField .party-roster", "The lowest bar tracks each hero’s resource. Garran builds Fury with damaging basic attacks and whenever an enemy hits him. Mara uses Resolve. A mage must rest to recover Mana."],
+  ["Spend Fury", "#loanField .party-roster", "At 50 Fury, select Garran and choose Berserk. It deals 150% damage and adds 25 percentage points to his critical chance. Mara spends Resolve to restore the party’s Guard."],
+  ["Watch for danger", "#loanThreats", "When a foe fills its Energy bar, expect a charged attack. Check the warning above the party before committing a turn. Focus a dangerous enemy before it acts, or protect the squad."],
+  ["Finish a round", "footer", "Fight next move advances one turn. Fight 1 round plays everyone still waiting. A windup delays a skill’s effect. A cooldown tells you how many turns you must wait to use it again."],
+  ["Read the result", "#loanField", "The results name the attacker, target and damage. On patrol, leave Battle log open to follow the fight. Full battle history stops Auto so you can inspect older rounds."],
+  ["After a victory", "#loanField", "Monster kills and events give secure XP. Going deeper raises your bonus. Gold for kills goes straight to camp, but your materials travel with you. Exit Patrol banks the whole pack."],
+  ["Rest between battles", "#loanField", "Short rests cost 2 Quest Energy. Long rests cost 10 and a supply kit. Check which resources your party needs before resting. A long rest can revive a fallen hero."],
+  ["Lead a patrol", "footer", "Auto plays one fight and pauses at danger. Run ends the patrol with only part of your pack. After a win, you can rest, continue or exit safely. Your escorts return to duty after this free lesson."]
+];
+let lessonIndex = 0;
+// Only the free practice checkpoint keeps these marks. Reading ahead is optional.
+function practiceHint(step, trial) {
+  if (!trial) return "";
+  const {run, practice = {}} = trial;
+  const garran = run.party.find(hero => hero.id === "vanguard");
+  const fury = garran?.energy || 0;
+  const fighting = run.status === "combat";
+  if (step === 0 && practice.step) return "✓ One move played. The next portrait now leads the line.";
+  if (step === 1 && practice.target) return "✓ Target chosen. Your escorts focus that foe while it stands.";
+  if (step === 4 && practice.order) return "✓ Order chosen. Basic saves resources. Assist spends them when ready. A manual skill overrides either for one turn.";
+  if (step === 6) {
+    if (practice.berserk) return "✓ Berserk ordered. Garran spends 50 Fury when he strikes for 150% damage with 25 extra percentage points of critical chance.";
+    if (!fighting || !garran?.hp) return "Garran needs 50 Fury for Berserk. His damaging basic attacks and hits he takes build Fury. Try it in another practice fight.";
+    if (fury < 50) return `Garran has ${fury}/50 Fury. Play a round with Basic attack. He builds Fury by dealing damage with it and by taking hits. Then choose Berserk.`;
+    if (hasActed(run,garran)) return "Garran has enough Fury but already acted. Finish the round, then choose him and order Berserk.";
+    return `Garran has ${fury} Fury. Choose him and order Berserk for 50 Fury. It deals 150% damage with 25 extra percentage points of critical chance.`;
+  }
+  if (step === 8 && practice.round) return "✓ Round complete. Each remaining actor took a turn. A windup delays a skill’s effect. A cooldown delays its next use.";
+  if (step === 11) return "On patrol, rest between fights. Short rests cost 2 Quest Energy. Long rests cost 10 and one kit, and can revive a fallen hero. Check the preview before spending.";
+  return "";
+}
+function drawCombatLesson() {
+  const panel = document.getElementById("combatLesson");
+  const drill = document.getElementById("loanEncounter");
+  if (!panel?.querySelector || !drill?.querySelector) return;
+  drill.querySelector(".lesson-focus")?.classList.remove("lesson-focus");
+  const current = combatLessons[lessonIndex];
+  panel.hidden = !current;
+  document.getElementById("lessonReplay").hidden = !!current;
+  if (!current) return;
+  const [title,selector,copy] = current;
+  const focus = drill.querySelector(selector);
+  focus?.classList.add("lesson-focus");
+  document.getElementById("lessonTitle").textContent = `${lessonIndex + 1} / ${combatLessons.length}    ${title}`;
+  document.getElementById("lessonText").textContent = practiceHint(lessonIndex, loanBattle) || copy;
+  document.getElementById("lessonPrev").disabled = lessonIndex === 0;
+  document.getElementById("lessonNext").textContent = lessonIndex + 1 < combatLessons.length ? "Next" : "Finish";
+}
+function setCombatLesson(step) {
+  lessonIndex = step;
+  drawCombatLesson();
+  if (loanBattle) saveLoanCheckpoint(loanBattle);
+  if (!combatLessons[step]) document.getElementById("lessonReplay").focus();
+}
+
+let loanBattle = null;
+let loanTimer = null;
+let lastSteppedReport = null;
 let onboardingStepIndex = 0;
 let onboardingReturnFocus = null;
 let sidebarOpen = false;
@@ -949,34 +1308,112 @@ let sceneObserver = null;
 const motionPreference = globalThis.matchMedia?.("(prefers-reduced-motion: reduce)") ?? null;
 let reduceMotion = motionPreference?.matches ?? false;
 const gameAudio = createAudioPlayer();
-// Selection is an uncommitted UI choice. Keep the object reference so a new
-// encounter (even one with identical combat IDs) cannot inherit an order.
+// Initialized before startup because Continue can restore an open fight.
+const skillMarks = {
+  signature:"★", whirlwind:"◎", fire:"✹", barrier:"◈", brace:"▣", mend:"+", drain:"↓",
+  pierce:"➤", fan:"✦", rallying:"♫", venom:"♠", weaken:"▼", shelter:"⌂",
+  berserk:"⚡", "shield-bash":"◆", rend:"∕", rally:"+", riposte:"↶", execute:"×", "war-cry":"!",
+  aegis:"▣", "second-wind":"✚", hamstring:"∥", sunder:"◇", reckoning:"‼",
+};
+
 const forecastSamples = 60;
 const forecastColumns = [];
 let previewRoll = null;
 let recordingHits = null;
+// Selection is an uncommitted UI choice. Keep the object reference so a new
+// encounter (even one with identical combat IDs) cannot inherit an order.
 let focusTarget = null;
 let focusBasics = false;
+let trainingHero=null;
+const tipEncounters = new WeakMap();
+let hudEncounter = null;
+let patrolHintAnchor = null;
 let autoBattle = null;
+let autoNotice = ""; // Transient feedback, never stored as an order or included in saves.
 let reforgeSelection = null;
-let pinFocus = false;
+let pinnedEnemy = null;
 
 // Barracks improvements belong to the camp. No individual hero owns these upgrades.
 const campImprovements = {
-  supplies: ["Pack frames", "Carry 3 Discovery supplies instead of 2.", 2, 140, "hide", 6],
+  secondBunk: ["Second bunk", "Hire heroes for 30 gold each and take two on patrol.", 0, 60, null, 0],
+  thirdBunk: ["Third bunk", "Take up to three hired heroes on patrol.", 0, 1500, null, 0],
+  fourthBunk: ["Fourth bunk", "Take up to four hired heroes on patrol.", 2, 20000, "iron", 3],
+  company: ["Fifth bunk", "Take up to five heroes on patrol. Enemy strength depends on the squad you send.", 18, 130000, "sunshard", 25],
+  supplies: ["Pack frames", "Carry 3 Supply Kits instead of 2 and 50% more crafting materials in every region.", 2, 140, "hide", 6],
   reserve: ["Reserve cistern", "Raise the Quest Energy limit from 1,000 to 1,100.", 4, 450, "ember", 8],
   relay: ["Signal relay", "Recover 225 Quest Energy per hour instead of 200.", 10, 1000, "rime", 12],
-  company: ["Fifth bunk", "Deploy a fifth hero. Five heroes add 50% to their combined power rating for enemy scaling.", 18, 2500, "sunshard", 25],
 };
+const bunkOrder = ["secondBunk", "thirdBunk", "fourthBunk", "company"];
+function partyCapacity(meta) {
+  const next = bunkOrder.findIndex(key => !meta.upgrades[key]);
+  return next < 0 ? MAX_PARTY_MEMBERS : STARTING_PARTY_SIZE + next;
+}
+function validPatrolParty(ids, player, meta) {
+  return Array.isArray(ids) && ids.length > 0 && ids.length <= partyCapacity(meta) &&
+    new Set(ids).size === ids.length && ids.every(id => partyRoleById.has(id) && player.ownedHeroIds.includes(id));
+}
+
+function setPatrolParty(ids) {
+  const { player, meta, run } = app.state;
+  if (run.status !== "camp" || !validPatrolParty(ids, player, meta)) return false;
+  player.names = rosterNames(player);
+  player.partyIds = [...ids];
+  player.partySize = ids.length;
+  player.leaderId = ids[0];
+  player.name = player.names[player.leaderId];
+  formationSlot = clamp(formationSlot, 0, ids.length - 1);
+  if (!ids.includes(trainingHero)) trainingHero = null;
+  saveAndRender();
+  return true;
+}
+
+function contractRequirement(id, meta) {
+  const tier = barracksContracts.find(row => row.ids.includes(id));
+  if (!tier && !startingContracts.includes(id)) return "Unavailable";
+  const needs = [];
+  if (!meta.upgrades.secondBunk) needs.push("Second bunk");
+  if (tier && meta.renown < tier.renown) needs.push(tier.renown + " Renown");
+  return needs.join(" + ");
+}
+
+function hireHero(id) {
+  const { player, meta, run } = app.state;
+  if (run.status !== "camp" || contractRequirement(id, meta) || !partyRoleById.has(id) ||
+      player.ownedHeroIds.includes(id) || !(meta.totalGold >= CONTRACT_PRICE)) return false;
+  meta.totalGold -= CONTRACT_PRICE;
+  player.ownedHeroIds.push(id);
+  if (meta.upgradeGoal?.kind === "hire" && meta.upgradeGoal.id === id) delete meta.upgradeGoal;
+  reportCampAction(heroClassName(id) + " hired for " + CONTRACT_PRICE + " gold. Open Formation to add them to your squad.");
+  saveAndRender();
+  return true;
+}
 function energyLimit(meta) { return QUEST_ENERGY_CAP + (meta.upgrades?.reserve ? 100 : 0); }
 function regenInterval(meta) { return meta.upgrades?.relay ? 16000 : QUEST_REGEN_MS; }
 function supplyLimit(meta) { return PATROL_RECOVERY_KITS + (meta.upgrades?.supplies ? 1 : 0); }
+function materialCapacity(meta = app.state.meta, regionId = app.state.run.regionId) {
+  const base = { "verdant-woods":160, "frostpeak-bastion":450, "sunscar-wastes":550, "astral-archive":600 };
+  return (base[regionId] || 160) * (meta.upgrades?.supplies ? 1.5 : 1);
+}
+function materialLoad(materials) {
+  return Object.values(materials).reduce((sum, count) => sum + Math.max(0, count), 0);
+}
+// Only newly collected materials compete for room. A loaded over-cap pack keeps its contents.
+function fitMaterials(source, run = app.state.run) {
+  const packed = {};
+  let room = Math.max(0, materialCapacity() - materialLoad(run.pendingMaterials));
+  for (const [key, amount] of Object.entries(source)) {
+    packed[key] = Math.min(room, amount);
+    room -= packed[key];
+  }
+  return packed;
+}
 function improvementReady(key) {
   if (!Object.hasOwn(campImprovements,key)) return false;
   const {run,meta,player}=app.state;
   const [,,rank,gold,material,count]=campImprovements[key];
+  if (bunkOrder.includes(key) && partyCapacity(meta) !== STARTING_PARTY_SIZE + bunkOrder.indexOf(key)) return false;
   return run.status==="camp" && !meta.upgrades[key] && meta.renown>=rank &&
-    meta.totalGold>=gold && player.stashMaterials[material]>=count;
+    meta.totalGold>=gold && (!material || player.stashMaterials[material]>=count);
 }
 function improveCamp(key) {
   if (!improvementReady(key)) return;
@@ -989,20 +1426,10 @@ function improveCamp(key) {
     meta.questTick=now-Math.floor((now-meta.questTick)*16000/QUEST_REGEN_MS);
   }
   meta.totalGold-=cost;
-  player.stashMaterials[material]-=count;
+  if (material) player.stashMaterials[material]-=count;
   meta.upgrades[key]=true;
+  if (meta.upgradeGoal?.kind === "bunk" && meta.upgradeGoal.id === key) delete meta.upgradeGoal;
   reportCampAction(name+" built at Ridge Camp.");
-  if(key==="company") return toggleFifth();
-  saveAndRender();
-}
-function toggleFifth() {
-  const {player,meta,run}=app.state;
-  if(run.status!=="camp" || !meta.upgrades.company) return;
-  formationBackup=null;
-  const next=player.partyIds.length===5?4:5;
-  player.partyIds=normalizePartyIds(player.partyIds,player.leaderId,next);
-  player.partySize=next;
-  formationSlot=next-1;
   saveAndRender();
 }
 const marketPrices={iron:[12,4],hide:[9,3],fang:[15,5]};
@@ -1020,7 +1447,7 @@ function renderCampTrade() {
   const {meta,player,run}=app.state;
   const away=run.status!=="camp";
   const board=document.getElementById("tradeBoard");
-  board.innerHTML=`<p class="micro-copy">${away?"Trade on return to camp.":"Trade one unit at a time."} Regional ingredients come from patrols.</p>
+  board.innerHTML=`<p class="micro-copy">${away?"Return to camp to trade.":"Trade one unit at a time."} You’ll find regional ingredients on patrol.</p>
     <p class="town-balance" aria-live="polite">${meta.totalGold} gold · Banked materials</p>`+
     Object.entries(marketPrices).map(([key,[buy,sell]])=>`<div class="trade-row">
     <strong>${sentenceCase(key)} × ${player.stashMaterials[key]}</strong>
@@ -1032,57 +1459,195 @@ function renderCampTrade() {
     board.querySelector(`[data-${side}="${key}"]`)?.focus({preventScroll:true});
   });
 }
+// Store intent only. Recompute the bill from current prices and the actual settlement preview.
+function validUpgradeGoal(goal, state) {
+  if (!goal || typeof goal.id !== "string") return null;
+  const { kind, id, heroId } = goal;
+  if (kind === "recipe") {
+    const recipe = craftingRecipes.find(r => r.id === id);
+    if (recipe && state.player.ownedHeroIds.includes(heroId) &&
+        (!recipe.unlockRegionId || state.world.unlockedRegionIds.includes(recipe.unlockRegionId))) return { kind, id, heroId };
+  }
+  if (kind === "bunk" && bunkOrder.includes(id) && !state.meta.upgrades[id]) return { kind, id };
+  if (kind === "hire" && partyRoleById.has(id) && !state.player.ownedHeroIds.includes(id)) return { kind, id };
+  return null;
+}
+
+function upgradeGoalProgress(includeHaul = false) {
+  const { meta, player, run } = app.state;
+  const pin = validUpgradeGoal(meta.upgradeGoal, app.state);
+  if (!pin) return null;
+  const { kind, id, heroId } = pin;
+  const haul = includeHaul && !["camp","dead"].includes(run.status) ? previewPatrolReturn("exit") : null;
+  const clears = haul ? (run.pendingClears || 0) + Number(run.status === "complete") : 0;
+  const tier = Math.max(1, regionDefinitions.findIndex(zone => zone.id === run.regionId) + 1);
+  const needs = {};
+  let label, next, blocker = "";
+  if (kind === "recipe") {
+    const recipe = craftingRecipes.find(r => r.id === id);
+    const item = lootTable.find(t => t.id === recipe.createItemId);
+    label = item.name + " for " + rosterName(heroId, player);
+    Object.assign(needs, { gold:recipe.costGold, renown:recipe.unlockRenown || 0 }, recipe.materials);
+    next = { tab:"forge", group:"forgeGroup", heroId, label:"Forge " + label, target:'[data-recipe-id="' + id + '"]' };
+    if (!gearRecipients(player).includes(heroId)) {
+      blocker = "Deploy " + rosterName(heroId, player);
+      next = { tab:"fighter", group:"formationGroup", label:blocker, target:'[data-action="swapHero"][data-choice-id="' + heroId + '"]' };
+    } else if (player.inventory.length + (haul?.items.length || 0) >= MAX_INVENTORY_ITEMS) {
+      blocker = "Make room in inventory";
+      next = { tab:"fighter", group:"gearGroup", label:blocker, target:'[data-action="previewGear"]' };
+    }
+  } else {
+    const hire = kind === "hire";
+    label = hire ? "Hire " + heroClassName(id) : campImprovements[id][0];
+    const required = bunkOrder.slice(0, hire ? 1 : bunkOrder.indexOf(id) + 1).filter(key => !meta.upgrades[key]);
+    needs.gold = hire ? CONTRACT_PRICE : 0;
+    needs.renown = hire ? barracksContracts.find(t => t.ids.includes(id))?.renown || 0 : 0;
+    for (const key of required) {
+      const [,,rank,gold,material,count] = campImprovements[key];
+      needs.gold += gold;
+      needs.renown = Math.max(rank, needs.renown);
+      if (material) needs[material] = (needs[material] || 0) + count;
+    }
+    next = required.length
+      ? { tab:"fighter", group:"barracksGroup", label:"Build " + campImprovements[required[0]][0], target:'[data-improve="' + required[0] + '"]' }
+      : { tab:"fighter", group:"formationGroup", label, target:'[data-action="hireHero"][data-choice-id="' + id + '"]' };
+    if (required.length && (hire || required.length > 1)) label += required.length === 1 ? " + second bunk" : " + earlier bunks";
+    next.available = !!required.length && improvementReady(required[0]);
+  }
+  const progress = [], missing = [];
+  for (const [key, cost] of Object.entries(needs)) {
+    if (!cost) continue;
+    const have = key === "gold" ? meta.totalGold + (haul?.gold || 0) :
+      key === "renown" ? meta.renown + clears * tier : (player.stashMaterials[key] || 0) + (haul?.materials[key] || 0);
+    if (have < cost) missing.push((cost - have) + " " + sentenceCase(key));
+    progress.push(Math.min(have, cost) + "/" + cost + " " + sentenceCase(key));
+  }
+  if (blocker) missing.push(blocker);
+  const ready = !missing.length;
+  return { label, ready, next, missing, progress:progress.join(" · "),
+    text:label + " · " + (ready ? "Ready at camp" : progress.join(" · ") + (blocker ? " · " + blocker : "")) };
+}
+
+function goalButton(kind, id, name, heroId = "") {
+  if (app.state.run.status !== "camp") return "";
+  const goal = app.state.meta.upgradeGoal;
+  const selected = goal?.kind === kind && goal.id === id && (goal.heroId || "") === heroId;
+  const action = selected ? "Unpin" : "Pin";
+  return `<button type="button" class="goal-toggle" data-pin="${kind}" data-goal="${id}" data-for="${heroId}"
+    aria-pressed="${selected}" aria-label="${action} ${escapeHtml(name)}">${action}</button>`;
+}
+
+function bindGoalButtons(panel) {
+  panel.querySelectorAll("[data-pin]").forEach(button => button.onclick = () => {
+    const { pin:kind, goal:id, for:heroId } = button.dataset;
+    const goal = validUpgradeGoal({ kind, id, heroId }, app.state);
+    if (app.state.run.status !== "camp" || !goal) return;
+    const remove = button.getAttribute("aria-pressed") === "true";
+    if (remove) delete app.state.meta.upgradeGoal;
+    else app.state.meta.upgradeGoal = goal;
+    reportCampAction(remove ? "Upgrade unpinned." : "Pinned · " + upgradeGoalProgress().text);
+    const top = app.elements.sidebarDrawerContent.scrollTop;
+    saveAndRender();
+    app.elements.sidebarDrawerContent.scrollTop = top;
+    panel.querySelector('[data-pin="' + kind + '"][data-goal="' + id + '"]')?.focus({preventScroll:true});
+  });
+}
+
 function renderImprovements() {
   const {player,meta,run}=app.state;
   const panel=document.getElementById("facilities");
-  panel.innerHTML=`<p class="town-balance">${meta.totalGold} gold · ${meta.renown} Renown</p>`+
+  panel.innerHTML=`<p class="town-balance">${meta.totalGold} gold · ${meta.renown} Renown · ${player.partySize}/${partyCapacity(meta)} deployed</p>`+
     Object.entries(campImprovements).map(([key,[name,desc,rank,gold,item,n]])=>{
       const owned=meta.upgrades[key];
+      const previous = bunkOrder[bunkOrder.indexOf(key) - 1];
+      const prerequisite = previous && !meta.upgrades[previous] ? campImprovements[previous][0] : "";
+      const price = [prerequisite && "Requires " + prerequisite, rank && rank+" Renown", gold+" gold",
+        item && sentenceCase(item)+" "+player.stashMaterials[item]+"/"+n].filter(Boolean).join(" · ");
       return `<article class="improvement"><strong>${name}</strong><p>${desc}</p>
-        ${owned?"":`<small>${rank} Renown · ${gold} gold · ${sentenceCase(item)} ${player.stashMaterials[item]}/${n}</small>`}
-        <button data-improve="${key}" ${improvementReady(key)?"":"disabled"}>${owned?"Built":meta.renown<rank?"Locked":"Build · "+gold+"g"}</button>
-        ${key==="company" && owned && run.status==="camp"?`<button data-fifth>Deploy ${player.partySize===5?"four":"five"} heroes</button>`:""}</article>`;
+        ${owned?"":`<small>${price}</small>`}
+        <button data-improve="${key}" ${improvementReady(key)?"":"disabled"}>${owned?"Built":prerequisite||meta.renown<rank?"Locked":"Build · "+gold+"g"}</button>
+        ${!owned && bunkOrder.includes(key) ? goalButton("bunk", key, name) : ""}
+        </article>`;
     }).join("");
+  bindGoalButtons(panel);
   panel.querySelectorAll("[data-improve]").forEach(b=>b.onclick=()=>improveCamp(b.dataset.improve));
-  panel.querySelector("[data-fifth]")?.addEventListener("click",toggleFifth);
 }
 function enterBuilding(launcher) {
   if (app.state.run.status!=="camp") return;
   const routes={
     barracks:["fighter","formationGroup","barracksGroup"],training:["fighter","talentsGroup","techniqueGroup"],
-    smith:["forge","forgeGroup"],market:["forge","marketGroup"],equipment:["fighter","gearGroup"]
+    smith:["forge","forgeGroup"],market:["forge","marketGroup"],equipment:["fighter","gearGroup"],
+    journal:["quests","questGroup"],report:["patrol","packGroup"],options:["system"]
   };
+  document.getElementById("campGuide").hidden = true;
   const [tab,...groups]=routes[launcher.dataset.building];
   activateProgressionTab(tab,launcher,true);
   const panel=document.getElementById("panel-"+tab);
   panel.querySelectorAll("details.drawer-group").forEach(group=>group.open=groups.includes(group.id));
   if(launcher.dataset.building==="training")groups.reverse();
   app.elements.sidebarDrawerTitle.textContent=launcher.querySelector("b")?.textContent || "Equipment";
+  if (!groups.length) { app.elements.sidebarDrawerContent.scrollTop = 0; return; }
   const group=document.getElementById(groups[0]);
   group.open=true;
   group.scrollIntoView?.({block:"start"});
   group.querySelector("summary")?.focus({preventScroll:true});
 }
+
+// The current receipt can point to a first clear. Only regionClears earns a record.
+function firstClearRecord({run, meta, campReport}) {
+  if (run.status !== "camp" || !campReport || !run.courtRecordId) return null;
+  return courtRecords.find(({zone}) => zone === run.courtRecordId && meta.regionClears[zone] > 0 &&
+    meta.regionClears[zone] === (run.courtRecordGroups || 1));
+}
+
+function campaignObjective({meta, world, quests}) {
+  const target = regionDefinitions.find(zone => !meta.regionClears[zone.id]);
+  if (!target) {
+    const score = meta.totalXp.toLocaleString("en-US");
+    return meta.testimonyRead
+      ? `4/4 records · Pursue glory · ${score} EXP earned so far · Archive hunt · ${archiveBudget} QE`
+      : `4/4 records · Testify in Journal · Glory ${score} EXP · Hunt stronger foes`;
+  }
+  const contract = quests.find(q => q.id === "kill-count");
+  if (target.id === "verdant-woods" && contract && !contract.completed) {
+    return `Campaign · ${target.name} · Cull the Verge · ${contract.progress}/${contract.target} foes`;
+  }
+  const goal = world.unlockedRegionIds.includes(target.id)
+    ? `Defeat ${target.boss}`
+    : `${meta.renown}/${target.unlockRenown} Renown`;
+  return `Campaign · ${target.name} · ${goal}`;
+}
+
 function renderTown() {
-  const {meta,run,world,player}=app.state;
+  const {run,world,player,meta}=app.state;
   const camp=run.status==="camp";
   document.getElementById("campMap").hidden=!camp;
   document.getElementById("campDispatch").hidden=!camp;
-  document.getElementById("ledgerOpen").hidden=!app.state.battleHistory?.length && !["combat","encounter"].includes(run.status);
+  document.getElementById("campDestinations").hidden = !camp;
+  app.elements.fieldManualNav.hidden = false;
+  if (!camp) document.getElementById("campGuide").hidden = true;
+  renderRoundLog(run);
   app.elements.gameLayout.dataset.squad=String(player.partySize);
+  const record = firstClearRecord(app.state);
+  const consequence = document.getElementById("campConsequence");
+  consequence.hidden = !record;
+  consequence.textContent = record?.zone === "astral-archive" && meta.testimonyRead
+    ? "The Court has heard your testimony. The petition remains open."
+    : record?.consequence || "";
+  document.getElementById("readCourtRecord").hidden = !record;
   if(!camp)return;
   refreshWorldUnlocks();
-  const target=regionDefinitions.find(zone=>!meta.regionClears[zone.id]);
-  const contract = app.state.quests.find(q => q.id === "kill-count");
-  document.getElementById("campObjective").textContent = contract && !contract.completed
-    ? `Cull the Verge · ${contract.progress}/${contract.target} foes`
-    : target ? "Next · Defeat " + target.boss : "Court summons · Open the Journal";
+  const selected = getRegionDefinition(world.selectedRegionId);
+  const localGoal = meta.regionClears[selected.id] ? `Hunt ${selected.boss} again` : `Boss on Level ${getRegionDepthCount(selected.id)}`;
+  document.getElementById("selectedPatrol").textContent = `Selected patrol · ${selected.name} · ${localGoal}`;
+  const tracked = upgradeGoalProgress();
+  document.getElementById("campObjective").textContent = tracked ? "Pinned · " + tracked.text : campaignObjective(app.state);
   const zones=document.getElementById("zoneChoices");
   zones.innerHTML=regionDefinitions.map(zone=>{
     const available=world.unlockedRegionIds.includes(zone.id)&&isRegionPlayable(zone.id);
     const selected=zone.id===world.selectedRegionId;
     return `<button type="button" data-zone="${zone.id}" aria-pressed="${selected}" ${available?"":"disabled"}>
-      <strong>${zone.name}</strong><small>${available?(selected?"✓ ":"")+areaEntryFee(zone.id)+" energy":zone.unlockRenown+" Renown"}</small></button>`;
+      <strong>${zone.name}</strong><small>${available?(selected?"✓ ":"")+entrySummary(zone.id):regionRequirement(zone, meta)}</small></button>`;
   }).join("");
   zones.querySelectorAll("[data-zone]").forEach(b=>b.onclick=()=>{
     selectRegion(b.dataset.zone);
@@ -1101,6 +1666,10 @@ const app = {
     newJourneyButton: document.getElementById("newJourneyButton"),
     replayButton: document.getElementById("replayButton"),
     openingWarning: document.getElementById("openingWarning"),
+    recoveryButton: document.getElementById("recoveryButton"),
+    recoveryDialog: document.getElementById("recoveryDialog"),
+    recoveryData: document.getElementById("recoveryData"),
+    replaceInfo: document.getElementById("replaceInfo"),
     titleButton: document.getElementById("titleButton"),
     prologue: document.getElementById("prologue"),
     chapterNumber: document.getElementById("chapterNumber"),
@@ -1138,6 +1707,8 @@ const app = {
     combatTip: document.getElementById("combatTip"),
     patrolHud: document.getElementById("patrolHud"),
     campSquad: document.getElementById("campSquad"),
+    campTraining: document.getElementById("campTraining"),
+    orderTip: document.getElementById("orderTip"),
     formationPanel: document.getElementById("formationPanel"),
     formationGroup: document.getElementById("formationGroup"),
     formationStatus: document.getElementById("formationStatus"),
@@ -1150,6 +1721,8 @@ const app = {
     patrolPartyStrip: document.getElementById("patrolPartyStrip"),
     combatHud: document.getElementById("combatHud"),
     partyRoster: document.getElementById("partyRoster"),
+    partyCombatDock: document.getElementById("partyCombatDock"),
+    threatLook: document.getElementById("threatLook"),
     enemyRoster: document.getElementById("enemyRoster"),
     bossWarning: document.getElementById("bossWarning"),
     partyCountLabel: document.getElementById("partyCountLabel"),
@@ -1157,6 +1730,7 @@ const app = {
     skillWarning: document.getElementById("skillWarning"),
     roundLabel: document.getElementById("roundLabel"),
     roundSummary: document.getElementById("roundSummary"),
+    renewFocus: document.getElementById("renewFocus"),
     lootReveal: document.getElementById("lootReveal"),
     lootTitle: document.getElementById("lootTitle"),
     lootSubtitle: document.getElementById("lootSubtitle"),
@@ -1173,6 +1747,7 @@ const app = {
     armorySet: document.getElementById("armorySet"),
     restMenu: document.getElementById("restMenu"),
     gearPreview: document.getElementById("gearPreview"),
+    gearHero: document.getElementById("gearHero"),
     comparePaths: document.getElementById("comparePaths"),
     pathPreview: document.getElementById("pathPreview"),
     pathTitle: document.getElementById("pathTitle"),
@@ -1214,6 +1789,11 @@ const app = {
     reportButton: document.getElementById("reportButton"),
     lastReport: document.getElementById("lastReport"),
     enemyForceLabel: document.getElementById("enemyForceLabel"),
+    turnStrip: document.getElementById("turnStrip"),
+    turnChips: document.getElementById("turnChips"),
+    nextActor: document.getElementById("nextActor"),
+    allFoes: document.getElementById("allFoes"),
+    skillSummary: document.getElementById("skillSummary"),
     runSummaryKicker: document.getElementById("runSummaryKicker"),
     runSummaryTitle: document.getElementById("runSummaryTitle"),
     runSummaryHint: document.getElementById("runSummaryHint"),
@@ -1259,12 +1839,35 @@ const app = {
   },
 };
 
-for (const button of [app.elements.packReadout, app.elements.trailMeter, app.elements.reportButton, app.elements.enemyForceLabel, app.elements.bossWarning, app.elements.skillWarning]) {
+// Extra-long warnings may still overflow at high text zoom. The squad
+// stays in view and the arrow points to the rest of the forecast.
+if (typeof ResizeObserver === "function") {
+  const field = app.canvas.closest(".scene-frame");
+  const dock = document.getElementById("partyCombatDock");
+  const updateScrollHint = () => {
+    const below = field.scrollHeight - field.clientHeight - field.scrollTop > 2;
+    dock.dataset.scroll = below ? "down" : field.scrollTop > 2 ? "up" : "";
+  };
+  const fieldSize = new ResizeObserver(updateScrollHint);
+  for (const node of [field, dock, app.elements.enemyStatusDock, field.querySelector(".round-banner")]) fieldSize.observe(node);
+  field.addEventListener("scroll", updateScrollHint, { passive: true });
+}
+
+for (const button of [app.elements.packReadout, app.elements.trailMeter, app.elements.reportButton, app.elements.enemyForceLabel, app.elements.bossWarning, app.elements.skillWarning, app.elements.allFoes, app.elements.turnStrip]) {
   button.addEventListener("click", () => {
     app.elements.packGroup.open = true;
-    app.elements.roundDetails.open = button === app.elements.enemyForceLabel || button === app.elements.bossWarning || button === app.elements.skillWarning;
+    const showList = button === app.elements.allFoes;
+    const showTurns = button === app.elements.turnStrip;
+    app.elements.roundDetails.open = showTurns || showList || button === app.elements.enemyForceLabel || button === app.elements.bossWarning || button === app.elements.skillWarning;
     activateProgressionTab("patrol", button, true);
     app.elements.sidebarDrawerContent.scrollTop = 0;
+    const inspect = button === app.elements.skillWarning ? "[data-caster]" :
+      button === app.elements.bossWarning ? "[data-boss-detail]" : showTurns ? ".initiative-line" : "";
+    if (showList || inspect) {
+      const list = app.elements.roundDetails.querySelector(inspect || ".forecast-list");
+      list?.focus({ preventScroll: true });
+      list?.scrollIntoView({ block: "start" });
+    }
     if (button === app.elements.trailMeter) {
       const trail = app.elements.patrolDetails.querySelector(".trail-breakdown");
       if (trail) {
@@ -1276,30 +1879,72 @@ for (const button of [app.elements.packReadout, app.elements.trailMeter, app.ele
   });
 }
 
-app.elements.comparePaths.addEventListener("click", comparePaths);
+
 app.elements.armorySet.addEventListener("click", () => {
   const { armorySet } = app.elements;
   armorySet.setAttribute("aria-pressed", String(armorySet.getAttribute("aria-pressed") !== "true"));
   drawArmory();
 });
+document.getElementById("dismissOrderTip").addEventListener("click", () => {
+  if (app.elements.orderTip.hidden) return;
+  app.elements.orderTip.hidden = true;
+  app.state.meta.orderTipDismissed = true;
+  persistProgress();
+  app.elements.partyRoster.querySelector("[data-actor]")?.focus({ preventScroll: true });
+});
+for (const id of ["smithSelect", "wearerSelect"]) {
+  document.getElementById(id).addEventListener("change", event => {
+    gearTarget = event.currentTarget.value;
+    if (id === "smithSelect") renderCrafting();
+    else { renderEquipment(); renderInventory(); }
+  });
+}
+app.elements.gearHero.addEventListener("change", renderGearComparison);
 app.elements.confirmEquip.addEventListener("click", () => {
   const { gearPreview, confirmEquip, inventoryPanel } = app.elements;
   if (!gearPreview.open || app.state.run.status !== "camp") return;
   gearPreview.close();
-  equipItem(confirmEquip.dataset.itemId);
+  gearTarget = app.elements.gearHero.value;
+  equipItem(confirmEquip.dataset.itemId, gearTarget);
   restoreActionFocus(inventoryPanel, { action: "previewGear" });
 });
 
+document.getElementById("readCourtRecord").addEventListener("click", (event) => {
+  const record = firstClearRecord(app.state);
+  if (!record) return;
+  activateProgressionTab("quests", event.currentTarget, true);
+  document.getElementById("questGroup").open = true;
+  document.getElementById("royalWarrant").open = true;
+  const entry = document.getElementById(`court-${record.zone}`);
+  entry.focus({ preventScroll: true });
+  entry.scrollIntoView({ block: "start" });
+});
+
+document.getElementById("clearGoal").addEventListener("click", () => {
+  if (app.state.run.status !== "camp") return;
+  delete app.state.meta.upgradeGoal;
+  saveAndRender();
+});
 app.elements.campNext.addEventListener("click", () => {
   const next = getCampOpportunity();
   if (!next) return;
+  if (next.choice) return openTrainingChoice(next.choice, app.elements.campNext);
+  if (next.heroId) gearTarget = next.heroId;
+  if (next.tab === "forge") {
+    document.getElementById("recipeSlot").value = "all";
+    document.getElementById("readyRecipes").checked = false;
+    forgeList = null;
+  }
   const group = document.getElementById(next.group);
   if (next.group === "gearGroup") inventorySlotFilter = "all";
   group.open = true;
+  if (next.openBoard) document.getElementById("questBoard").open = true;
   activateProgressionTab(next.tab, app.elements.campNext, true);
-  const target = next.target ? group.querySelector(next.target) : group.querySelector("summary");
-  target?.focus({ preventScroll: true });
-  (target?.closest(".list-item") || group).scrollIntoView({ block: "start" });
+  const target = next.target && group.querySelector(next.target) || group.querySelector("summary");
+  const row = target?.closest(".list-item, .improvement, .contract-row");
+  const focus = target?.disabled ? row?.querySelector("[data-pin]") : target;
+  focus?.focus({ preventScroll: true });
+  (row || target || group).scrollIntoView?.({ block: "center" });
   if (next.previewId) previewGear(next.previewId);
 });
 
@@ -1310,11 +1955,59 @@ document.querySelectorAll("[data-jump]").forEach(button=>button.addEventListener
   group.scrollIntoView({block:"start"});
 }));
 document.querySelectorAll("[data-building]").forEach(b=>b.addEventListener("click",()=>enterBuilding(b)));
-for(const id of ["recipeSlot","readyRecipes"])document.getElementById(id).addEventListener("change",renderCrafting);
+for (const id of ["recipeSlot", "readyRecipes"]) document.getElementById(id).addEventListener("change", () => {
+  forgeList = null;
+  renderCrafting();
+});
+document.getElementById("forgeGroup").addEventListener("toggle", event => {
+  if (!event.currentTarget.open) forgeList = null;
+  else renderCrafting();
+});
 app.elements.setupButton.addEventListener("click", () => {
   document.getElementById("patrolSetup").open = true;
   activateProgressionTab("forge", app.elements.setupButton, true);
   app.elements.sidebarDrawerContent.scrollTop = 0;
+});
+document.getElementById("lessonPrev").addEventListener("click", () => setCombatLesson(Math.max(0,lessonIndex-1)));
+document.getElementById("lessonNext").addEventListener("click", () => setCombatLesson(lessonIndex+1));
+document.getElementById("lessonSkip").addEventListener("click", () => setCombatLesson(combatLessons.length));
+document.getElementById("lessonReplay").addEventListener("click", () => { setCombatLesson(0); document.getElementById("lessonNext").focus(); });
+document.getElementById("lossReport").addEventListener("cancel", e=>e.preventDefault());
+document.addEventListener("pointerdown", e=>{ if(!e.target.closest?.(".hint-trigger, #patrolHint")) hidePatrolHint(); });
+document.getElementById("patrolHint").addEventListener("click", hidePatrolHint);
+// Touch browsers can redirect a tap inside a help button to a larger nearby
+// action. Inspect the original contact before the browser moves the click.
+// Wait for release so dragging to scroll remains possible.
+let redirectedHelp = null;
+app.elements.actionButtons.addEventListener("touchstart", event => {
+  redirectedHelp = null;
+  if (event.touches.length !== 1) return;
+  const {clientX, clientY} = event.touches[0];
+  const info = document.elementFromPoint(clientX, clientY)?.closest(".hint-trigger");
+  if (info && !info.contains(event.target)) redirectedHelp = info;
+}, {passive:true});
+app.elements.actionButtons.addEventListener("touchcancel", () => { redirectedHelp = null; });
+app.elements.actionButtons.addEventListener("touchend", event => {
+  const info = redirectedHelp;
+  redirectedHelp = null;
+  if (!info) return;
+  event.preventDefault();
+  const {clientX, clientY} = event.changedTouches[0];
+  if (info.contains(document.elementFromPoint(clientX, clientY))) info.click();
+}, {passive:false});
+// Tabbing to off-screen help scrolls the page after focus. Keep the tip by its trigger.
+document.addEventListener("scroll", () => {
+  if (patrolHintAnchor?.matches(":focus-visible")) positionPatrolHint();
+  else if (patrolHintAnchor) hidePatrolHint();
+}, true);
+document.addEventListener("keydown", e=>{ if(e.key==="Escape") hidePatrolHint(); });
+document.getElementById("dismissCampGuide").addEventListener("click", () => {
+  document.getElementById("campGuide").hidden = true;
+  document.getElementById("tab-quests")?.focus();
+});
+document.getElementById("guideJournal").addEventListener("click", () => {
+  document.getElementById("campGuide").hidden = true;
+  document.getElementById("tab-quests")?.click();
 });
 document.getElementById("ledgerOpen").addEventListener("click",openBattleLedger);
 document.getElementById("clearLogButton").addEventListener("click", () => {
@@ -1351,19 +2044,21 @@ startSceneAnimation();
 globalThis.setInterval?.(updateQuestClock, 1000);
 document.addEventListener("visibilitychange", updateQuestClock);
 document.addEventListener("visibilitychange", () => {
-  if (document.hidden) stopAutoBattle();
+  if (document.hidden) { stopAutoBattle(true, "Auto paused · Page hidden"); stopLoanAuto(); }
 });
-globalThis.addEventListener?.("pagehide", () => stopAutoBattle());
+globalThis.addEventListener?.("pagehide", () => stopAutoBattle(true, "Auto paused · Page hidden"));
 
-function createDefaultState() {
+// Saved Companies begin immediately after signing their first contract.
+function createDefaultState(founder = defaultLeaderId) {
+  if (!partyRoleById.has(founder)) throw new Error("Unknown first hire");
   const baseWeapon = createItem("rustblade");
   const baseArmor = createItem("brigandine");
   const baseTrinket = createItem("lucky-charm");
-  return {
+  const fresh = {
     schemaVersion: SAVE_SCHEMA_VERSION,
     meta: {
-      totalGold: 30,
-      upgrades: {},
+      totalGold: FOUNDING_GOLD - CONTRACT_PRICE,
+      upgrades: { secondBunk: false, thirdBunk: false, fourthBunk: false },
       questEnergy: QUEST_ENERGY_CAP,
       questTick: Date.now(),
       totalXp: 0,
@@ -1384,8 +2079,8 @@ function createDefaultState() {
     },
     player: {
       names: {}, banners: {},
-      leaderId: defaultLeaderId,
-      name: partyRoleById.get(defaultLeaderId).name,
+      leaderId: founder,
+      name: partyRoleById.get(founder).name,
       level: 1,
       xp: 0,
       talentPoints: 0,
@@ -1399,12 +2094,14 @@ function createDefaultState() {
       hp: 66,
       maxHp: 66,
       potions: 2,
-      partySize: MAX_PARTY_MEMBERS,
-      partyIds: [...defaultPartyIds],
+      partySize: STARTING_PARTY_SIZE,
+      partyIds: [founder],
+      ownedHeroIds: [founder],
       appearances: normalizeRoleSelections(null, appearanceOptions),
       fieldKits: normalizeFieldKits(),
       specializations: normalizeSpecializations(),
-      equippedAbilities: ["shield-bash"],
+      equippedAbilities: ["berserk"],
+      training: {}, legacyPaths: false,
       equipment: {
         weapon: baseWeapon,
         armor: baseArmor,
@@ -1428,10 +2125,12 @@ function createDefaultState() {
     campReport: "",
     campHeadline: "",
     log: [
-      "The squad gathers at camp. A frontier patrol waits beyond the gate.",
-      "Tip: Exit after a rich win or when the squad's yellow HP bars run low. Greed is expensive here.",
+      "Your first hire is ready at the gate.",
+      "Use Exit Patrol between fights to bring home your pack and keep your bonus XP.",
     ],
   };
+  personalGear(fresh.player);
+  return fresh;
 }
 
 function createCampState() {
@@ -1449,10 +2148,14 @@ function createCampState() {
     currentEnemies: [],
     party: [],
     patrolSteps: 0,
+    patrolWins: 0,
+    scavenging: false,
+    wellRested: 0,
     xpEvents: 0,
     depthXp: 0,
     floorPatrols: 0,
     floorVictories: 0,
+    floorScavenges: 0,
     huntMaterial: null,
     glassWager: null,
     stepsSinceEncounter: 0,
@@ -1468,6 +2171,7 @@ function createCampState() {
     turn: 1,
     doctrineIndex: 0,
     bossRewardGranted: false,
+    pendingClears: 0,
     kills: 0,
     boons: [],
     playerStatuses: [],
@@ -1479,16 +2183,16 @@ function createCampState() {
     regionalState: {},
     lastPlayerAction: null,
     lastDamageSource: null,
-    lastOutcome: "No active run.",
+    lastOutcome: "Your squad is at camp.",
   };
 }
 
-function normalizePartyIds(ids, leaderId = defaultLeaderId, capacity = MAX_PARTY_MEMBERS) {
+function normalizePartyIds(ids, leaderId = defaultLeaderId, capacity = STARTING_PARTY_SIZE) {
   const party = new Set([partyRoleById.has(leaderId) ? leaderId : defaultLeaderId]);
   if (Array.isArray(ids)) {
     for (const id of ids) {
+      if (party.size >= capacity) break;
       if (partyRoleById.has(id)) party.add(id);
-      if (party.size === capacity) break;
     }
   }
   // Keep a complete formation even when an older save deploys fewer members.
@@ -1519,17 +2223,110 @@ function hasCombatKit(roleId) {
   return Boolean(combatKit && app.state.player.fieldKits?.[roleId] === combatKit.id);
 }
 
+// Schema 7 extension. Keep the original three instances (including any paid
+// reforge) with their first owner. Changing leader never transfers equipment.
+// Legacy and prepared inputs split on load or the first equipment edit.
+function equipmentForHero(player, id = player.leaderId) {
+  return player.equipmentByHero?.[id] ?? player.equipment;
+}
+
+function personalGear(player) {
+  const owner = player.equipmentOwnerId ?? player.leaderId;
+  if (!partyRoleById.has(owner)) throw new Error("The save lists an unknown owner for this gear.");
+  const saved = player.equipmentByHero;
+  const legacy = !saved && !player.equipmentOwnerId;
+  const existing = new Set([...player.partyIds, player.benchedFifth]);
+  if (!legacy && (!saved || !player.equipmentOwnerId || Object.keys(saved).some(id => !partyRoleById.has(id) || id === owner))) {
+    throw new Error("This gear belongs to another hero. Keep a copy of the original save.");
+  }
+  const starter = { weapon:"rustblade", armor:"brigandine", trinket:"lucky-charm" };
+  const sets = {};
+  for (const id of partyRoleById.keys()) {
+    const slots = id === owner ? player.equipment : (sets[id] = {});
+    for (const slot of equipmentSlots) {
+      let item = slots[slot];
+      if (id !== owner) {
+        if (legacy) {
+          const original = player.equipment[slot];
+          // Inherited quality retains traits and set thresholds. It creates
+          // no second salvage payout or duplicate paid reforge choice.
+          item = existing.has(id)
+            ? buildItemInstance(lootTable.find(t => t.id === original.id),
+                "legacy-" + id + "-" + slot, original.affixIds, original.itemLevel)
+            : createItem(starter[slot]);
+          item.inherited = true;
+        } else {
+          item = normalizeItem(saved?.[id]?.[slot], slot);
+        }
+      }
+      if (!item || (item.ownerId && item.ownerId !== id)) throw new Error("This hero’s equipment doesn’t match the save.");
+      item.ownerId = id;
+      slots[slot] = item;
+    }
+  }
+  player.equipmentOwnerId = owner;
+  player.equipmentByHero = sets;
+}
+
+function gearRecipients(player = app.state.player) {
+  return player.partyIds.slice(0, player.partySize).filter(id => partyRoleById.has(id));
+}
+
+function canWear(item, id, player = app.state.player) {
+  return !!item && gearRecipients(player).includes(id) && (!item.ownerId || item.ownerId === id)
+    && lootTable.some(t => t.id === item.id && t.slot === item.slot);
+}
+
+function selectedWearer(player = app.state.player) {
+  return gearRecipients(player).includes(gearTarget) ? gearTarget : player.leaderId;
+}
+
+function wearerOptions(ids, player) {
+  return ids.map(id =>
+    `<option value="${id}">${escapeHtml(rosterName(id, player))} · ${heroClassName(id)}</option>`).join("");
+}
+
+function renderWearerSelect(element, player) {
+  const control = document.getElementById(element);
+  control.innerHTML = wearerOptions(gearRecipients(player), player);
+  control.value = selectedWearer(player);
+  return selectedWearer(player);
+}
+
+function previewEquipment(player, id, equipment) {
+  return { ...player, equipmentByHero: { ...player.equipmentByHero, [id]: equipment } };
+}
+
+function withGear(player, id, item) {
+  return previewEquipment(player, id, { ...equipmentForHero(player, id), [item.slot]: item });
+}
+
+function checkItemOwners(state) {
+  const {player, run} = state;
+  const seen = new Set();
+  const check = (item, id) => {
+    if (!item || seen.has(item.instanceId) || (item.ownerId && (!partyRoleById.has(item.ownerId) ||
+        (id && item.ownerId !== id)))) throw new Error("An item appears twice or has the wrong owner. The original save is unchanged.");
+    seen.add(item.instanceId);
+  };
+  for (const slot of equipmentSlots) check(player.equipment[slot], player.equipmentOwnerId);
+  for (const [id, slots] of Object.entries(player.equipmentByHero || {})) {
+    for (const slot of equipmentSlots) check(slots[slot], id);
+  }
+  for (const item of [...player.inventory, ...run.pendingItems]) check(item);
+}
+
 function createPatrolParty(player = app.state.player, savedParty = null) {
-  const derived = calculateDerivedStats(player);
-  const setBonuses = getEquipmentSetBonuses(player);
   const savedById = new Map();
   for (const saved of Array.isArray(savedParty) ? savedParty : []) {
     if (partyRoleById.has(saved?.id) && !savedById.has(saved.id)) savedById.set(saved.id, saved);
   }
-  const activeSize = clamp(toSafeInteger(player.partySize, MAX_PARTY_MEMBERS), 1, 5);
-  return normalizePartyIds(player.partyIds, player.leaderId, Math.max(4,activeSize)).slice(0, activeSize).map((id, index) => {
+  const activeSize = clamp(toSafeInteger(player.partySize, STARTING_PARTY_SIZE), 1, MAX_PARTY_MEMBERS);
+  return normalizePartyIds(player.partyIds, player.leaderId, activeSize).map((id, index) => {
     const template = partyRoleById.get(id);
     const saved = savedById.get(id);
+    const derived = calculateDerivedStats(player, id);
+    const setBonuses = getEquipmentSetBonuses(player, id);
     const maxHp = Math.max(18, Math.round(derived.maxHp * template.hpScale));
     const shieldTalentMultiplier = 1 + (player.talents.warden || 0) * 0.08;
     const maxShield = Math.max(8, Math.round((derived.vitality * 1.35 + player.level * 2 + 8) * template.shieldScale * shieldTalentMultiplier));
@@ -1540,7 +2337,7 @@ function createPatrolParty(player = app.state.player, savedParty = null) {
         : 1;
     const attackMin = Math.max(2, Math.round(derived.attackMin * template.attackScale));
     const attackMax = Math.max(attackMin + 1, Math.round(derived.attackMax * template.attackScale));
-    return {
+    return trainMember({
       id: template.id,
       name: rosterName(id, player),
       role: template.role,
@@ -1562,7 +2359,7 @@ function createPatrolParty(player = app.state.player, savedParty = null) {
       healingBonus: (player.talents["field-medicine"] || 0) * 0.05 + (setBonuses.potionHeal || 0) / 100 + derived.intelligence * 0.01,
       shieldBonus: (player.talents.warden || 0) * 0.08,
       skillPower: 1 + derived.intelligence * 0.015,
-    };
+    },player,saved);
   });
 }
 
@@ -1572,6 +2369,8 @@ function normalizePatrolEnemies(value, floor, run) {
   }
   const bossFloor = getRegionDepthCount(run.regionId);
   const allowedTemplates = [
+    ...(run.regionId === caveGoblin.regionId && caveGoblin.depths.includes(floor) &&
+        run.eventsResolved?.includes("boulder-cave") ? [caveGoblin] : []),
     ...getEnemyTemplatesForDepth(run.regionId, floor),
     ...(formationPools[run.regionId]?.[floor - 1] || []),
     ...(floor === bossFloor
@@ -1661,7 +2460,7 @@ function reconcileDerivedAchievementState(state) {
   if (migratedRenown > 0) {
     state.meta.renown += migratedRenown;
     state.world.unlockedRegionIds = regionDefinitions
-      .filter((region) => state.meta.renown >= (region.unlockRenown || 0))
+      .filter((region) => regionEarned(region, state.meta))
       .map((region) => region.id);
     normalizeWorldSelections(state);
     const notice = `Verified Codex milestones granted ${migratedRenown} missing Renown.`;
@@ -1717,34 +2516,75 @@ function createQuestState() {
   }));
 }
 
-function loadState() {
-  let raw = null;
+function protectOriginal(raw, reason) {
+  protectedSave = raw;
+  storageUnavailable = true;
+  let verified = false;
   try {
-    raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) {
-      return createDefaultState();
-    }
+    // A previous recovery copy may be the only surviving copy of another Company.
+    if (localStorage.getItem(CORRUPT_SAVE_KEY) === null) localStorage.setItem(CORRUPT_SAVE_KEY, raw);
+    verified = localStorage.getItem(CORRUPT_SAVE_KEY) === raw;
+    if (verified) recoveryCopy = raw;
+  } catch {
+    // The original remains available for manual recovery even with a full quota.
+  }
+  startupSaveNotice = reason + (verified
+    ? " Backup verified. Copy the original before replacing it."
+    : " No verified backup. Copy the original before replacing it.");
+}
+
+function loadState() {
+  hasJourney = storageUnavailable = false;
+  startupSaveNotice = "";
+  protectedSave = recoveryCopy = null;
+  focusTarget = null;
+  focusBasics = false;
+  pinnedEnemy = null;
+  try {
+    lastStoredSave = localStorage.getItem(STORAGE_KEY);
+  } catch {
+    lastStoredSave = undefined;
+    storageUnavailable = true;
+    startupSaveNotice = "Browser storage is unavailable. Export your progress in Options before leaving.";
+    return createDefaultState();
+  }
+  try { recoveryCopy = localStorage.getItem(CORRUPT_SAVE_KEY); } catch { /* Optional secondary slot. */ }
+  const raw = lastStoredSave;
+  if (raw === null) return createDefaultState();
+  let reason = "This save could not be read.";
+  try {
     if (raw.length > MAX_SAVE_CHARACTERS) {
-      throw new Error("Stored save exceeds the supported size limit.");
+      reason = "This save exceeds the limit of 2,000,000 characters.";
+      throw new Error(reason);
     }
-    const state = migrateState(JSON.parse(raw));
-    hasJourney = true;
-    if (!startupSaveNotice) {
-      startupSaveNotice = "Save loaded and verified.";
+    const data = JSON.parse(raw);
+    if (data?.schemaVersion > SAVE_SCHEMA_VERSION) {
+      reason = "This save needs a newer game version.";
+      throw new Error(reason);
     }
-    return state;
-  } catch (error) {
-    try {
-      if (raw) {
-        localStorage.setItem(CORRUPT_SAVE_KEY, raw);
+    // Older builds could omit some sections. Never accept an unrelated JSON object.
+    if (!["player", "run", "meta", "world"].some(key => data?.[key] && typeof data[key] === "object" &&
+        !Array.isArray(data[key]) && Object.keys(data[key]).length)) {
+      throw new Error("Incomplete save.");
+    }
+    if (data.schemaVersion >= 6) {
+      try {
+        validateImportedSaveShape(data);
+      } catch {
+        // Salvage readable history in memory, but never offer Continue on a
+        // reconstructed Company or commit its defaults over the original.
+        const partial = migrateState(data);
+        protectOriginal(raw, "This save is incomplete.");
+        return partial;
       }
-    } catch (backupError) {
-      // The fresh save below remains playable even when browser storage is unavailable.
     }
-    storageUnavailable = !raw;
-    startupSaveNotice = raw
-      ? "The previous save could not be read. A backup was kept and a fresh save was started."
-      : "Browser storage is unavailable. A temporary fresh save was started; use Export before leaving.";
+    const state = migrateState(data);
+    restoreFocus(state.run);
+    hasJourney = true;
+    startupSaveNotice ||= "Save loaded and verified.";
+    return state;
+  } catch {
+    protectOriginal(raw, reason);
     return createDefaultState();
   }
 }
@@ -1754,7 +2594,8 @@ function migrateState(input) {
     throw new Error("Save data must be an object.");
   }
   const state = input;
-  const sourceVersion = Number.isInteger(state.schemaVersion) ? state.schemaVersion : 1;
+  const sourceVersion = state.schemaVersion === undefined ? 1 : state.schemaVersion;
+  if (!Number.isSafeInteger(sourceVersion) || sourceVersion < 1) throw new Error("Invalid save schema.");
   if (sourceVersion > SAVE_SCHEMA_VERSION) {
     throw new Error(`This save requires schema ${sourceVersion}; this build supports schema ${SAVE_SCHEMA_VERSION}.`);
   }
@@ -1784,10 +2625,29 @@ function hydrateState(state, sourceVersion = SAVE_SCHEMA_VERSION) {
   state.schemaVersion = SAVE_SCHEMA_VERSION;
   state.battleHistory=cleanBattleHistory(state.battleHistory);
   const legacyScore = state.meta?.totalXp == null;
+  // Inspect the raw save before the current starter flags are merged.
+  const upgrades = state.meta?.upgrades ?? {};
+  // Pre-contract Companies could freely recruit all eight roles. Recognize them
+  // only when both contract-era fields are absent.
+  const oldRoster = !Object.hasOwn(upgrades, "secondBunk") && !Object.hasOwn(state.player || {}, "ownedHeroIds") &&
+    (sourceVersion < 7 || state.player?.partySize !== 1);
+  const owned = oldRoster ? [...partyRoleById.keys()] : state.player?.ownedHeroIds;
+  if (!Array.isArray(owned) || !owned.length || owned.length !== new Set(owned).size ||
+      !owned.every(id => partyRoleById.has(id))) throw new Error("Invalid or missing hired heroes");
+  const oldBarracks = !Object.hasOwn(upgrades, "thirdBunk") && !Object.hasOwn(upgrades, "fourthBunk") &&
+    (sourceVersion < 7 || [4,5].includes(state.player?.partySize));
   state.meta = { ...fallback.meta, ...(state.meta || {}) };
-  state.meta.upgrades=Object.fromEntries(Object.keys(campImprovements).filter(k=>state.meta.upgrades?.[k]===true).map(k=>[k,true]));
+  state.meta.upgrades=Object.fromEntries(Object.keys(campImprovements).map(k=>[k,upgrades[k]===true]));
+  state.meta.upgrades.secondBunk = oldRoster || upgrades.secondBunk === true;
+  state.meta.upgrades.thirdBunk = state.meta.upgrades.secondBunk && ((oldRoster && oldBarracks) || upgrades.thirdBunk === true);
+  state.meta.upgrades.fourthBunk = state.meta.upgrades.thirdBunk && (oldBarracks || upgrades.fourthBunk === true);
+  state.meta.upgrades.company &&= state.meta.upgrades.fourthBunk;
   state.meta.questEnergy = clamp(toSafeInteger(state.meta.questEnergy, QUEST_ENERGY_CAP), 0, energyLimit(state.meta));
   state.meta.questTick = Math.max(0, toSafeInteger(state.meta.questTick, Date.now()));
+  // A save from a different clock must not freeze recovery for days. Keep
+  // small live clock reversals from paying the same interval twice.
+  const rechargeWindow = energyLimit(state.meta) * regenInterval(state.meta);
+  if (state.meta.questTick > Date.now() + rechargeWindow) state.meta.questTick = Date.now();
   refreshQuestEnergy(state.meta);
   state.meta.totalGold = Math.max(0, toSafeInteger(state.meta.totalGold, fallback.meta.totalGold));
   state.meta.bestFloor = clamp(toSafeInteger(state.meta.bestFloor, 0), 0, getMaxRegionDepth());
@@ -1799,10 +2659,29 @@ function hydrateState(state, sourceVersion = SAVE_SCHEMA_VERSION) {
   state.meta.regionClears = Object.fromEntries(
     regionDefinitions.map((region) => [region.id, Math.max(0, toSafeInteger(state.meta.regionClears?.[region.id], 0))])
   );
+  if (state.meta.testimonyRead !== true || !courtRecords.every(({zone}) => state.meta.regionClears[zone])) {
+    delete state.meta.testimonyRead;
+  }
+  const best = state.meta.archiveBest;
+  if (!state.meta.testimonyRead || !validHuntScore(best)) delete state.meta.archiveBest;
+  else state.meta.archiveBest = {groups:best.groups, xp:best.xp, spent:best.spent};
+  const last = state.meta.lastPatrol;
+  if (last && regionDefinitions.some(r=>r.id===last.regionId) &&
+      ["Exit","Victory","Run","Defeat"].includes(last.result) &&
+      [last.wins,last.depth,last.size,last.spent,last.xp].every(n=>Number.isSafeInteger(n) && n>=0) &&
+      last.size>=1 && last.size<=MAX_PARTY_MEMBERS && last.depth>=1 && last.depth<=getRegionDepthCount(last.regionId)) {
+    const {regionId,result,wins,depth,size,spent,xp}=last;
+    state.meta.lastPatrol={regionId,result,wins,depth,size,spent,xp};
+  } else delete state.meta.lastPatrol;
   state.meta.regionBestDepths = Object.fromEntries(
     regionDefinitions.map((region) => [region.id, clamp(toSafeInteger(state.meta.regionBestDepths?.[region.id], 0), 0, getRegionDepthCount(region.id))])
   );
   const savedName = state.player?.name;
+  const legacyPaths = sourceVersion < 7 && !!state.player?.specializations;
+  // Hydrate personal equipment only from the incoming save. Legacy shared gear
+  // must not inherit a newly created Company's defaults before conversion.
+  delete fallback.player.equipmentByHero;
+  delete fallback.player.equipmentOwnerId;
   state.player = { ...fallback.player, ...(state.player || {}) };
   state.player.baseStats = { ...fallback.player.baseStats, ...(state.player.baseStats || {}) };
   state.player.talents = { ...fallback.player.talents, ...(state.player.talents || {}) };
@@ -1829,18 +2708,32 @@ function hydrateState(state, sourceVersion = SAVE_SCHEMA_VERSION) {
     state.player.talents[talent.id] = clamp(toSafeInteger(state.player.talents[talent.id], 0), 0, talent.maxRank);
   });
   equipmentSlots.forEach((slot) => {
-    state.player.equipment[slot] = normalizeItem(state.player.equipment[slot], slot) || fallback.player.equipment[slot];
+    const item = normalizeItem(state.player.equipment[slot], slot);
+    if (!item && state.player.equipmentOwnerId) throw new Error("The game couldn’t read this hero’s equipment.");
+    state.player.equipment[slot] = item || fallback.player.equipment[slot];
   });
   state.player.inventory = state.player.inventory
     .slice(0, MAX_INVENTORY_ITEMS)
     .map((item) => normalizeItem(item))
     .filter(Boolean);
   state.player.potions = clamp(toSafeInteger(state.player.potions, 2), 0, 2);
-  state.player.partySize = clamp(toSafeInteger(state.player.partySize, MAX_PARTY_MEMBERS), 1, state.meta.upgrades.company ? 5 : 4);
-  state.player.partyIds = normalizePartyIds(state.player.partyIds, state.player.leaderId, Math.max(4,state.player.partySize));
+  const capacity = partyCapacity(state.meta);
+  const p = state.player;
+  p.ownedHeroIds = [...owned];
+  if (capacity === 1 && p.ownedHeroIds.length !== 1) throw new Error("Invalid solo contracts");
+  if (oldRoster) {
+    p.partySize = capacity === 5 && p.partySize === 4 ? 4 : capacity;
+    p.partyIds = normalizePartyIds(p.partyIds, p.leaderId, p.partySize);
+  } else if (!validPatrolParty(p.partyIds, p, state.meta) || p.partySize !== p.partyIds.length || p.leaderId !== p.partyIds[0]) {
+    throw new Error("Invalid patrol formation");
+  }
+  personalGear(p);
+  delete p.benchedFifth;
   state.player.appearances = normalizeRoleSelections(state.player.appearances, appearanceOptions);
   state.player.fieldKits = normalizeFieldKits(state.player.fieldKits);
   state.player.specializations = normalizeSpecializations(state.player.specializations);
+  state.player.legacyPaths = legacyPaths || state.player.legacyPaths===true;
+  state.player.training = Object.fromEntries(partyRoleTemplates.map(({id})=>[id,heroBuild(id,state.player)]));
   const savedTechniques = Array.isArray(state.player.equippedAbilities)
     ? state.player.equippedAbilities : fallback.player.equippedAbilities;
   state.player.equippedAbilities = [...new Set(savedTechniques)]
@@ -1871,7 +2764,7 @@ function hydrateState(state, sourceVersion = SAVE_SCHEMA_VERSION) {
   state.world.unlockedRegionIds = Array.isArray(state.world.unlockedRegionIds)
     ? [...new Set(state.world.unlockedRegionIds)].filter((id) => {
         const region = getRegionDefinition(id);
-        return validRegionIds.has(id) && state.meta.renown >= (region?.unlockRenown || 0);
+        return validRegionIds.has(id) && regionEarned(region, state.meta);
       })
     : [...fallback.world.unlockedRegionIds];
   if (!state.world.unlockedRegionIds.includes("verdant-woods")) {
@@ -1885,7 +2778,7 @@ function hydrateState(state, sourceVersion = SAVE_SCHEMA_VERSION) {
   state.world.bankedItemIds = normalizeStringIdList(state.world.bankedItemIds, validItemIds.size)
     .filter((id) => validItemIds.has(id));
   const campItemIds = [
-    ...equipmentSlots.map((slot) => state.player.equipment[slot]?.id),
+    ...[...partyRoleById.keys()].flatMap(id => equipmentSlots.map(slot => equipmentForHero(state.player, id)[slot].id)),
     ...state.player.inventory.map((item) => item.id),
   ].filter((id) => validItemIds.has(id));
   state.world.bankedItemIds = [...new Set([...state.world.bankedItemIds, ...campItemIds])];
@@ -1922,6 +2815,13 @@ function hydrateState(state, sourceVersion = SAVE_SCHEMA_VERSION) {
   state.run.pendingMaterials = normalizeMaterialMap(state.run.pendingMaterials, createCampState().pendingMaterials);
   state.run.floor = clamp(toSafeInteger(state.run.floor, 0), 0, getMaxRegionDepth());
   state.run.pendingGold = Math.max(0, toSafeInteger(state.run.pendingGold, 0));
+  // Receipt metadata never grants rewards. Only restore known sources.
+  const sources = state.run.renownSources;
+  state.run.renownSources = {};
+  for (const { id } of [...achievementDefinitions, ...expeditionEventDefinitions]) {
+    const amount = clamp(toSafeInteger(sources?.[id], 0), 0, 9999);
+    if (amount) state.run.renownSources[id] = amount;
+  }
   // Keep historical account records, but never carry a retired tier into combat.
   delete state.world.selectedAscensionLevel;
   delete state.run.ascensionLevel;
@@ -1929,10 +2829,23 @@ function hydrateState(state, sourceVersion = SAVE_SCHEMA_VERSION) {
   state.run.pendingItems = Array.isArray(state.run.pendingItems)
     ? state.run.pendingItems.slice(0, MAX_PENDING_ITEMS).map((item) => normalizeItem(item)).filter(Boolean)
     : [];
+  checkItemOwners(state);
   state.run.kills = Math.max(0, toSafeInteger(state.run.kills, 0));
   state.run.patrolSteps = Math.max(0, toSafeInteger(state.run.patrolSteps, 0));
   state.run.floorPatrols = Math.max(0, toSafeInteger(state.run.floorPatrols, 0));
   state.run.floorVictories = Math.max(0, toSafeInteger(state.run.floorVictories, 0));
+  state.run.floorScavenges = clamp(toSafeInteger(state.run.floorScavenges, 0), 0, state.run.floorVictories);
+  state.run.patrolWins = Math.max(state.run.floorVictories, toSafeInteger(state.run.patrolWins, 0));
+  if (state.run.status === "dead" && state.run.lossRecord && typeof state.run.lossRecord === "object") {
+    const record = state.run.lossRecord;
+    state.run.lossRecord = Object.fromEntries([
+      ...["cause","saved","lost"].map(key=>[key,typeof record[key]==="string" ? record[key].slice(0,600) : "Unknown"]),
+      ...["xp","slain","fights","bonus","evidence"].map(key=>[key,Math.max(0,toSafeInteger(record[key],0))])
+    ]);
+  } else delete state.run.lossRecord;
+  state.run.wellRested = clamp(toSafeInteger(state.run.wellRested, 0), 0, supplyRules.duration);
+  state.run.scavenging = state.run.scavenging === true && state.run.floor < getRegionDepthCount(state.run.regionId)
+    && (state.run.status === "combat" || (state.run.status === "event" && state.run.currentEvent?.id === "scout-tracks"));
   state.run.stepsSinceEncounter = Math.max(0, toSafeInteger(state.run.stepsSinceEncounter, 0));
   state.run.recoveryKits = clamp(toSafeInteger(state.run.recoveryKits, supplyLimit(state.meta)), 0, supplyLimit(state.meta));
   state.run.focus = clamp(toSafeInteger(state.run.focus, 1), 0, MAX_FOCUS);
@@ -1965,7 +2878,16 @@ function hydrateState(state, sourceVersion = SAVE_SCHEMA_VERSION) {
   );
   state.run.bossRewardGranted = Boolean(state.run.bossRewardGranted);
   state.run.bossDefeated = Boolean(state.run.bossDefeated);
+  // A completed encounter is counted separately until the player chooses to stay.
+  state.run.pendingClears = state.run.floor >= getRegionDepthCount(state.run.regionId) - 1 &&
+    !["dead", "camp"].includes(state.run.status)
+    ? clamp(toSafeInteger(state.run.pendingClears, 0), 0, Math.min(state.run.patrolWins, state.run.kills))
+    : 0;
   state.run.party = createPatrolParty(state.player, state.run.party);
+  state.run.peakLevel = clamp(toSafeInteger(state.run.peakLevel, state.run.floor), state.run.floor, getRegionDepthCount(state.run.regionId));
+  if (state.run.pendingClears) state.run.peakLevel = getRegionDepthCount(state.run.regionId);
+  state.run.archiveAttempt = state.run.archiveAttempt === true && state.meta.testimonyRead === true &&
+    state.run.regionId === "astral-archive" && state.run.status !== "camp";
   state.run.restSpent = Math.max(0, toSafeInteger(state.run.restSpent, 0));
   const validPreparation = p => p?.kind === "long" &&
     state.run.party.some(h => h.id === p.role) ? { kind: p.kind, role: p.role } : null;
@@ -1975,10 +2897,12 @@ function hydrateState(state, sourceVersion = SAVE_SCHEMA_VERSION) {
   state.run.partyPower = state.run.status === "camp" ? 0 : partyPower(state.run.party);
   const formations = enemyParties[state.run.regionId]?.[state.run.floor - 1];
   const glass = isGlassHuntFloor(state.run) && state.run.enemyParty === glassHunt.name && state.run.huntMaterial === "sunshard";
-  if (state.run.status !== "combat" || (!glass && !formations?.some(row => row.name === state.run.enemyParty))) {
+  const cave = state.run.enemyParty === caveGuard.name && state.run.eventsResolved.includes("boulder-cave");
+  if (state.run.status !== "combat" || (!glass && !cave && !formations?.some(row => row.name === state.run.enemyParty))) {
     state.run.enemyParty = null;
   }
-  state.run.currentEvent = normalizeExpeditionEvent(state.run.currentEvent, state.run, state.player);
+  restoreMissions(state);
+  state.run.currentEvent = normalizeExpeditionEvent(state.run.currentEvent, state.run, state.player, state.meta);
   state.run.currentEnemies = normalizePatrolEnemies(state.run.currentEnemies, state.run.floor, state.run);
   // Only the current offer can resolve. Translate pre-tablet Hunts already in combat.
   const hunt = huntForLevel(state.run);
@@ -1987,12 +2911,13 @@ function hydrateState(state, sourceVersion = SAVE_SCHEMA_VERSION) {
   state.run.huntMaterial = activeHunt && (oldHunt || state.run.huntMaterial === hunt.key) ? hunt.key : null;
   const wager = state.run.glassWager;
   const won = wager === "won" && state.run.regionId === "sunscar-wastes" &&
-    (state.run.floor > 4 || (state.run.floor === 4 && state.run.floorVictories >= 2));
+    (state.run.floor > 4 || (state.run.floor === 4 && (state.run.floorVictories >= 2 || state.run.pendingClears)));
   state.run.glassWager = won ? "won" : glass && activeHunt && ["open", "failed"].includes(wager) ? wager : null;
   // Refresh first contact text from older saves without losing a specialist or Hunt outcome.
   if (state.run.enemyParty && state.run.turn === 1 &&
-      String(state.run.lastOutcome).replace(/^Elite pair · /, "").startsWith(state.run.enemyParty + " · ")) {
-    state.run.lastOutcome = encounterTactic(state.run);
+      [state.run.enemyParty, enemyPartyName(state.run)].some(name =>
+        name && String(state.run.lastOutcome).replace(/^Elite pair · /, "").startsWith(name + " · "))) {
+    state.run.lastOutcome = encounterTactic(state.run, state.player);
   }
   delete state.run.huntItemId;
   delete state.run.starterHunt;
@@ -2000,7 +2925,7 @@ function hydrateState(state, sourceVersion = SAVE_SCHEMA_VERSION) {
   state.run.lastLoot = normalizeLootReveal(state.run.lastLoot);
   state.run.lastCombatReport = normalizeCombatReport(state.run.lastCombatReport);
   const legacyBossClear =
-    sourceVersion < SAVE_SCHEMA_VERSION &&
+    sourceVersion < 6 &&
     state.run.regionId === "verdant-woods" &&
     validRunStatuses.includes(savedRunStatus) &&
     savedRunStatus !== "camp" &&
@@ -2056,11 +2981,18 @@ function hydrateState(state, sourceVersion = SAVE_SCHEMA_VERSION) {
       claimed: Boolean(savedQuest.claimed) && completed,
     };
   });
-  state.log = Array.isArray(state.log)
-    ? state.log.filter((entry) => typeof entry === "string").slice(-100).map((entry) => entry.slice(0, MAX_LOG_ENTRY_LENGTH))
-    : fallback.log;
+  state.log = Array.isArray(state.log) ? boundedLog(state.log) : fallback.log;
+  normalizeFocus(state.run);
+  restorePartialRound(state);
   state.campReport = typeof state.campReport === "string" ? state.campReport.slice(0, MAX_LOG_ENTRY_LENGTH) : "";
+  const goal = validUpgradeGoal(state.meta.upgradeGoal, state);
+  if (goal) state.meta.upgradeGoal = goal;
+  else delete state.meta.upgradeGoal;
   state.campHeadline = typeof state.campHeadline === "string" ? state.campHeadline.slice(0, 170) : "";
+  if (!firstClearRecord(state)) {
+    delete state.run.courtRecordId;
+    delete state.run.courtRecordGroups;
+  }
   syncPlayerState(state);
   return state;
 }
@@ -2070,7 +3002,8 @@ function isRunStateConsistent(run, savedFloor, state) {
   const region = getRegionDefinition(run.regionId);
   if (
     !region?.playable ||
-    !state.world.unlockedRegionIds.includes(run.regionId) ||
+    // A pre-gate Astral patrol can finish. A new dispatch always checks the records.
+    (!state.world.unlockedRegionIds.includes(run.regionId) && run.regionId !== "astral-archive") ||
     state.meta.renown < (region.unlockRenown || 0)
   ) {
     return false;
@@ -2101,7 +3034,7 @@ function isRunStateConsistent(run, savedFloor, state) {
       run.floor <= bossFloor &&
       Array.isArray(run.party) &&
       run.party.length >= 1 &&
-      run.party.length <= (state.meta.upgrades.company ? 5 : 4) &&
+      run.party.length <= partyCapacity(state.meta) &&
       (!Array.isArray(run.currentEnemies) || run.currentEnemies.length === 0) &&
       (run.status !== "loot" || Boolean(run.lastLoot))
     );
@@ -2115,81 +3048,144 @@ function isRunStateConsistent(run, savedFloor, state) {
   return run.status === "complete" && run.floor === bossFloor && run.bossRewardGranted && !run.currentEnemy;
 }
 
-function saveAndRender() {
-  hasJourney = true;
-  refreshQuestEnergy(app.state.meta);
-  app.state.schemaVersion = SAVE_SCHEMA_VERSION;
+function boundedLog(entries) {
+  return entries.slice(-100).filter(entry => typeof entry === "string").map(entry => entry.slice(0, MAX_LOG_ENTRY_LENGTH));
+}
+
+// Check the actual compact export as well as its stored payload. A save that
+// just fits in storage must still be transferable through the import reader.
+function serializeSave(state, exporting = false) {
+  if (state.schemaVersion !== SAVE_SCHEMA_VERSION) throw new Error("Unexpected save schema.");
+  validateImportedSaveShape(state);
+  checkItemOwners(state);
+  state.log = boundedLog(state.log);
+  state.battleHistory = cleanBattleHistory(state.battleHistory);
+  if (state === app.state && focusTarget && state.run.currentEnemies?.includes(focusTarget)) {
+    state.run.focusEnemyId = focusTarget.combatId;
+    state.run.focusBasics = focusBasics;
+  }
+  normalizeFocus(state.run);
+  const exported = JSON.stringify({
+    format: SAVE_EXPORT_FORMAT, schemaVersion: SAVE_SCHEMA_VERSION, exportedAt: new Date().toISOString(), state,
+  });
+  if (exported.length > MAX_SAVE_CHARACTERS) throw new Error("Save exceeds the 2,000,000 character limit.");
+  return exporting ? exported : JSON.stringify(state);
+}
+
+function writeSave(raw, replace = false) {
+  if (protectedSave !== null && !replace) throw new Error("Your original save is protected. Choose Copy original save on the title screen.");
+  const previous = localStorage.getItem(STORAGE_KEY);
+  if (previous !== (lastStoredSave ?? null)) {
+    throw new Error("The browser save changed. Export your current progress, then reload before continuing.");
+  }
+  const write = value => {
+    if (value === null) localStorage.removeItem(STORAGE_KEY);
+    else localStorage.setItem(STORAGE_KEY, value);
+    if (localStorage.getItem(STORAGE_KEY) !== value) throw new Error("Could not verify the browser save.");
+  };
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(app.state));
-    if (storageUnavailable) setSaveStatus("Browser saving resumed.", "success");
-    storageUnavailable = false;
+    write(raw);
+  } catch (error) {
+    // Quota errors normally leave the slot untouched. Also handle interrupted
+    // writes and adapters that return success without storing the exact text.
+    try {
+      if (localStorage.getItem(STORAGE_KEY) !== previous) write(previous);
+    } catch {
+      if (previous === null) throw new Error("Could not verify the new browser save. Reload before trying again.");
+      protectOriginal(previous, "Could not verify restoration of the original.");
+      throw new Error("Recovery couldn’t be verified. Copy the original save from the title screen before leaving.");
+    }
+    throw error;
+  }
+  lastStoredSave = raw;
+  protectedSave = null;
+  storageUnavailable = false;
+}
+
+function persistProgress() {
+  const resuming = storageUnavailable;
+  try {
+    writeSave(serializeSave(app.state));
+    hasJourney = true;
+    if (resuming) setSaveStatus("Browser saving resumed.", "success");
   } catch (error) {
     storageUnavailable = true;
-    setSaveStatus("Browser storage is unavailable. Export your save before leaving this page.", "error");
+    setSaveStatus("Not saved. " + error.message, "error");
   }
+  renderSaveWarning();
+}
+
+function saveAndRender() {
+  refreshQuestEnergy(app.state.meta);
+  persistProgress();
   render();
 }
 
 function exportSaveData() {
   refreshQuestEnergy(app.state.meta);
-  const payload = {
-    format: SAVE_EXPORT_FORMAT,
-    schemaVersion: SAVE_SCHEMA_VERSION,
-    exportedAt: new Date().toISOString(),
-    state: app.state,
-  };
-  app.elements.saveDataField.value = JSON.stringify(payload, null, 2);
-  app.elements.saveDataField.focus();
-  app.elements.saveDataField.select();
   resetSaveArmed = false;
-  setSaveStatus("Export ready. Copy this text and keep it somewhere safe.", "success");
+  try {
+    const text = serializeSave(app.state, true);
+    // Hydration can expand a compact camp snapshot. Check the same post-load
+    // size as Import before offering a copy, without changing play or notices.
+    const notice = startupSaveNotice;
+    const previousRoll = previewRoll;
+    try {
+      previewRoll = () => 0.5;
+      serializeSave(migrateState(JSON.parse(text).state), true);
+    } finally {
+      previewRoll = previousRoll;
+      startupSaveNotice = notice;
+    }
+    app.elements.saveDataField.value = text;
+    app.elements.saveDataField.focus();
+    app.elements.saveDataField.select();
+    setSaveStatus("Export ready. Copy all the text into a file and save it.", "success");
+  } catch (error) {
+    setSaveStatus("Export failed. " + error.message, "error");
+  }
   renderSaveTools();
 }
 
 function importSaveData() {
   cancelSaveReset();
-  const raw = app.elements.saveDataField.value.trim();
-  if (!raw) {
+  const raw = app.elements.saveDataField.value;
+  if (!raw.trim()) {
     setSaveStatus("Paste an exported Frontier Saga save before importing.", "error");
     return;
   }
   if (raw.length > MAX_SAVE_CHARACTERS) {
-    setSaveStatus("Import failed: save text exceeds the 2,000,000 character safety limit.", "error");
+    setSaveStatus("Import failed. The save exceeds the limit of 2,000,000 characters.", "error");
     return;
   }
   const previousState = app.state;
-  let previousStoredSave = null;
-  let storageSnapshotTaken = false;
+  const previousNotice = startupSaveNotice;
+  const previousFocus = { target: focusTarget, basics: focusBasics, pinned: pinnedEnemy };
   try {
-    previousStoredSave = localStorage.getItem(STORAGE_KEY);
-    storageSnapshotTaken = true;
+    if (protectedSave !== null) throw new Error("Copy the protected save from the title screen before replacing it.");
     const parsed = JSON.parse(raw);
     const payload = parsed && parsed.format === SAVE_EXPORT_FORMAT ? parsed.state : parsed;
+    if (parsed?.schemaVersion > SAVE_SCHEMA_VERSION) throw new Error("This save needs a newer game version.");
+    if (parsed?.format !== undefined && (parsed.format !== SAVE_EXPORT_FORMAT || parsed.schemaVersion !== payload?.schemaVersion)) {
+      throw new Error("The save’s contents don’t match its format or version.");
+    }
     validateImportedSaveShape(payload);
     const importedState = migrateState(payload);
-    importedState.log.push("Save imported successfully. Your adventure is ready.");
     app.state = importedState;
-    salvageArmedItemId = null;
-    setSaveStatus(`Save imported and verified as schema ${SAVE_SCHEMA_VERSION}.`, "success");
+    restoreFocus(importedState.run);
     render();
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(importedState));
+    writeSave(serializeSave(importedState));
+    salvageArmedItemId = null;
     hasJourney = true;
-    storageUnavailable = false;
-    app.elements.saveWarning.hidden = true;
+    setSaveStatus(`Save imported and verified as schema ${SAVE_SCHEMA_VERSION}.`, "success");
+    renderSaveWarning();
   } catch (error) {
     const needsRepaint = app.state !== previousState;
     app.state = previousState;
-    if (storageSnapshotTaken) {
-      try {
-        if (previousStoredSave === null) {
-          localStorage.removeItem(STORAGE_KEY);
-        } else {
-          localStorage.setItem(STORAGE_KEY, previousStoredSave);
-        }
-      } catch (storageError) {
-        // The in-memory state is still restored even if browser storage is unavailable.
-      }
-    }
+    if (protectedSave === null) startupSaveNotice = previousNotice;
+    focusTarget = previousFocus.target;
+    focusBasics = previousFocus.basics;
+    pinnedEnemy = previousFocus.pinned;
     if (needsRepaint) {
       try {
         render();
@@ -2207,7 +3203,7 @@ function validateImportedSaveShape(payload) {
   }
   const requiredObjects = ["meta", "player", "run"];
   const missing = requiredObjects.filter(
-    (key) => !payload[key] || typeof payload[key] !== "object" || Array.isArray(payload[key])
+    (key) => !payload[key] || typeof payload[key] !== "object" || Array.isArray(payload[key]) || !Object.keys(payload[key]).length
   );
   if (missing.length > 0) {
     throw new Error(`Imported save is incomplete: missing ${missing.join(", ")}.`);
@@ -2217,15 +3213,15 @@ function validateImportedSaveShape(payload) {
 function resetSaveData() {
   if (!resetSaveArmed) {
     resetSaveArmed = true;
-    setSaveStatus("Reset is armed. Press Confirm Reset to permanently replace this browser save.", "warning");
+    setSaveStatus("Choose Confirm Reset to erase this browser save permanently.", "warning");
     renderSaveTools();
     return;
   }
   try {
-    localStorage.removeItem(STORAGE_KEY);
+    writeSave(null);
   } catch (error) {
     resetSaveArmed = false;
-    setSaveStatus("Could not clear the browser save. Your journey is unchanged.", "error");
+    setSaveStatus("Could not clear the browser save. " + error.message, "error");
     renderSaveTools();
     return;
   }
@@ -2235,7 +3231,7 @@ function resetSaveData() {
   app.elements.saveDataField.value = "";
   resetSaveArmed = false;
   salvageArmedItemId = null;
-  setSaveStatus("Save reset. Choose a new party.", "success");
+  setSaveStatus("Save reset. Start a new journey to hire your first hero.", "success");
   showTitle();
 }
 
@@ -2263,12 +3259,11 @@ function setSaveStatus(message, tone) {
 function initializeOpening() {
   const ui = app.elements;
   ui.onboardingOverlay.hidden = true;
-  ui.leaderClass.innerHTML = partyRoleTemplates
-    .map(({ id }) => `<option value="${id}">${heroClassName(id)}</option>`).join("");
+  ui.leaderClass.innerHTML = startingContracts
+    .map(id => `<option value="${id}">${heroClassName(id)}</option>`).join("");
   ui.leaderClass.addEventListener("change", () => {
     const id = ui.leaderClass.value;
-    if (!startingParty || !partyRoleById.has(id)) return;
-    startingParty.partyIds = leadFormation(startingParty.partyIds, id);
+    if (!startingParty || !startingContracts.includes(id)) return;
     startingParty.selected = id;
     renderStartingParty();
   });
@@ -2286,6 +3281,12 @@ function initializeOpening() {
     start.addEventListener("click", gameAudio.play);
   }
   ui.journeyButton.addEventListener("click", () => hasJourney ? enterGame() : startPrologue(false));
+  ui.recoveryButton.addEventListener("click", () => {
+    ui.recoveryData.value = protectedSave ?? recoveryCopy ?? "";
+    ui.recoveryDialog.showModal();
+    ui.recoveryData.focus();
+    ui.recoveryData.select();
+  });
   ui.newJourneyButton.addEventListener("click", () => startPrologue(false));
   ui.replayButton.addEventListener("click", () => startPrologue(true));
   ui.titleButton.addEventListener("click", showTitle);
@@ -2296,8 +3297,21 @@ function initializeOpening() {
     else showChapter(storyPage + 1);
   });
   ui.pickerBack.addEventListener("click", openingBack);
+  document.getElementById("loanBack").addEventListener("click", openingBack);
+  document.getElementById("loanFight").addEventListener("click", () => fightLoanRound());
+  document.getElementById("loanNext").addEventListener("click", () => fightLoanRound(true));
+  document.getElementById("practiceAgain").addEventListener("click", () => {
+    stopLoanAuto();
+    beginLoanBattle(createLoanBattle());
+    document.getElementById("loanEncounter").scrollTop = 0;
+  });
+  document.getElementById("loanAuto").addEventListener("click", toggleLoanAuto);
   ui.enterCamp.addEventListener("click", () => {
-    if (hasJourney) {
+    if (!startingContracts.includes(startingParty?.selected)) return;
+    if (hasJourney || protectedSave !== null) {
+      ui.replaceInfo.textContent = protectedSave !== null
+        ? startupSaveNotice + " Replace save will overwrite the original with this new Company."
+        : "Signing this contract replaces your saved journey. To back it up first, return to the title screen, choose Continue and open Options. Choose Export and save the text in a file.";
       ui.replaceError.hidden = true;
       ui.replaceJourney.showModal();
     } else {
@@ -2306,6 +3320,8 @@ function initializeOpening() {
   });
   ui.confirmJourney.addEventListener("click", commitStartingParty);
   showTitle();
+  const practice=readLoanCheckpoint();
+  if (practice) beginLoanBattle(practice);
 }
 
 function showOpeningPage(page) {
@@ -2320,6 +3336,8 @@ function showOpeningPage(page) {
 }
 
 function clearPartyDraft() {
+  stopLoanAuto();
+  loanBattle = null;
   startingParty = null;
   app.elements.startingRoster.innerHTML = "";
   app.elements.heroProfile.innerHTML = "";
@@ -2327,7 +3345,6 @@ function clearPartyDraft() {
 
 function showTitle() {
   stopAutoBattle();
-  focusTarget = null;
   gameAudio.setScene(null);
   closeSidebarDrawer(false);
   clearPartyDraft();
@@ -2338,12 +3355,14 @@ function showTitle() {
   const identity = player.name === heroClass ? player.name : `${player.name} · ${heroClass}`;
   ui.journeySummary.textContent = hasJourney
     ? `${identity} Lv. ${player.level}  ·  ${location}`
-    : "Found a Company. Win glory on the Frontier.";
+    : "The grain wagons need an escort through Verdant Woods.";
   ui.journeyButton.textContent = hasJourney ? "Continue" : "New Journey";
   ui.newJourneyButton.hidden = !hasJourney;
   ui.replayButton.hidden = !hasJourney;
+  ui.recoveryButton.hidden = protectedSave === null && recoveryCopy === null;
+  ui.recoveryButton.textContent = protectedSave !== null ? "Copy original save" : "Copy recovery backup";
   ui.openingWarning.hidden = !storageUnavailable && (hasJourney || !startupSaveNotice);
-  ui.openingWarning.textContent = storageUnavailable
+  ui.openingWarning.textContent = storageUnavailable && protectedSave === null
     ? "Browser saving is unavailable. Export your progress in Options before leaving."
     : startupSaveNotice;
   showOpeningPage(ui.titleScreen);
@@ -2365,7 +3384,7 @@ function showChapter(index) {
   ui.chapterTitle.textContent = chapter.title;
   ui.chapterCopy.textContent = chapter.text;
   ui.chapterNote.textContent = chapter.note;
-  ui.storyNext.textContent = !last ? "Next" : storyReplay ? "Title Screen" : "Choose party";
+  ui.storyNext.textContent = !last ? "Next" : storyReplay ? "Title Screen" : "Fight on the road";
   ui.storySkip.hidden = last;
   ui.storySkip.textContent = storyReplay ? "Title Screen" : "Skip story";
   showOpeningPage(ui.prologue);
@@ -2373,6 +3392,8 @@ function showChapter(index) {
 }
 
 function openingBack() {
+  stopLoanAuto();
+  saveLoanCheckpoint(null);
   if (!app.elements.partyPicker.hidden) showChapter(storyPage);
   else if (storyPage > 0) showChapter(storyPage - 1);
   else showTitle();
@@ -2383,15 +3404,227 @@ function finishPrologue() {
     showTitle();
     return;
   }
+  beginLoanBattle(createLoanBattle());
+}
+
+function beginLoanBattle(trial) {
+  const ui = app.elements;
+  showOpeningPage(ui.partyPicker);
+  if (startingParty) return openContractDesk();
+  lessonIndex = trial.lessonIndex ?? 0;
+  loanBattle = trial;
+  document.getElementById("contractDesk").hidden = true;
+  document.getElementById("loanEncounter").hidden = false;
+  renderLoanBattle();
+  refreshSceneAnimation();
+  document.getElementById("loanFight").focus({ preventScroll: true });
+}
+
+// A reload can resume practice in this tab. Never store it under the Company
+// key or carry rewards, names, equipment or training into the signed contract.
+function loanCheckpointKey() {
+  return STORAGE_KEY+"-practice-v1-"+globalThis.location?.pathname;
+}
+
+function saveLoanCheckpoint(trial) {
+  try {
+    if (!trial) return globalThis.sessionStorage?.removeItem(loanCheckpointKey());
+    const {run,player,battleHistory}=trial;
+    globalThis.sessionStorage?.setItem(loanCheckpointKey(),JSON.stringify({
+      party:run.party,foes:run.currentEnemies,target:run.currentEnemy?.combatId,
+      lessonIndex, practice:trial.practice,
+      assists:run.party.filter(h=>heroBuild(h.id,player).assist).map(h=>h.id),
+      turn:run.turn,partial:run.partialRound,report:run.lastCombatReport,battleHistory
+    }));
+  } catch { /* Practice remains playable with tab storage disabled. */ }
+}
+
+function readLoanCheckpoint() {
+  try {
+    if (globalThis.performance?.getEntriesByType?.("navigation")?.[0]?.type!=="reload") return null;
+    const raw=globalThis.sessionStorage?.getItem(loanCheckpointKey());
+    if (!raw || raw.length>64000) return null;
+    const saved=JSON.parse(raw),trial=createLoanBattle(),{run,player}=trial;
+    trial.lessonIndex=clamp(toSafeInteger(saved.lessonIndex,0),0,combatLessons.length);
+    for (const key of Object.keys(trial.practice)) trial.practice[key] = saved.practice?.[key] === true;
+    if (!Array.isArray(saved.foes) || saved.foes.length!==2 ||
+        !run.currentEnemies.every((e,i)=>e.id===saved.foes[i]?.id)) return null;
+    for (const h of run.party) if (saved.assists?.includes(h.id)) selectCombatOrder(player,h,"assist");
+    run.party=createPatrolParty(player,saved.party);
+    run.currentEnemies=normalizePatrolEnemies(saved.foes.map(e=>({...e,patrolAttackScale:.8})),1,run);
+    run.currentEnemy=run.currentEnemies.find(e=>e.hp>0 && e.combatId===saved.target) || run.currentEnemies.find(e=>e.hp>0);
+    run.turn=clamp(toSafeInteger(saved.turn,1),1,99999);
+    run.lastCombatReport=normalizeCombatReport(saved.report);
+    run.partialRound=saved.partial;
+    trial.battleHistory=cleanBattleHistory(saved.battleHistory).slice(-1);
+    restorePartialRound(trial);
+    if (!run.currentEnemy) run.status="won";
+    else if (!run.party.some(h=>h.hp>0)) run.status="lost";
+    run.lastOutcome=run.lastCombatReport?.summary || "";
+    return trial;
+  } catch { return null; }
+}
+
+// Resolve the same initiative and attacks as a patrol on a disposable snapshot.
+// Never dispatch, settle, render the live journey or write a save during the lesson.
+function createLoanBattle() {
+  const trial = createDefaultState();
+  trial.practice = {step:false, target:false, order:false, berserk:false, round:false};
+  const { player, run } = trial;
+  Object.assign(player, { partyIds: ["vanguard", "warden"], partySize: 2 });
+  run.party = createPatrolParty(player);
+  run.partyPower = partyPower(run.party);
+  run.floor = run.turn = 1;
+  run.status = "combat";
+  run.lastOutcome = "";
+  run.regionalState = createRegionalState(run.regionId);
+  run.currentEnemies = normalizePatrolEnemies(["moss-wolf","bandit-scout"].map(id =>
+    ({ id, intent: "attack", energy: 10, patrolAttackScale: 0.8 })), 1, run);
+  run.currentEnemy = run.currentEnemies[0];
+  return trial;
+}
+
+// Borrow the foreground only for synchronous combat helpers. The previous
+// Company's orders, target and pending redirect survive backing out of practice.
+function inLoanBattle(trial, visit) {
+  const live = app.state, target = focusTarget, basics = focusBasics;
+  try {
+    app.state = trial;
+    focusTarget = trial.run.currentEnemy || null;
+    focusBasics = !!focusTarget;
+    return visit();
+  } finally {
+    app.state = live;
+    focusTarget = target;
+    focusBasics = basics;
+  }
+}
+
+function playLoanRound(trial, target, single = false) {
+  const { run } = trial;
+  if (run.status !== "combat" || !run.currentEnemies.includes(target) || target.hp <= 0) return;
+  inLoanBattle(trial, () => {
+    const report = run.partialRound ? run.lastCombatReport : { outgoing: {}, incoming: {}, skills: [] };
+    const rows = run.partialRound ? trial.battleHistory[0].rows : [];
+    const animate = reduceMotion ? (_, resolve) => resolve() : fieldMotion.beginRound(run, report);
+    const finished=resolvePatrolExchange(run, report, ledgerRecorder(run, report, animate, rows), target, single);
+    if (single) trial.practice.step = true;
+    if (finished) trial.practice.round = true;
+    if (finished) tickPlayerStatusesAfterEnemyTurn(run);
+    run.lastCombatReport = report;
+    run.currentEnemy = !finished && target.hp>0 ? target : run.currentEnemies.find(e => e.hp > 0);
+    if (!run.currentEnemy) run.status = "won";
+    else if (!run.party.some(h => h.hp > 0)) run.status = "lost";
+    const total = bucket => Object.values(bucket).reduce((sum,n) => sum + n, 0);
+    report.summary = `${total(report.outgoing)} dealt · ${total(report.incoming)} taken`;
+    run.lastOutcome = `Round ${run.turn} · ${single ? moveReceipt(rows) : report.summary}`;
+    trial.battleHistory = [{turn:run.turn, summary:report.summary, rows}];
+    if (finished) run.turn++;
+  });
+}
+
+function stopLoanAuto() {
+  if (!loanTimer) return;
+  globalThis.clearTimeout?.(loanTimer);
+  loanTimer=null;
+  document.getElementById("loanAuto").textContent="Auto";
+}
+
+function toggleLoanAuto() {
+  if (loanTimer) return stopLoanAuto();
+  const trial=loanBattle;
+  const advance=()=>{
+    if (trial!==loanBattle || document.hidden || app.elements.partyPicker.hidden || trial.run.status!=="combat") return stopLoanAuto();
+    fightLoanRound(false,true);
+    if (trial.run.status!=="combat") return stopLoanAuto();
+    document.getElementById("loanAuto").textContent="Pause";
+    loanTimer=globalThis.setTimeout(advance,1400);
+  };
+  advance();
+}
+
+function fightLoanRound(single=false, automatic=false) {
+  if (!automatic) stopLoanAuto();
+  if (!loanBattle || app.elements.partyPicker.hidden) return;
+  const { run } = loanBattle;
+  if (run.status === "won") return openContractDesk();
+  if (run.status === "lost") loanBattle = createLoanBattle();
+  else playLoanRound(loanBattle, run.currentEnemy, single);
+  renderLoanBattle();
+  highlightRound(loanBattle.run);
+}
+
+function drawLoanField(timestamp = performance.now()) {
+  if (!loanBattle || startingParty || app.elements.partyPicker.hidden) return;
+  inLoanBattle(loanBattle, () => drawScene(timestamp, document.getElementById("loanScene")));
+}
+
+function renderLoanBattle() {
+  const { run, player } = loanBattle;
+  const field = document.getElementById("loanEncounter");
+  const fighting = run.status === "combat";
+  const rows = loanBattle.battleHistory?.[0]?.rows;
+  inLoanBattle(loanBattle, () => {
+    const losses = fighting ? estimateRoundDamage(run.party, run.currentEnemies) : new Map();
+    const forecast = fighting ? getRoundOutlook(run).enemies : [];
+    const queue = initiativeChips(actionOrder(run),run);
+    const enemies = run.currentEnemies.map(foe => combatantCardMarkup(foe, "enemy", run.lastCombatReport,
+      forecast.find(hit => hit.id === foe.combatId), fighting, null, losses.get(foe))).join("");
+    const heroes = run.party.map(hero => combatantCardMarkup(hero, "party", run.lastCombatReport,
+      null, false, null, losses.get(hero))).join("");
+    document.getElementById("loanThreats").innerHTML = `
+      ${fighting ? '<div class="initiative-line move-queue" aria-label="Initiative order">' + queue + '</div>' : ""}
+      <div class="combat-roster enemy-roster">${enemies}</div>`;
+    document.getElementById("loanField").innerHTML = `
+      <strong role="status">${escapeHtml(run.lastOutcome || "One move plays a turn. One round plays everyone.")}</strong>
+      <div class="force-heading"><span>Vanguard &amp; Warden</span><span class="loss-key">Expected damage</span></div>
+      <div class="combat-roster party-roster">${heroes}</div>
+      <p>${fighting ? "Choose a foe. Tap a hero for skills or Assist." :
+        run.status === "won" ? "The escorts got you to Ridge Camp. The grain road is still blocked. Hire your first hero." : "The escorts fell. Retry for free."}</p>
+      ${rows ? '<div class="loan-results"><ol>' + roundLines(rows) + '</ol></div>' : ""}`;
+    drawHeroPortraits(field, player);
+    drawLoanField();
+  });
+  field.querySelectorAll("[data-focus-foe]").forEach(button => {
+    const foe = run.currentEnemies.find(e => e.combatId === button.dataset.focusFoe);
+    button.setAttribute("aria-label", "Choose target · " + combatantLabel(foe, run));
+    button.title = "Choose the escorts’ target";
+    button.onclick = () => {
+      stopLoanAuto();
+      run.currentEnemy = foe;
+      loanBattle.practice.target = true;
+      renderLoanBattle();
+      field.querySelector('[data-focus-foe][aria-pressed="true"]')?.focus({preventScroll:true});
+    };
+  });
+  field.querySelectorAll("[data-actor]").forEach(button => {
+    if (!fighting) { button.disabled = true; return; }
+    button.onclick = () => inLoanBattle(loanBattle, () =>
+      showOrders(run.party.find(hero => hero.id === button.dataset.actor), loanBattle));
+  });
+  drawCombatLesson();
+  document.getElementById("loanNext").hidden=!fighting;
+  document.getElementById("practiceAgain").hidden=run.status!=="won";
+  document.getElementById("loanAuto").hidden=!fighting;
+  document.getElementById("loanFight").textContent = run.status === "won" ? "Enter Ridge Camp" :
+    run.status === "lost" ? "Retry" : "Fight 1 round";
+  if (!fighting) document.getElementById("loanFight").focus({preventScroll:true});
+  saveLoanCheckpoint(loanBattle);
+}
+
+function openContractDesk() {
+  if (loanBattle?.run.status !== "won") return;
+  saveLoanCheckpoint(null);
   startingParty ??= {
-    partyIds: [...defaultPartyIds], selected: defaultLeaderId, names: {}, banners: {},
+    selected: defaultLeaderId, names: {}, banners: {},
     specializations: normalizeSpecializations(),
     appearances: normalizeRoleSelections(null, appearanceOptions),
   };
-  app.elements.heroName.value = "";
-  showOpeningPage(app.elements.partyPicker);
+  document.getElementById("loanEncounter").hidden = true;
+  document.getElementById("contractDesk").hidden = false;
   renderStartingParty();
   app.elements.pickerHeading.focus({ preventScroll: true });
+  globalThis.scrollTo?.(0, 0);
 }
 
 function isAlternateLook(id, player = app.state.player) {
@@ -2428,10 +3661,12 @@ function refreshHeroPortraits() {
   const ui = app.elements;
   if (startingParty && !ui.partyPicker.hidden) {
     drawHeroPortraits(ui.partyPicker, startingParty);
+  } else if (loanBattle && !ui.partyPicker.hidden) {
+    drawHeroPortraits(ui.partyPicker, loanBattle.player);
   } else if (!ui.appShell.hidden) {
     if (!ui.campSquad.hidden) drawHeroPortraits(ui.campSquad);
     if (!ui.patrolHud.hidden) drawHeroPortraits(ui.patrolPartyStrip);
-    if (!ui.combatHud.hidden) drawHeroPortraits(ui.partyRoster);
+    if (!ui.combatHud.hidden) { drawHeroPortraits(ui.partyRoster); drawHeroPortraits(ui.turnChips); }
     if (sidebarOpen && activeSidebarPanel === "fighter") drawHeroPortraits(ui.formationPanel);
   }
 }
@@ -2446,30 +3681,76 @@ function appearanceControls(id, player) {
 }
 
 // Promoting a companion trades places with the leader. A reserve takes only slot one.
-function leadFormation(ids, leaderId) {
-  const next = [...ids];
-  const slot = next.indexOf(leaderId);
-  if (slot > 0) next[slot] = next[0];
-  next[0] = leaderId;
-  return next;
+function dossierIcon(kind) {
+  const paths = {
+    attack: "M4 20l5-5m-4-3 7 7m-5-5 10-11 4-1-1 5-10 10",
+    hp: "M12 21 3 12C-2 4 8 1 12 7c4-6 14-3 9 5Z",
+    guard: "M12 2 3 5v6q1 7 9 11 8-4 9-11V5Z M12 6v11",
+    armor: "M8 3q4 6 8 0l6 4-3 5-2-1v10H7V11l-2 1-3-5Z M8 15h8",
+    pierce: "M3 18 21 6l-8-1m8 1-3 8M8 4v6m0 7v4m5-7v6",
+    power: "M13 2 4 14h7l-1 8 10-13h-8Z",
+    speed: "M2 9h7m-7 6h7m-1 5 8-8-8-8m7 0 7 8-7 8",
+    block: "M12 2 3 5v6q1 7 9 11 8-4 9-11V5Z M8 11l3 3 5-6",
+    crit: "M12 2v6m0 8v6M2 12h6m8 0h6M4 12a8 8 0 1 1 16 0 8 8 0 1 1-16 0",
+    evade: "M3 18Q4 8 18 8l-4-4m4 4-4 5M9 20q2-4 8-4h4",
+    barrier: "M3 19V9l9-7 9 7v10M7 19v-8l5-4 5 4v8Z",
+    star: "M12 2l3 7 7 3-7 3-3 7-3-7-7-3 7-3Z",
+    breaker: "M10 3 3 6v6q0 5 7 9l-2-7 5-4-5-1ZM15 3l6 3v6q0 5-7 9l-1-5 5-7-5-2Z",
+    camp: "M2 20 14 3M22 20 10 3M2 20h20M9 20l3-6 3 6",
+  };
+  return `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="${paths[kind]}"/></svg>`;
 }
 
-function heroDossier(current,heroStats,player,run,draft=false) {
-  const active=getSpecialization(current.id,player);
-  return `<details class="stat-dossier"><summary>Stats &amp; abilities · ${current.skill}</summary>
-    ${draft ? `<p>${heroStats.attack.join("–")} Attack · ${heroStats.maxHp} HP · ${heroStats.maxShield} Shield · ${getPatrolArmor(heroStats,run,player)} Armor · ${heroStats.armorPenetration}% Penetration · ${heroStats.energy} ${resourceName(heroStats)}</p>` : ""}
-    <p>${active.name} · ${active.description}</p>
-    <p>Critical chance ${Math.round(heroStats.criticalChance*100)}% · Skill power ${Math.round(heroStats.skillPower*100)}% · Armor reduction ${armorPercent(getPatrolArmor(heroStats,run,player))}. Shield takes damage first.</p>
-    <p>${current.id === "vanguard" ? player.equippedAbilities.map(id=>abilityDefinitions.find(a=>a.id===id)).filter(Boolean).map(a=>a.name+" · "+getAutomatedDoctrineDescription(a)).join("<br>") : current.id === "medic" ? "Spend 78 Care below 72% HP or 100 Care for lighter wounds." : current.id === "arcanist" ? "25 Mana per cast. One basic between spells." : "Spend 100 "+resourceName(heroStats)+" to use "+current.skill+"."}</p>
-    <p class="formation-hint"><b>${resourceName(heroStats)} </b> · ${classResources[heroStats.id].rule}</p>
-    <p class="formation-hint">Short rest · ${campSkills[heroStats.id].short}<br>Long rest · ${campSkills[heroStats.id].long}<br><b>${campSkills[heroStats.id].name}</b> · ${campSkills[heroStats.id].effect}</p></details>`;
+function heroDossier(current, hero, player, run, expanded = false) {
+  const id = current.id;
+  const path = getSpecialization(id, player);
+  const resource = resourceName(hero);
+  const armor = getPatrolArmor(hero, run, player);
+  const book = skillBook(id, player);
+  const equipped = heroBuild(id, player).skills;
+  const rest = campSkills[id];
+  const stats = [
+    ["attack", "Attack", hero.attack.join("–")],
+    ["hp", "HP", hero.hp + " / " + hero.maxHp],
+    ["guard", "Guard", hero.shield + " / " + hero.maxShield],
+    ["armor", "Armor", armor],
+    ["pierce", "Penetration", hero.armorPenetration + "%"],
+    ["power", resource, hero.energy + " / " + hero.maxEnergy],
+    ["speed", "Initiative", hero.initiative],
+    ["block", "Block chance", hero.blockChance + "%"],
+    ["crit", "Critical chance", Math.round(hero.criticalChance * 100) + "%"],
+    ["evade", "Evasion", hero.evasion + "%"],
+    ["star", "Skill power", Math.round(hero.skillPower * 100) + "%"],
+    ["barrier", "Barrier", hero.barrier + " / " + hero.maxBarrier],
+  ];
+  const ability = (icon, name, text, cost = "") => `<div class="dossier-ability">
+    <span class="dossier-mark" aria-hidden="true">${icon}</span>
+    <div><div class="dossier-title"><strong>${name}</strong>${cost ? `<span>${cost}</span>` : ""}</div>
+    <p>${text}</p></div></div>`;
+  const techniques = equipped.map(key => {
+    const [name, cost, cooldown, , text] = book.find(skill => skill.id === key).data;
+    return ability(skillMarks[key] || dossierIcon("star"), name,
+      text + (cooldown ? ` Cooldown of ${cooldown} ${cooldown === 1 ? "round" : "rounds"}.` : ""), cost + " " + resource);
+  }).join("");
+  return `<details class="stat-dossier hero-dossier"${expanded ? " open" : ""}>
+    <summary>Stats &amp; abilities</summary>
+    ${id === "vanguard" ? ability(dossierIcon("breaker"), current.skill, pathsOpen(player) ? path.description : resourceRule(id, player), pathsOpen(player) ? path.name : "Class trait") : ""}
+    ${techniques || "<p>Only basic attacks are equipped.</p>"}
+    ${id !== "vanguard" || pathsOpen(player) ? `<p class="dossier-rule"><strong>Building ${resource}</strong> ${resourceRule(id, player)}</p>` : ""}
+    <h4>${run.status === "camp" ? "Patrol starting stats" : "Current stats"}</h4>
+    <dl class="dossier-stats">${stats.map(([key, label, value]) =>
+      `<div><dt>${dossierIcon(key)}${label}</dt><dd>${value}</dd></div>`).join("")}</dl>
+    <p>Armor reduces damage by ${armorPercent(armor)} before penetration. Barrier absorbs hits first. On a block, Guard takes the remaining damage before HP.</p>
+    ${ability(dossierIcon("camp"), rest.name, rest.effect)}
+    <p><strong>Short rest</strong> ${rest.short}</p><p><strong>Long rest</strong> ${rest.long}</p>
+  </details>`;
 }
 
 function renderStartingParty(focus) {
   const { startingRoster, heroProfile, leaderClass, heroName } = app.elements;
-  const { partyIds, selected } = startingParty;
-  const leaderId = partyIds[0];
-  leaderClass.value = leaderId;
+  const { selected } = startingParty;
+  startingParty.partyIds = [selected];
+  leaderClass.value = selected;
   heroName.placeholder = partyRoleById.get(selected).name;
   heroName.value = startingParty.names[selected] || "";
   const heroLabel = (member) => {
@@ -2477,50 +3758,41 @@ function renderStartingParty(focus) {
     return `<strong dir="auto" data-hero-name="${member.id}" title="${name}">${name}</strong>`;
   };
   const hero = partyRoleById.get(selected);
-  const active = partyIds.includes(selected);
-  const spec = getSpecialization(selected, startingParty);
+
   const kit = fieldKitDefinitions[selected][0];
-  const preview=createDefaultState();
+  const preview=createDefaultState(selected);
   Object.assign(preview.player,startingParty,{leaderId:selected,partyIds:[selected],partySize:1});
   const heroStats=createPatrolParty(preview.player)[0];
-  const reserveIds = partyRoleTemplates.map(({ id }) => id).filter((id) => !partyIds.includes(id));
-  const cards = (ids) => ids.map((id) => {
+  const cards = startingContracts.map((id) => {
     const member = partyRoleById.get(id);
-    const order = partyIds.indexOf(id) + 1;
     return `<button type="button" class="recruit-card" data-action="inspect" data-choice-id="${id}" aria-pressed="${id === selected}">
       ${heroPortrait(id, startingParty)}
-      ${order ? `<span class="turn-badge">${order}</span>` : ""}
       ${heroLabel(member)}<small>${member.role}</small>
-      <span class="recruit-build">${getSpecialization(id, startingParty).name}</span></button>`;
+      <span class="recruit-build">${id === "vanguard" ? "Offense" : "Defense"}</span></button>`;
   }).join("");
   startingRoster.innerHTML = `
-    <h3>Patrol squad <small>Turn order</small></h3>
-    <div class="recruit-row">${cards(partyIds)}</div>
-    <h3>Reserves <small>Choose a hero to swap in</small></h3>
-    <div class="recruit-row">${cards(reserveIds)}</div>`;
-  const swap = !active ? `<div class="picker-swap">
-    <h4>Who should ${escapeHtml(rosterName(selected,startingParty))} replace?</h4>
-    <div>${partyIds.map((id) => `<button type="button" data-action="replace" data-choice-id="${id}" aria-label="Replace ${escapeHtml(rosterName(id,startingParty))} with ${escapeHtml(rosterName(selected,startingParty))}">${escapeHtml(rosterName(id,startingParty))}</button>`).join("")}</div>
-  </div>` : "";
-  const builds = specializationDefinitions[selected].map((build) => `
-    <button type="button" data-action="build" data-choice-id="${build.id}" aria-pressed="${spec.id === build.id}"
-      title="${build.style} · ${build.description}">${build.name}</button>`).join("");
+    <h3>Choose your hero</h3>
+    <div class="recruit-row">${cards}</div>
+    <div class="recruit-tiers">
+      <h4>Later at the Barracks</h4>
+      <p>Build a second bunk for ${campImprovements.secondBunk[3]} gold. Each new hire costs ${CONTRACT_PRICE} gold.</p>
+      <dl>${barracksContracts.map(({ ids, renown }) => `<div>
+        <dt>${renown ? renown + " Renown" : "Second bunk"}</dt>
+        <dd>${ids.map(heroClassName).join(" &amp; ")}</dd></div>`).join("")}</dl>
+    </div>`;
   heroProfile.innerHTML = `
     <div class="hero-intro">
       <h3>${heroLabel(hero)} <span>${hero.role}</span></h3>
-      <p class="role-story">${classLore[selected]}</p><p><b>${spec.style}</b> · ${spec.description}</p>
+      <p class="role-story">${classLore[selected]}</p>
     </div>
-    <div class="picker-builds" role="group" aria-label="Class path">${builds}</div>
     <div class="picker-looks"><h4>Appearance</h4>${appearanceControls(selected, startingParty)}</div>${bannerPicker(selected, startingParty)}
-    ${swap}
     <div class="picker-kit">
       <h4>Patrol opportunity · ${kit.name}</h4>
       <p>${kit.description}</p>
     </div>
-    ${heroDossier(hero,heroStats,preview.player,preview.run,true)}`;
-  app.elements.pickerHint.textContent = active
-    ? "Direct your Company from Ridge Camp. Swap any hero in the Barracks."
-    : `${rosterName(selected, startingParty)} is in reserve. Choose who to replace.`;
+    ${heroDossier(hero, heroStats, preview.player, preview.run, heroProfile.querySelector(".stat-dossier")?.open)}`;
+  app.elements.pickerHint.textContent = `${FOUNDING_GOLD} gold available · ${FOUNDING_GOLD - CONTRACT_PRICE} after signing`;
+  app.elements.enterCamp.textContent = `Hire ${heroClassName(selected)} · ${CONTRACT_PRICE}g`;
   drawStartingHero();
   drawHeroPortraits(app.elements.partyPicker, startingParty);
   for (const section of [startingRoster, heroProfile]) {
@@ -2535,20 +3807,14 @@ function renderStartingParty(focus) {
 
 function handlePickerAction({ action, choiceId }) {
   if (!startingParty) return;
-  const { partyIds, selected, appearances } = startingParty;
-  if (action === "inspect" && partyRoleById.has(choiceId)) {
+  const { selected, appearances } = startingParty;
+  if (action === "inspect" && startingContracts.includes(choiceId)) {
     startingParty.selected = choiceId;
-  } else if (action === "build" && specializationDefinitions[selected].some(({ id }) => id === choiceId)) {
-    startingParty.specializations[selected] = choiceId;
+
   } else if (action === "banner" && Object.hasOwn(standards,choiceId)) {
     startingParty.banners[selected] = choiceId;
   } else if (action === "appearance" && appearanceOptions[selected].some(({ id }) => id === choiceId)) {
     appearances[selected] = choiceId;
-  } else if (action === "replace" && !partyIds.includes(selected) && partyIds.includes(choiceId)) {
-    partyIds[partyIds.indexOf(choiceId)] = selected;
-    renderStartingParty({ action: "inspect", choiceId: selected });
-    app.elements.startingRoster.scrollIntoView?.({ block: "nearest" });
-    return;
   } else {
     return;
   }
@@ -2558,7 +3824,7 @@ function handlePickerAction({ action, choiceId }) {
 
 function heroSpriteKey(id, player = app.state.player) {
   const alternate = isAlternateLook(id, player);
-  const spec = getSpecialization(id, player).id;
+  const spec = player.specializations?.[id] || specializationDefinitions[id][0].id;
   if (id === "vanguard") {
     if (spec !== "protection") return `${alternate ? "alt" : "fighter"}:${spec}`;
   } else if (spec !== specializationDefinitions[id][0].id) {
@@ -2568,6 +3834,7 @@ function heroSpriteKey(id, player = app.state.player) {
 }
 
 function drawStartingHero(timestamp = performance.now()) {
+  if (loanBattle && !startingParty) return drawLoanField(timestamp);
   if (!startingParty || app.elements.partyPicker.hidden) return;
   const pose = reduceMotion ? null : fieldMotion.poseFor(startingParty.selected, 0, timestamp);
   drawHeroPreview(app.elements.previewSprite, startingParty.selected, startingParty, pose);
@@ -2594,6 +3861,7 @@ function drawPathOptions() {
 }
 
 function comparePaths() {
+  if(startingParty || !pathsOpen(app.state.player))return;
   const { pathPreview, pathTitle, pathHint, pathOptions, formationPanel } = app.elements;
   const player = startingParty || app.state.player;
   const id = startingParty ? startingParty.selected : player.partyIds[formationSlot];
@@ -2627,22 +3895,20 @@ function comparePaths() {
 
 function commitStartingParty() {
   const ui = app.elements;
-  if (!startingParty || (hasJourney && !ui.replaceJourney.open)) return;
-  const next = createDefaultState();
-  next.player.leaderId = startingParty.partyIds[0];
+  const replacing = hasJourney || protectedSave !== null;
+  if (!startingContracts.includes(startingParty?.selected) || loanBattle?.run.status !== "won" || (replacing && !ui.replaceJourney.open)) return;
+  const next = createDefaultState(startingParty.selected);
   next.player.names = rosterNames(startingParty);
   next.player.name = next.player.names[next.player.leaderId];
   next.player.banners = { ...startingParty.banners };
-  next.player.partyIds = normalizePartyIds(startingParty.partyIds, next.player.leaderId);
   next.player.specializations = normalizeSpecializations(startingParty.specializations);
   next.player.appearances = normalizeRoleSelections(startingParty.appearances, appearanceOptions);
   // Keep the old journey live until its replacement has been written successfully.
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-    storageUnavailable = false;
+    writeSave(serializeSave(next), replacing);
   } catch (error) {
-    if (hasJourney) {
-      ui.replaceError.textContent = "Saving failed. Your existing journey is unchanged.";
+    if (replacing) {
+      ui.replaceError.textContent = "Saving failed. " + error.message;
       ui.replaceError.hidden = false;
       return;
     }
@@ -2650,17 +3916,25 @@ function commitStartingParty() {
   }
   if (ui.replaceJourney.open) ui.replaceJourney.close();
   app.state = next;
+  restoreFocus(next.run);
+  trainingHero = null;
+  gearTarget = null;
+  forgeList = null;
+  startupSaveNotice = "";
   hasJourney = true;
   formationSlot = 0;
-  formationBackup = null;
   salvageArmedItemId = null;
   inventorySlotFilter = "all";
   ui.saveDataField.value = "";
   setSaveStatus(storageUnavailable ? "Export your progress before leaving." : "Journey saved.", storageUnavailable ? "error" : "success");
   enterGame();
+  // Only the founder sees this invitation. Continue and imports never trigger it.
+  document.getElementById("campGuide").hidden = false;
+  document.getElementById("guideJournal").focus({ preventScroll: true });
 }
 
 function enterGame() {
+  document.getElementById("campGuide").hidden = true;
   const ui = app.elements;
   clearPartyDraft();
   ui.opening.hidden = true;
@@ -2669,11 +3943,15 @@ function enterGame() {
   refreshSceneAnimation();
   globalThis.scrollTo?.(0, 0);
   const command = [...ui.actionButtons.querySelectorAll("button[data-action]")].find((button) => !button.disabled);
-  command?.focus({ preventScroll: true });
+  if (!focusPatrolReport()) command?.focus({ preventScroll: true });
+  // Continue can land between fights, with Exit one row below the focused button.
+  if (isCompactSidebar() && ["patrol", "loot", "victory"].includes(app.state.run.status)) {
+    ui.actionButtons.scrollIntoView?.({ block: "nearest" });
+  }
 }
 
 function openOnboarding() {
-  stopAutoBattle();
+  stopAutoBattle(true, "Auto paused · Guide opened");
   const activeElement = document.activeElement;
   const canRestoreActiveElement =
     activeElement &&
@@ -2768,6 +4046,7 @@ function activateProgressionTab(tabName, launcher = null, moveFocus = false) {
     return;
   }
   const switchingPanel = targetPanel.hidden;
+  if (switchingPanel) forgeList = null;
   if (switchingPanel && sidebarOpen) {
     cancelSaveReset();
     sidebarScrollPositions.set(activeSidebarPanel, app.elements.sidebarDrawerContent.scrollTop);
@@ -2797,9 +4076,10 @@ function activateProgressionTab(tabName, launcher = null, moveFocus = false) {
 }
 
 function openSidebarDrawer(launcher, moveFocus = true) {
-  stopAutoBattle();
+  stopAutoBattle(true, "Auto paused · Panel opened");
   sidebarOpen = true;
-  sidebarReturnFocus = launcher || sidebarReturnFocus;
+  // A shortcut inside the drawer disappears when it closes. Keep its camp launcher.
+  if (launcher && !app.elements.sidebarDrawer.contains(launcher)) sidebarReturnFocus = launcher;
   app.elements.sidebarDrawer.hidden = false;
   app.elements.sidebarScrim.hidden = false;
   document.body.classList.add("sidebar-open");
@@ -2810,6 +4090,7 @@ function openSidebarDrawer(launcher, moveFocus = true) {
 }
 
 function closeSidebarDrawer(restoreFocus = true) {
+  forgeList = null;
   if (!sidebarOpen) {
     return;
   }
@@ -2833,7 +4114,7 @@ function closeSidebarDrawer(restoreFocus = true) {
 }
 
 function isCompactSidebar() {
-  return globalThis.matchMedia?.("(max-width: 1050px)")?.matches ?? false;
+  return app.state.run.status === "camp" || (globalThis.matchMedia?.("(max-width: 1050px)")?.matches ?? false);
 }
 
 function updateSidebarModality(open) {
@@ -2866,9 +4147,9 @@ function handleSidebarViewportChange() {
 }
 
 function handleGlobalKeydown(event) {
-  if (document.getElementById("battleLedger").open || app.elements.restMenu.open || app.elements.gearPreview.open || app.elements.pathPreview.open || app.elements.armory.open) return;
+  if (document.getElementById("orderMenu").open || document.getElementById("battleLedger").open || app.elements.restMenu.open || app.elements.gearPreview.open || app.elements.pathPreview.open || app.elements.armory.open) return;
   if (!app.elements.opening.hidden && app.elements.onboardingOverlay.hidden && !sidebarOpen) {
-    if (app.elements.replaceJourney.open) return;
+    if (app.elements.replaceJourney.open || app.elements.recoveryDialog.open) return;
     if (event.key === "Escape" && app.elements.titleScreen.hidden) {
       event.preventDefault();
       openingBack();
@@ -2922,10 +4203,13 @@ function trapKeyboardFocus(event, container) {
 
 function render() {
   const { run } = app.state;
-  if (autoBattle && (run !== autoBattle.run || run.status !== "combat" || run.currentEnemies !== autoBattle.enemies ||
-      (autoBattle.startedOn !== run.turn && planEnemySkill(run)) ||
-      run.currentEnemies.some(foe => foe.boss && foe.phaseTriggered) !== autoBattle.phase || autoBattleRisk(run))) {
-    stopAutoBattle(false);
+  if (autoBattle) {
+    if (run !== autoBattle.run || run.status !== "combat" || run.currentEnemies !== autoBattle.enemies) {
+      stopAutoBattle(false, run.status === "loot" ? "Auto finished this fight." : "");
+    } else {
+      const reason = autoBattleInterruption(run, autoBattle);
+      if (reason) stopAutoBattle(false, "Auto paused · " + reason);
+    }
   }
   refreshQuestEnergy(app.state.meta);
   gameAudio.setScene(app.state.run);
@@ -2934,7 +4218,7 @@ function render() {
   renderTown();
   renderRouteProgress();
   renderPatrolHud();
-  renderCombatHud();
+  const preview = renderCombatHud();
   renderLootReveal();
   renderAbilityActionBar();
   renderActions();
@@ -2943,18 +4227,18 @@ function render() {
     sceneEffects = [];
     renderAllSidebarPanels();
   } else if (sidebarOpen) {
-    renderSidebarPanel(activeSidebarPanel);
+    renderSidebarPanel(activeSidebarPanel, preview);
   }
   drawScene();
 }
 
 function renderAllSidebarPanels() {
-  ["patrol", "fighter", "forge", "quests", "system"].forEach(renderSidebarPanel);
+  for (const panel of ["patrol", "fighter", "forge", "quests", "system"]) renderSidebarPanel(panel);
 }
 
-function renderSidebarPanel(panelName) {
+function renderSidebarPanel(panelName, preview) {
   if (panelName === "patrol") {
-    renderRoundDetails();
+    renderRoundDetails(preview);
     renderSummary();
     renderRunBoons();
     renderLog();
@@ -2994,52 +4278,147 @@ function setDockCount(tab, count, description) {
   button.dataset.count = count ? String(count) : "";
 }
 
-function getCampOpportunity() {
-  const { player, run, meta, world, quests } = app.state;
-  if (run.status !== "camp") return null;
-  if (player.talentPoints > 0 && talentDefinitions.some((talent) => (player.talents[talent.id] || 0) < talent.maxRank)) {
-    return { tab: "fighter", group: "talentsGroup", label: "Spend a talent point" };
-  }
-  const best = player.inventory.reduce((found, item) =>
-    compareToEquipped(item) > (found ? compareToEquipped(found) : 0) ? item : found, null);
-  if (best) {
-    return { tab: "fighter", group: "gearGroup", label: `Compare ${best.name} (+${compareToEquipped(best)})`,
-      target: '[data-action="previewGear"]', previewId: best.instanceId };
-  }
-  if (quests.some((quest) => isQuestUnlocked(quest) && quest.completed && !quest.claimed)) {
-    return { tab: "quests", group: "questGroup", label: "Claim a quest reward" };
-  }
-  if (player.inventory.length < MAX_INVENTORY_ITEMS) {
-    const recipe = craftingRecipes.find((entry) => (!entry.unlockRegionId || world.unlockedRegionIds.includes(entry.unlockRegionId))
-      && meta.renown >= (entry.unlockRenown || 0) && meta.totalGold >= entry.costGold && hasRecipeMaterials(entry)
-      && compareToEquipped(lootTable.find((item) => item.id === entry.createItemId)) > 0);
-    if (recipe) return { tab: "forge", group: "forgeGroup", label: "View a forge upgrade", target: `[data-recipe-id="${recipe.id}"]` };
+// Surface a concrete stat or set improvement for an actual wearer. A higher
+// item score alone is not sufficient when replacing a set piece.
+function gearUpgrade(item, player, forging = false) {
+  for (const id of gearRecipients(player)) {
+    if (!canWear(item, id, player) || compareToEquipped(item, id) <= 0) continue;
+    if (forging && player.inventory.some(i => i.id === item.id && canWear(i, id, player))) continue;
+    const trial = withGear(player, id, item);
+    const before = getEquipmentSetBonuses(player, id);
+    const after = getEquipmentSetBonuses(trial, id);
+    if (Object.keys(before).some(k => (after[k] || 0) < before[k])) continue;
+    const stats = trainingStats(id, player);
+    const delta = changedStats(stats, trainingStats(id, trial));
+    if (delta || Object.keys(after).some(k => after[k] > (before[k] || 0))) return id;
   }
   return null;
 }
 
+function forgeOpportunity(pending = {}) {
+  const { world, meta, player } = app.state;
+  if (player.inventory.length >= MAX_INVENTORY_ITEMS) return null;
+  for (const recipe of craftingRecipes) {
+    if ((recipe.unlockRegionId && !world.unlockedRegionIds.includes(recipe.unlockRegionId)) ||
+        meta.renown < (recipe.unlockRenown || 0) || meta.totalGold < recipe.costGold ||
+        !Object.entries(recipe.materials).every(([id,n]) =>
+          (player.stashMaterials[id] || 0) + (pending[id] || 0) >= n)) continue;
+    const item = lootTable.find(entry => entry.id === recipe.createItemId);
+    const heroId = gearUpgrade(item, player, true);
+    if (heroId) return { recipe, heroId, label: item.name + " for " + rosterName(heroId, player) };
+  }
+  return null;
+}
+
+function getCampOpportunity() {
+  const { player, run, quests, meta } = app.state;
+  if (run.status !== "camp") return null;
+  const cull = quests.find(q => q.id === "kill-count");
+  if (cull?.completed && !cull.claimed) {
+    return { tab: "quests", group: "questGroup", label: `Journal · ${cull.name} · Claim ${cull.rewardGold}g`,
+      target: '[data-action="claimQuest"][data-quest-id="kill-count"]' };
+  }
+  if (meta.boardJob?.ready) {
+    return { tab: "quests", group: "questGroup", label: "Journal · Claim " + boardTerms(meta.boardJob).name,
+      openBoard:true, target: '[data-action="claimJob"]' };
+  }
+  const tracked = upgradeGoalProgress();
+  if (tracked && (tracked.ready || tracked.next.available)) return tracked.next;
+  const reward = quests.find(q => isQuestUnlocked(q) && q.completed && !q.claimed);
+  if (reward) return { tab:"quests", group:"questGroup", label:"Claim " + reward.name,
+    target:'[data-action="claimQuest"][data-quest-id="' + reward.id + '"]' };
+  if (tracked) {
+    const action = { forgeGroup:"Review recipe", formationGroup:"View roster", barracksGroup:"View bunk costs", gearGroup:"Manage inventory" };
+    return { ...tracked.next, label:action[tracked.next.group] };
+  }
+  if (player.talentPoints > 0 && talentDefinitions.some((talent) => (player.talents[talent.id] || 0) < talent.maxRank)) {
+    return { tab: "fighter", group: "talentsGroup", label: "Spend a talent point", target:'[data-action="talent"]:enabled' };
+  }
+  for (const item of player.inventory) {
+    const heroId = gearUpgrade(item, player);
+    if (heroId) return { tab: "fighter", group: "gearGroup", heroId,
+      label: `Compare ${item.name} for ${rosterName(heroId,player)}`,
+      target: '[data-action="previewGear"]', previewId: item.instanceId };
+  }
+
+  if (player.ownedHeroIds.length < partyCapacity(meta) && meta.totalGold >= CONTRACT_PRICE &&
+      partyRoleTemplates.some(hero => !player.ownedHeroIds.includes(hero.id) && !contractRequirement(hero.id,meta))) {
+    return { tab: "fighter", group: "formationGroup", label: "Hire a hero", target: '[data-action="hireHero"]:enabled' };
+  }
+  const bunk = bunkOrder.find(key => improvementReady(key));
+  if (bunk) return { tab: "fighter", group: "barracksGroup", label: "Build the " + campImprovements[bunk][0].toLowerCase(), target:'[data-improve="' + bunk + '"]' };
+  const opportunity = forgeOpportunity();
+  if (opportunity) return { tab: "forge", group: "forgeGroup", heroId: opportunity.heroId,
+    label: "Forge " + opportunity.label, target: `[data-recipe-id="${opportunity.recipe.id}"]` };
+  const choice = campTrainingChoices(player)[0];
+  if (choice) return { choice, label: "Choose " + choice.label.toLowerCase() + " for " + rosterName(choice.heroes[0], player) };
+  return null;
+}
+
+// Persist the encounter slot, never the enemy object or its display name.
+// Old saves have no plan. A lone survivor no longer needs redirection.
+function normalizeFocus(run) {
+  if (run.status === "combat" && typeof run.focusEnemyId === "string") {
+    const standing = run.currentEnemies.filter(enemy => enemy.hp > 0);
+    const target = standing.find(enemy => enemy.combatId === run.focusEnemyId);
+    if (target && standing.length > 1) {
+      run.focusBasics = run.focusBasics === true;
+      return target;
+    }
+  }
+  delete run.focusEnemyId;
+  delete run.focusBasics;
+  return null;
+}
+
+function restoreFocus(run) {
+  focusTarget = normalizeFocus(run);
+  focusBasics = Boolean(focusTarget && run.focusBasics);
+  pinnedEnemy = focusTarget;
+}
+
+function applyFocusOrder(target, fromForecast, renew = false) {
+  const run = app.state.run;
+  const standing = getActiveCombatEnemies(run).filter(enemy => enemy.hp > 0);
+  if (run.status !== "combat" || standing.length < 2 || !standing.includes(target)) return;
+  stopAutoBattle(true, "Auto paused · Target changed");
+  const cancel = !renew && target === focusTarget;
+  run.focusEnemyId = cancel ? null : target.combatId;
+  run.focusBasics = !cancel;
+  focusTarget = normalizeFocus(run);
+  focusBasics = Boolean(focusTarget);
+  // Keep the current layout through cancellation. Only a forecast selection
+  // may bring a different card to the front before the next action.
+  if (fromForecast && focusTarget) pinnedEnemy = focusTarget;
+  persistProgress();
+  if (fromForecast) closeSidebarDrawer(false);
+  const preview = renderCombatHud();
+  if (sidebarOpen && activeSidebarPanel === "patrol") renderRoundDetails(preview);
+  drawScene();
+  const buttons = app.elements.enemyRoster.querySelectorAll("[data-focus-foe]");
+  const next = [...buttons].find(candidate => candidate.dataset.focusFoe === target.combatId);
+  if (next?.offsetWidth) next.focus({ preventScroll: true });
+  else app.elements.enemyForceLabel.focus();
+}
+
+app.elements.renewFocus.addEventListener("click", () => {
+  if (focusTarget && !focusBasics) applyFocusOrder(focusTarget, false, true);
+});
+
 function bindFocusOrders(container) {
   for (const button of container.querySelectorAll("[data-focus-foe]")) {
     button.addEventListener("click", () => {
-      const run = app.state.run;
-      const standing = getActiveCombatEnemies(run).filter(enemy => enemy.hp > 0);
-      const target = standing.find(enemy => enemy.combatId === button.dataset.focusFoe);
-      if (!target || standing.length < 2 || run.status !== "combat") return;
-      stopAutoBattle();
-      focusTarget = target === focusTarget ? null : target;
-      focusBasics = Boolean(focusTarget);
-      const fromForecast = container === app.elements.roundDetails;
-      pinFocus = fromForecast && Boolean(focusTarget);
-      if (fromForecast) closeSidebarDrawer(false);
-      renderCombatHud();
-      if (sidebarOpen && activeSidebarPanel === "patrol") renderRoundDetails();
-      drawScene();
-      const buttons = app.elements.enemyRoster.querySelectorAll("[data-focus-foe]");
-      const next = [...buttons].find(candidate => candidate.dataset.focusFoe === target.combatId);
-      if (next?.offsetWidth) next.focus({ preventScroll: true });
-      else app.elements.enemyForceLabel.focus();
+      const target = app.state.run.currentEnemies.find(enemy => enemy.combatId === button.dataset.focusFoe);
+      applyFocusOrder(target, container === app.elements.roundDetails);
     });
   }
+}
+
+// Use the original formation, including casualties. The HUD sorts threats separately.
+function combatantLabel(actor, run = app.state.run) {
+  if (!actor.combatId) return actor.name;
+  const slot = run.currentEnemies.indexOf(actor) + 1;
+  return formatEnemyName(actor) + (slot ? " #" + slot : "");
 }
 
 function bossForecastMarkup(enemy, forecast) {
@@ -3049,62 +4428,72 @@ function bossForecastMarkup(enemy, forecast) {
   const change = `+${Math.round((second.attackMultiplier - 1) * 100)}% attack${second.armor ? ` · +${second.armor} Armor` : ""}`;
   const opener = bossPatterns[enemy.id].moves[1][0].name;
   return `<div class="boss-forecast" data-boss="${enemy.id}">
-    <strong>${move.name}${forecast.charged ? " · Charged ×1.55" : ""}</strong>
+    <strong>${escapeHtml(combatantLabel(enemy))} · ${move.name}${forecast.charged ? " · Charged ×1.55" : ""}</strong>
     <p>Targets ${bossTargetLabels[move.aim]} at the start of the round. Ties follow formation order.</p>
     <div>${line}</div>
-    <p>${hint}.${move.siphon ? " The boss can steal up to 4% of its maximum HP." : ""}${move.drain === 12 ? " Each unshielded hero loses 12 Energy." : ""}</p>
+    <p>${hint}.${move.siphon ? " The boss can steal up to 4% of its maximum HP." : ""}${move.drain === 12 ? " Each hero without Guard loses up to 12 Energy." : ""}</p>
     <p>${phase ? `${second.name} · ${change}. Next comes ${next.name}.` :
-      `Next comes ${next.name}. If ${escapeHtml(enemy.name)} survives at ${Math.floor(enemy.maxHp * second.threshold)} HP or less, ${second.name} begins (${change}). ${opener} replaces the following move.`}</p>
+      `Next comes ${next.name}. If ${escapeHtml(combatantLabel(enemy))} survives at ${Math.floor(enemy.maxHp * second.threshold)} HP or less, ${second.name} begins (${change}). ${opener} replaces the following move.`}</p>
     <details><summary>Both phases and counters</summary>${bossPatternNotes(enemy)}</details>
   </div>`;
 }
 
-function renderRoundDetails() {
+// Borrow the HUD's result only within this render. A drawer opened on its own
+// must sample the current plan, even when the round number has not changed.
+function renderRoundDetails(preview) {
   const { run, campReport } = app.state;
   const { lastReport, roundDetails } = app.elements;
   lastReport.hidden = run.status !== "camp" || !campReport;
-  lastReport.textContent = campReport;
-  const outlook = getRoundOutlook(run);
+  lastReport.textContent = [firstClearRecord(app.state)?.consequence, campReport].filter(Boolean).join(" ");
+  const outlook = preview?.outlook ?? getRoundOutlook(run);
   roundDetails.hidden = !outlook.enemies.length;
   if (roundDetails.hidden) {
     roundDetails.open = false;
     return;
   }
   const enemies = getActiveCombatEnemies(run);
-  const losses = estimateRoundDamage(run.party,enemies);
+  const losses = preview?.losses ?? estimateRoundDamage(run.party, enemies);
   const special = outlook.enemies.find(foe => foe.boss);
   const caster = outlook.enemies.find(foe => foe.skill);
   const skill = caster?.skill;
+  const turns = actionOrder(run);
+  const firstHero = turns.findIndex(actor => !actor.combatId);
+  const casterIndex = turns.findIndex(actor => actor.combatId === caster?.id);
+  const canInterrupt = firstHero >= 0 && firstHero < casterIndex;
   const rows = outlook.enemies.map((foe) => {
     const actor = enemies.find((enemy) => (enemy.combatId || enemy.id) === foe.id);
     const effects = actor.statuses.map(({id, turns, potency}) => `${id === "vulnerable" ? "Exposed" : id === "sundered" ? "Sundered −" + potency + " Armor" : sentenceCase(id)} ×${turns}`).join(" · ");
     const guarding = getEnemyIntent(actor).tone === "guard";
+    const label = combatantLabel(actor, run);
     const order = outlook.enemies.length > 1 && actor.combatId ? `<button type="button" data-focus-foe="${escapeHtml(foe.id)}"
-      aria-label="Focus ${escapeHtml(foe.name)} #${enemies.indexOf(actor) + 1}" aria-pressed="${actor === focusTarget}">${actor === focusTarget ? "Cancel" : "Focus"}</button>` : "";
-    return `<li><div class="forecast-foe">${escapeHtml(foe.name)} #${enemies.indexOf(actor) + 1}${foe.skill ? " · " + foe.skill.name : ""}${foe.charged ? " · Charged" : ""}
-      <small>${actor.energy} Energy</small>
-      <div class="forecast-bars">${combatLifeBars(actor, foe.name, losses.get(actor))}</div>
+      aria-label="Focus ${escapeHtml(label)}" aria-pressed="${actor === focusTarget}">${actor === focusTarget ? "Cancel" : "Focus"}</button>` : "";
+    const link = foe.skill ? 'data-caster' : foe.boss ? 'data-boss-detail' : '';
+    return `<li><div class="forecast-foe" ${link} tabindex="-1" data-inspect="${escapeHtml(foe.id)}">${foe.skill ? "<b>Caster · </b>" : ""}${escapeHtml(label)}${foe.skill ? " · " + foe.skill.name : ""}${foe.charged ? " · Charged" : ""}
+      ${foe.skill ? `<small>→ ${escapeHtml(foe.skill.aim)} · ${escapeHtml(foe.skill.effect)}</small>` : ""}
+      <small>${initiativeOf(actor)} Init · ${actor.energy} Energy</small>
+      <div class="forecast-bars">${combatLifeBars(actor, label, losses.get(actor))}</div>
       ${guarding ? "<small>Blocking · ordinary hits halved</small>" : ""}
       <small>Armor ${armorAfterReduction(actor)} · ${armorPercent(armorAfterReduction(actor))} reduction · ${enemyPenetration(actor, run)}% Armor Pen.</small>
       ${effects ? `<small>${escapeHtml(effects)}</small>` : ""}</div>
-      <strong>${foe.min === foe.max ? foe.max : foe.min + "–" + foe.max}</strong>${order}</li>`;
+      <strong>${foe.acted ? "Acted" : foe.min === foe.max ? foe.max : foe.min + "–" + foe.max}</strong>${order}</li>`;
   });
   roundDetails.innerHTML = `<summary>Enemy forecast · Round ${run.turn}</summary>
     <p><b>${escapeHtml(encounterTactic(run))}</b></p>
-    <p>Stripes show estimated damage taken next round. The numbers on the right show what each foe can deal if it survives.</p>
+    <ol class="initiative-line" tabindex="-1" aria-label="Initiative order">${initiativeQueueMarkup(run)}</ol>
+    <p>Stripes show expected damage. Ranges assume the foe survives to act.</p>
     ${skill ? `<div class="skill-forecast">
       <strong>${skill.name} · ${escapeHtml(skill.source)} → ${escapeHtml(skill.aim)}</strong>
-      <p>${skill.effect}. ${skill.counter}</p>
+      <p>${skill.effect}. ${canInterrupt ? "Only heroes ahead of the caster can interrupt this turn." : "The caster acts before your heroes."}</p>
       <button type="button" data-focus-foe="${escapeHtml(caster.id)}" aria-pressed="${focusTarget?.combatId === caster.id}">${focusTarget?.combatId === caster.id ? "Cancel focus" : "Focus " + escapeHtml(skill.source)}</button>
     </div>` : ""}
     ${special ? bossForecastMarkup(enemies.find(enemy => enemy.boss), special) : ""}
-    <ul>${rows.join("")}</ul>
+    <ul class="forecast-list" tabindex="-1" aria-label="Standing enemies in formation order">${rows.join("")}</ul>
     <p>Up to ${outlook.maxIncoming} total strike damage if all attack. Your skills can prevent hits.${outlook.scorch ? ` Scorch can add ${outlook.scorch} damage per surviving hero.` : ""}</p>
-    <p>Heroes act first. ${skill ? "Defeat the caster to interrupt. Unmarked strikes target a random hero." : special ? "Only escorts pick random targets. The boss range above totals its marked hits." : "Surviving foes pick random targets."} Hit ranges include Armor, regional effects and possible boss phases.</p>
-    ${outlook.enemies.length > 1 ? `<p>Focus directs single-target skills until the foe falls or you cancel. Basics follow for one round. Each redirected hero gains ${FOCUS_ENERGY_COST} less Energy. Healing and group attacks stay automatic.</p>` : ""}
-    <p>Armor reduces damage before Shield and HP. Sunder lowers Armor for the squad. Armor Pen. ignores a share of what remains.</p>
-    <p>Hero resources carry between fights. Most skills trigger at 100. Quest Energy pays for travel and rest.</p>
-    ${run.party.map(h => `<p><b>${escapeHtml(h.role)} · ${resourceName(h)} ${h.energy}/100</b> · ${classResources[h.id].rule}</p>`).join("")}`;
+    <p>Highest initiative acts first. Ties favor heroes, then formation order. ${skill ? "Unmarked strikes target a random hero." : special ? "Only escorts pick random targets. The boss range above totals its marked hits." : "Surviving foes pick random targets."} Hit ranges include Armor, regional effects and possible boss phases.</p>
+    ${outlook.enemies.length > 1 ? `<p>Focus directs single-target skills until the foe falls or you cancel. Basics follow for one round. Use Renew basics to repeat the order. Focus costs no Energy. Healing and group skills choose their own targets.</p>` : ""}
+    <p>Armor reduces damage before Barrier. Each hero then rolls to block with Guard. A missed block hits HP directly. Sunder lowers Armor for the squad. Armor Pen. ignores a share of what remains.</p>
+    <p>Hero resources carry between fights. Tap a hero to check costs and give an order. Quest Energy pays for travel and rest.</p>
+    ${run.party.map(h => `<p><b>${escapeHtml(h.role)} · ${resourceName(h)} ${h.energy}/100</b> · ${resourceRule(h.id, app.state.player)}</p>`).join("")}`;
   bindFocusOrders(roundDetails);
 }
 
@@ -3115,12 +4504,18 @@ function regionCue(run) {
   return "";
 }
 
-function renderLabels() {
-  const { run, meta, player } = app.state;
+function renderSaveWarning() {
   app.elements.saveWarning.hidden = !storageUnavailable;
   if (storageUnavailable) {
-    app.elements.saveWarning.textContent = "Progress could not be saved. Open Options and export your save before leaving.";
+    app.elements.saveWarning.textContent = protectedSave !== null
+      ? "Saving paused. Copy your original save from the title screen before leaving."
+      : "Progress could not be saved. Open Options and export your save before leaving.";
   }
+}
+
+function renderLabels() {
+  const { run, meta, player } = app.state;
+  renderSaveWarning();
   const packSummary = describePack(captureRunLoot());
   const viewMode = getViewMode(run.status);
   if (document.body?.dataset) {
@@ -3128,20 +4523,21 @@ function renderLabels() {
   }
   if (app.elements.gameLayout?.dataset) {
     app.elements.gameLayout.dataset.mode = viewMode;
+    app.elements.gameLayout.dataset.founding = String(viewMode === "camp" && app.state.meta.runs === 0);
   }
   app.elements.missionEventLabel.textContent = {
     camp: "Camp Briefing",
     patrol: "Patrol Report",
     discovery: "Discovery",
-    combat: "Next Round",
+    combat: run.partialRound ? "This round" : "Next Round",
     loot: "After Battle",
-    complete: "Frontier Conquered",
+    complete: "Boss group defeated",
     dead: "Patrol Lost",
   }[viewMode] || "Current Event";
   const activeRegion = getRegionDefinition(run.status === "camp" ? app.state.world.selectedRegionId : run.regionId);
   app.elements.regionTitle.textContent = viewMode==="camp" ? "Ridge Camp" : activeRegion?.name || "Verdant Woods";
   if (viewMode === "patrol") {
-    app.elements.missionEventLabel.textContent = activeRegion?.depthNames?.[run.floor - 1] || "Patrol Report";
+    app.elements.missionEventLabel.textContent = run.floor === 1 ? activeRegion.name : activeRegion?.depthNames?.[run.floor - 1] || "Patrol Report";
   }
   const inCamp = viewMode === "camp";
   app.elements.floorLabel.textContent = inCamp ? "Safe zone" : `Level ${run.floor}`;
@@ -3152,34 +4548,45 @@ function renderLabels() {
   app.elements.packReadout.hidden = inCamp || viewMode === "dead";
   app.elements.packLabel.textContent = viewMode === "complete" ? "To bank" : "At risk";
   app.elements.packReadout.title = "Inspect the patrol pack and return options";
-  app.elements.packTotals.textContent = describePack(captureRunLoot());
+  app.elements.packTotals.textContent = describePack(captureRunLoot()).replace(/(\d+) materials?/, "$1/" + materialCapacity() + " mats");
   app.elements.playerLevelLabel.textContent = `Level ${player.level}`;
   app.elements.xpLabel.textContent = player.level === 99 ? "Max level" : `${player.xp} / ${levelCost(player)} XP`;
   app.elements.xpBar.style.width = player.level === 99 ? "100%" : `${clamp(player.xp / levelCost(player) * 100, 0, 100)}%`;
   app.elements.resourceLabel.textContent = `${meta.totalGold} Gold`;
   app.elements.headerRenown.textContent = `${meta.renown} Renown`;
-  const gearScore = calculateGearScore(player.equipment);
+  const gearScore = calculateGearScore(equipmentForHero(player));
   app.elements.gearScoreLabel.textContent = `Gear Score ${gearScore}`;
   app.elements.gearScoreLabel.setAttribute("aria-label", `Gear Score ${gearScore}`);
   app.elements.inventoryMeta.textContent = run.status === "camp"
     ? `Stored ${player.inventory.length}`
     : `${packSummary} · Stored ${player.inventory.length}`;
   app.elements.talentPointLabel.textContent = `${player.talentPoints} ${player.talentPoints === 1 ? "point" : "points"}`;
-  const readyQuests = app.state.quests.filter((quest) => isQuestUnlocked(quest) && quest.completed && !quest.claimed).length;
-  setDockCount("quests", readyQuests, "quest rewards available at camp");
-  setDockCount("fighter", player.talentPoints, "unspent talent points");
+  const readyQuests = app.state.quests.filter((quest) => isQuestUnlocked(quest) && quest.completed && !quest.claimed).length
+    + Number(Boolean(app.state.meta.boardJob?.ready));
+  setDockCount("quests", readyQuests, readyQuests === 1 ? "quest reward available at camp" : "quest rewards available at camp");
+  setDockCount("fighter", player.talentPoints, player.talentPoints === 1 ? "unspent talent point" : "unspent talent points");
   app.elements.questMeta.textContent = `${readyQuests} ready`;
   app.elements.forgeAvailability.textContent = run.status === "camp" ? "Available" : "Camp only";
   app.elements.forgeAvailability.classList.toggle("emerald", run.status === "camp");
   app.elements.forgeAvailability.classList.toggle("red", run.status !== "camp");
   app.elements.schemaLabel.textContent = `Schema ${SAVE_SCHEMA_VERSION}`;
   const opportunity = getCampOpportunity();
-  app.elements.campLinks.hidden = !inCamp || !(app.state.campReport || opportunity);
+  app.elements.campLinks.hidden = !inCamp || !app.state.campReport;
+  document.getElementById("clearGoal").hidden = !inCamp || !app.state.meta.upgradeGoal;
+  const progress = document.getElementById("patrolGoal");
+  const goal = !["camp","dead","combat","encounter"].includes(run.status) && upgradeGoalProgress(true);
+  progress.hidden = !goal;
+  progress.textContent = !goal ? "" : !goal.ready ? "On safe return · " + goal.text
+    : upgradeGoalProgress().ready ? "Ready at camp · " + goal.label : "Safe return unlocks " + goal.label;
   app.elements.campNext.hidden = !opportunity;
   app.elements.campNext.textContent = opportunity ? `${opportunity.label} ›` : "";
   app.elements.reportButton.hidden = !app.state.campReport;
   if (inCamp && app.state.campReport) app.elements.missionEventLabel.textContent = "Patrol result";
   app.elements.encounterText.textContent = buildEncounterText();
+  updateFieldObjective(run);
+  const atGate = run.status === "event" && run.currentEvent?.id === "fallen-gate" && !!getCurrentEventDefinition();
+  document.getElementById("gateScene").hidden = !atGate;
+  if (atGate) document.getElementById("gateStory").textContent = getCurrentEventDefinition().text + " Either choice will draw the sentries into a fight. You can still leave safely.";
   app.canvas.setAttribute("aria-label", buildCanvasLabel());
 }
 
@@ -3224,6 +4631,11 @@ function renderRouteProgress() {
     .join("");
 }
 
+function entrySummary(regionId) {
+  const fee = areaEntryFee(regionId);
+  return `Entry ${fee} QE · First search 1 QE · Minimum ${fee + 1} QE`;
+}
+
 function areaEntryFee(regionId) {
   return ENTRY_FEES[regionId] ?? 25;
 }
@@ -3250,7 +4662,9 @@ function spendQuestEnergy(amount, minimum = amount) {
 
 function questCountdown(meta) {
   if (meta.questEnergy >= energyLimit(meta)) return "Full";
-  return "+1 in " + Math.max(1, Math.ceil((meta.questTick + regenInterval(meta) - Date.now()) / 1000)) + "s";
+  const now = Date.now();
+  if (meta.questTick > now) return "Clock paused";
+  return "+1 in " + Math.max(1, Math.ceil((meta.questTick + regenInterval(meta) - now) / 1000)) + "s";
 }
 
 function updateQuestClock() {
@@ -3262,7 +4676,12 @@ function updateQuestClock() {
     if (app.elements.restMenu.open) app.elements.restMenu.refreshBalance();
     renderTrailMeter(run);
     const needed = run.status === "camp" ? areaEntryFee(app.state.world.selectedRegionId) + 1 : 1;
-    if (before < needed && meta.questEnergy >= needed) renderActions();
+    const restUnlocked = ["patrol", "loot", "victory"].includes(run.status) &&
+      [restCosts.short, restCosts.long].some(cost => before < cost && meta.questEnergy >= cost);
+    if ((before < needed && meta.questEnergy >= needed) || restUnlocked) {
+      renderActions();
+      if (run.status === "loot") app.elements.encounterText.textContent = buildEncounterText();
+    }
   }
   document.querySelectorAll("[data-quest-clock]").forEach(node => { node.textContent = questCountdown(meta); });
   document.querySelectorAll("[data-quest-points]").forEach(node => { node.textContent = meta.questEnergy; });
@@ -3277,6 +4696,75 @@ function trailPace(run, ahead = 0) {
     capacity: energyLimit(app.state.meta), remaining: Math.max(0, app.state.meta.questEnergy - ahead),
     gold: Math.min(240, extra * 6), drops: Math.min(20, extra * 2), danger: Math.min(55, extra),
   };
+}
+
+function awardPatrolRenown(id, amount) {
+  if (!amount) return;
+  const { run, meta } = app.state;
+  meta.renown += amount;
+  if (run.status === "camp") return;
+  run.renownSources ??= {};
+  run.renownSources[id] = (run.renownSources[id] || 0) + amount;
+}
+
+function renownReceipt(run, clear = 0) {
+  const parts = clear ? ["Clear +" + clear] : [];
+  let total = clear;
+  for (const [id, amount] of Object.entries(run.renownSources || {})) {
+    const source = achievementDefinitions.find(entry => entry.id === id)
+      || expeditionEventDefinitions.find(entry => entry.id === id);
+    if (!source) continue;
+    total += amount;
+    parts.push(source.name + " +" + amount);
+  }
+  return total ? " · +" + total + " Renown (" + parts.join(", ") + ")" : "";
+}
+
+// One dispatch, one fixed allowance. Waiting for regen never erases energy spent.
+function validHuntScore(score) {
+  return score && [score.groups,score.xp,score.spent].every(Number.isSafeInteger) &&
+    score.xp>0 && score.groups>0 && score.spent<=archiveBudget &&
+    score.spent>=areaEntryFee("astral-archive")+score.groups;
+}
+
+function huntStanding(meta) {
+  const best = meta.archiveBest;
+  return best ? `Best · ${pendingClearLabel(best.groups)} · ${best.xp} EXP · ${best.spent} QE` : "No safe clear yet";
+}
+
+function archiveRace(run) {
+  if (!run.archiveAttempt) return "";
+  const spent=trailPace(run).spent;
+  return spent>archiveBudget ? "Archive hunt · over budget. Normal rewards still apply."
+    : `Archive hunt · ${spent}/${archiveBudget} QE spent · ${pendingClearLabel((run.pendingClears||0)+Number(run.status==="complete"))}`;
+}
+
+function journalPatrolMarkup() {
+  const {meta,run}=app.state, last=meta.lastPatrol;
+  const receipt=last ? `<h4>Last patrol · ${getRegionDefinition(last.regionId).name}</h4>
+    <p>${last.result} · ${last.size} ${last.size===1?"hero":"heroes"} · ${last.wins} wins · deepest level ${last.depth}
+    <br>${last.xp} EXP for ${last.spent} Quest Energy</p>` : "";
+  const challenge=meta.testimonyRead ? `<h4>Archive hunt · ${archiveBudget} Quest Energy</h4>
+    <p>Take one patrol into the Astral Archive. Return safely with as many boss groups defeated as you can. More patrol EXP breaks a tie. Entry, searches and rests count. You can keep going over budget for ordinary rewards.</p>
+    <p><b>${huntStanding(meta)}</b>${run.archiveAttempt?"<br>"+archiveRace(run):""}</p>` : "";
+  return receipt+challenge;
+}
+
+function recordPatrol(run, xp, result, groups=0) {
+  const {meta}=app.state;
+  const {spent}=trailPace(run);
+  const depth=Math.max(run.floor,run.peakLevel||1);
+  meta.lastPatrol={regionId:run.regionId,result,wins:run.patrolWins,depth,size:run.party.length,spent,xp};
+  let note=` ${run.patrolWins} wins · deepest level ${depth}.`;
+  if (!run.archiveAttempt || !meta.testimonyRead || run.regionId!=="astral-archive") return note;
+  const score={groups,xp,spent}, best=meta.archiveBest;
+  if (spent>archiveBudget) return note+" Archive hunt over budget.";
+  if (result!=="Victory" || !validHuntScore(score)) return note+" Archive hunt needs a safe boss clear.";
+  if (!best || groups>best.groups || (groups===best.groups && xp>best.xp)) {
+    meta.archiveBest=score;
+    note+=" New personal best!";
+  }
+  return note+" "+huntStanding(meta)+".";
 }
 
 function trailReceipt(run, xp) {
@@ -3301,11 +4789,60 @@ function renderTrailMeter(run) {
       : '<span class="trail-yield">Base rewards &amp; danger</span>'}`;
 }
 
+// The base path is active automatically. Only ask for a review of an
+// unconfirmed default, never overwrite a migrated or hand-picked build.
+function campTrainingChoices(player) {
+  const active = player.partyIds.slice(0, player.partySize);
+  const choices = [
+    ["passive", "Passive", 2, id => heroBuild(id, player).passive === null],
+    ["charm", "Accessory", 3, id => heroBuild(id, player).charm === "clasp"],
+    ["path", "Class path", PATH_LEVEL, id => !player.legacyPaths &&
+      getSpecialization(id, player).id === specializationDefinitions[id][0].id &&
+      !(Array.isArray(player.reviewedPaths) && player.reviewedPaths.includes(id))],
+  ];
+  return choices.filter(([, , level]) => player.level >= level)
+    .map(([key, label, level, pending]) => ({ key, label, level, heroes: active.filter(pending) }))
+    .filter(choice => choice.heroes.length);
+}
+
+function openTrainingChoice(choice, launcher) {
+  const { player, run } = app.state;
+  if (run.status !== "camp") return;
+  const id = choice.heroes[0];
+  const path = choice.key === "path";
+  formationSlot = player.partyIds.indexOf(id);
+  trainingHero = id;
+  activateProgressionTab("fighter", launcher, true);
+  const group = document.getElementById(path ? "formationGroup" : "techniqueGroup");
+  group.open = true;
+  const target = group.querySelector(path ? '[data-action="specialize"]' : `[data-train="${choice.key}"]`);
+  target?.focus({ preventScroll: true });
+  target?.scrollIntoView({ block: "center" });
+}
+
+function renderCampTraining(player, inCamp) {
+  const panel = app.elements.campTraining;
+  const choices = inCamp ? campTrainingChoices(player) : [];
+  panel.hidden = !choices.length;
+  panel.innerHTML = choices.map(({ key, label, level, heroes }) =>
+    `<button type="button" data-choice="${key}" aria-label="Level ${level} · ${label} for ${heroes.length} · Start with ${escapeHtml(rosterName(heroes[0], player))}">
+       <small>Lv ${level} · ${heroes.length} left</small> <strong>${label} ›</strong>
+     </button>`).join("");
+  panel.querySelectorAll("[data-choice]").forEach((button, i) => {
+    button.addEventListener("click", () => openTrainingChoice(choices[i], button));
+  });
+  if (sidebarReturnFocus?.dataset?.choice) {
+    sidebarReturnFocus = panel.querySelector(`[data-choice="${sidebarReturnFocus.dataset.choice}"]`) ||
+      panel.querySelector("button") || document.querySelector('#campMap [data-building="training"]');
+  }
+}
+
 function renderPatrolHud() {
   const { run } = app.state;
   renderTrailMeter(run);
   const inCamp = run.status === "camp";
-  app.elements.campSquad.hidden = !inCamp;
+  app.elements.campSquad.hidden = true;
+  renderCampTraining(app.state.player, inCamp);
   if (inCamp) {
     const { player } = app.state;
     const firstSkill = abilityDefinitions.find((ability) => ability.id === player.equippedAbilities[0]);
@@ -3340,18 +4877,22 @@ function renderPatrolHud() {
   }
   const chance = getPatrolDescentChance(run);
   app.elements.descentChanceBar.style.width = `${Math.round(chance * 100)}%`;
-  app.elements.descentChanceLabel.textContent = run.floor >= getRegionDepthCount(run.regionId)
+  app.elements.descentChanceLabel.textContent = nextJobStop(run)?.name || (run.floor >= getRegionDepthCount(run.regionId)
     ? "Boss level"
-    : chance ? `${Math.round(chance * 100)}% descent chance` : "Win a fight to unlock descent";
-  app.elements.patrolWinsLabel.textContent = `${run.floorVictories} win${run.floorVictories === 1 ? "" : "s"} here`;
-  app.elements.recoveryLabel.textContent = run.preparation ? campSkills[run.preparation.role].name : "Rest · 1 / 10 QE";
+    : chance ? `${Math.round(chance * 100)}% descent chance` : "Win to descend");
+  const progress = run.party.length < 2 ? `${run.patrolWins} wins` :
+    run.patrolWins < 50 ? `${run.patrolWins}/50 wins` : `${run.patrolWins} wins ✓`;
+  app.elements.patrolWinsLabel.textContent = `${progress} · ${run.recoveryKits}/${supplyLimit(app.state.meta)} kits`;
+  app.elements.recoveryLabel.textContent = run.wellRested ? `Barrier ×${run.wellRested}` : "";
+  document.getElementById("descentWarning").hidden = !(run.floor === 1 && chance > 0 &&
+    run.status !== "event" && app.state.meta.runs <= 5);
   app.elements.patrolPartyStrip.innerHTML = run.party.map((member) => {
     const health = Math.round(member.hp / Math.max(1, member.maxHp) * 100);
     const shield = Math.round(member.shield / Math.max(1, member.maxShield) * 100);
     const maxEnergy = Math.max(1, member.maxEnergy || COMBAT_ENERGY_MAX);
     const energy = Math.round((member.energy || 0) / maxEnergy * 100);
     return `
-      <span class="patrol-member ${member.hp <= 0 ? "is-downed" : ""}" role="group" aria-label="${escapeHtml(`${member.name}, ${member.shield} of ${member.maxShield} Shield, ${member.hp} of ${member.maxHp} HP, ${member.energy || 0} of ${maxEnergy} ${resourceName(member)}`)}" title="${escapeHtml(`${member.name}: ${member.shield}/${member.maxShield} shield, ${member.hp}/${member.maxHp} HP, ${member.energy || 0}/${maxEnergy} ${resourceName(member)}`)}">
+      <span class="patrol-member ${member.hp <= 0 ? "is-downed" : ""}" role="group" aria-label="${escapeHtml(`${member.name}, ${member.shield} of ${member.maxShield} Guard, ${member.hp} of ${member.maxHp} HP, ${member.energy || 0} of ${maxEnergy} ${resourceName(member)}`)}" title="${escapeHtml(`${member.name}: ${member.shield}/${member.maxShield} Guard, ${member.hp}/${member.maxHp} HP, ${member.energy || 0}/${maxEnergy} ${resourceName(member)}`)}">
         ${heroPortrait(member.id)}
         <i class="patrol-member-condition" aria-hidden="true"><em style="width:${shield}%"></em><em style="width:${health}%"></em><em style="width:${energy}%"></em></i>
         <small>${escapeHtml(member.name)}</small><b class="hp-value">${member.hp ? `${member.hp}/${member.maxHp}` : "Down"}</b>
@@ -3360,56 +4901,251 @@ function renderPatrolHud() {
   drawHeroPortraits(app.elements.patrolPartyStrip);
 }
 
+// A prepared later Company can join the same comparison with ?orderTip=on.
+// No random draw, tutorial gate or saved experiment assignment.
+function showOrderTip(state, search = globalThis.location?.search || "") {
+  const { meta, run } = state;
+  const trial = search.match(/(?:^|[?&])orderTip=(on|off)(?:&|$)/)?.[1];
+  return trial !== "off" && meta.orderTipDismissed !== true && (trial === "on" || meta.runs === 1 && !run.kills) &&
+    run.turn === 1 && !run.partialRound && ["encounter", "combat"].includes(run.status) &&
+    !run.party.some(hero => hero.order || hero.casting);
+}
+
+// The full initiative forecast is separate from each portrait action.
+// Loan battles reuse the artwork but keep their own tutorial controls.
+function initiativeChips(order, run, interactive = false) {
+  return order.map(actor => {
+    const foe = !!actor.combatId;
+    const name = escapeHtml(combatantLabel(actor, run));
+    const src = foe && getCombatantPortraitSource(actor, "enemy");
+    const portrait = foe ? src ? '<img alt="" src="'+escapeHtml(src)+'">' : "◆" : portraitCanvas(actor.id);
+    const key = escapeHtml(actorKey(actor));
+    const slot = foe ? run.currentEnemies.indexOf(actor) + 1 : 0;
+    const label = name + ", " + initiativeOf(actor) + " initiative";
+    return `<span class="${foe ? "foe-turn" : "ally-turn"}" data-source="${key}" title="${label}">
+      ${portrait}<b>${name}</b>${slot && interactive ? `<em>#${slot}</em>` : ""}<small>${initiativeOf(actor)}</small>
+      ${interactive ? `<button type="button" data-inspect-turn="${key}" aria-label="${foe ? "Reveal" : "Inspect orders for"} ${label}" ${foe ? 'aria-controls="roundDetails"' : 'aria-haspopup="dialog"'}></button>` : ""}</span>`;
+  }).join("");
+}
+
+function renderTurnStrip(order, run) {
+  const { turnStrip, turnChips, roundDetails } = app.elements;
+  const labels = order.map(actor => `${combatantLabel(actor, run)}, ${initiativeOf(actor)} initiative`);
+  turnStrip.setAttribute("aria-label", "Inspect initiative. Next in order, " + labels.join(". "));
+  const left = turnChips.scrollLeft;
+  turnChips.innerHTML = initiativeChips(order, run, true);
+  turnChips.scrollLeft = left;
+  drawHeroPortraits(turnChips);
+  turnChips.querySelectorAll("[data-inspect-turn]").forEach(button => {
+    button.onclick = () => {
+      const actor = order.find(a => actorKey(a) === button.dataset.inspectTurn);
+      if (!actor || actor.hp <= 0 || run !== app.state.run) return;
+      if (!actor.combatId) return showOrders(actor);
+      // The field can be shorter than one enemy card with the inline log open.
+      // Reveal the matching forecast without changing focus orders or the battlefield.
+      roundDetails.open = true;
+      activateProgressionTab("patrol", button, true);
+      const card = Array.from(roundDetails.querySelectorAll("[data-inspect]"))
+        .find(node => node.dataset.inspect === actor.combatId);
+      card?.focus({ preventScroll: true });
+      card?.scrollIntoView({ block: "center", behavior: "instant" });
+    };
+  });
+}
+
+// Mark targets by stable ID, including a non-damaging Hex and multiple simultaneous threats.
+function renderTargetLinks(outlook, party) {
+  const alerts = new Map();
+  for (const { boss, skill } of outlook.enemies) {
+    const move = boss?.move || skill;
+    if (!move) continue;
+    const hits = boss?.hits || skill.hits;
+    const targets = hits.length ? hits : skill?.hexTarget ? [{ id: skill.hexTarget }] : [];
+    for (const hit of targets) {
+      const hero = party.find(member => member.id === hit.id && member.hp > 0);
+      if (hero && !alerts.has(hero)) alerts.set(hero, move.name);
+    }
+  }
+  showThreatChoices(outlook, party);
+  return alerts;
+}
+
+// The expanded forecast uses the field's space. The row below always opens orders.
+function showThreatChoices(outlook, party) {
+  const { run } = app.state;
+  const panel = document.getElementById("threatDetail");
+  const toggle = document.getElementById("readThreat");
+  const link = app.elements.threatLook;
+  const entries = outlook.enemies.filter(foe => foe.boss || foe.skill || foe.charged);
+  const queue = actionOrder(run);
+  const index = foe => queue.findIndex(actor => actorKey(actor) === foe.id);
+  entries.sort((a,b) => index(a) - index(b));
+  toggle.hidden = !entries.length;
+  link.hidden = true;
+  if (!entries.length) {
+    panel.hidden = true;
+    delete panel.dataset.selected;
+    toggle.setAttribute("aria-expanded","false");
+    return;
+  }
+  let selected = entries.find(foe => foe.id === panel.dataset.selected) ||
+    entries.find(foe => foe.boss || foe.skill?.hits.length || foe.skill?.hexTarget) || entries[0];
+  function choose(foe) {
+    selected = foe;
+    const { boss, skill } = foe;
+    const actor = queue[index(foe)];
+    const portrait = getCombatantPortraitSource(actor, "enemy");
+    const source = actor ? combatantLabel(actor,run) : foe.name;
+    const name = boss?.move.name || skill?.name || "Charged strike";
+    const hits = boss?.hits || skill?.hits || [];
+    const targets = hits.map(hit => ({ ...hit, hero:party.find(member => member.id === hit.id) }))
+      .filter(row => row.hero?.hp > 0);
+    const first = targets[0]?.hero || party.find(member => member.id === skill?.hexTarget && member.hp > 0);
+    const range = targets[0] || foe;
+    const spread = range.min + "–" + range.max;
+    const aim = first ? first.name + (targets.length > 1 ? " +" + (targets.length - 1) : "") : skill?.aim || "Random hero";
+    const move = (foe.charged && (skill || boss) ? "Charged · " : "") + name;
+    const response = boss?.hint || skill?.counter || "Defeat the attacker before its turn or protect the squad.";
+    const damage = targets.length ? targets.map(hit => hit.hero.name + " " + hit.min + "–" + hit.max).join(" · ")
+      : (skill ? aim + " · " : "") + "Random strike " + spread;
+    toggle.textContent = (panel.hidden ? "▸ " : "▾ ") + move + (first ? "" : " · " + spread);
+    toggle.setAttribute("aria-label", move + " · " + source + ". " + damage + (panel.hidden ? ". Show response" : ". Close response"));
+    toggle.setAttribute("aria-expanded", String(!panel.hidden));
+    link.hidden = !first;
+    if (first) {
+      const target = (skill?.hexTarget ? "Hex" : spread) + " → " + aim;
+      link.textContent = target + " ›";
+      link.setAttribute("aria-label", move + ". " + target + ". Open " + first.name + "’s orders.");
+      link.onclick = () => showOrders(first);
+    }
+    if (panel.hidden) return;
+    panel.dataset.selected = foe.id;
+    const early = queue.slice(0, Math.max(0,index(foe))).filter(h => !h.combatId && !h.casting);
+    panel.innerHTML = `<div class="threat-head">${portrait ? '<img src="' + escapeHtml(portrait) + '" alt="">' : ""}<strong>${escapeHtml(source)} · ${escapeHtml(move)}</strong>
+        ${entries.length > 1 ? '<button type="button" data-next-threat>Next ' + (entries.indexOf(foe)+1) + '/' + entries.length + ' ›</button>' : ""}</div>
+      <p>${escapeHtml(damage)} before protection${skill ? " · " + escapeHtml(skill.effect) : ""}</p>
+      <p class="counter-hint">${escapeHtml(response)}</p>
+      <div class="responders">${early.length ? "Order before this hit" : "No free turn before this hit."}
+        ${early.map(h => '<button type="button" data-respond="' + h.id + '">' + escapeHtml(h.name) + ' ›</button>').join("")}</div>`;
+    const cycle = panel.querySelector("[data-next-threat]");
+    if (cycle) cycle.onclick = () => {
+      choose(entries[(entries.indexOf(foe)+1)%entries.length]);
+      panel.scrollTop = 0;
+      panel.querySelector("[data-next-threat]")?.focus({preventScroll:true});
+    };
+    panel.querySelectorAll("[data-respond]").forEach(button => {
+      button.onclick = () => showOrders(early.find(h => h.id === button.dataset.respond));
+    });
+  }
+  toggle.onclick = () => {
+    panel.hidden = !panel.hidden;
+    choose(selected);
+    if (!panel.hidden) { panel.scrollTop = 0; panel.focus({preventScroll:true}); }
+  };
+  choose(selected);
+}
+
+
+function meterStatus(hero, skills) {
+  if (hero.hp <= 0) return "Down";
+  if (hasActed(app.state.run, hero)) return "Acted";
+  if (hero.casting) return "Casting";
+  if (hero.order) return "Ordered";
+  const ready = skills.filter(skill => !skill.why).length;
+  return skills.length ? ready + " ready" : "Basic";
+}
+
 function renderCombatHud() {
   const { run } = app.state;
+  if (run.focusEnemyId && !run.currentEnemies.includes(focusTarget)) restoreFocus(run);
   const enemies = getActiveCombatEnemies(run);
   const party = run.party.length ? run.party : createPatrolParty(app.state.player);
   const inCombat = ["encounter", "combat"].includes(run.status) && enemies.length > 0;
   if (!inCombat || !enemies.includes(focusTarget) || !focusTarget?.hp || enemies.filter(foe => foe.hp > 0).length < 2) {
+    normalizeFocus(run);
     focusTarget = null;
     focusBasics = false;
-    pinFocus = false;
+    if (!inCombat || !enemies.includes(pinnedEnemy) || !pinnedEnemy?.hp) pinnedEnemy = null;
   }
   app.elements.combatHud.hidden = !inCombat;
+  app.elements.partyCombatDock.hidden = !inCombat;
+  app.elements.turnStrip.hidden = !inCombat;
+  const field = app.elements.enemyStatusDock.closest(".scene-frame");
+  const viewTop = inCombat && hudEncounter === run.currentEnemies ? field?.scrollTop : 0;
+  const firstContact = tipEncounters.get(app.state);
+  app.elements.orderTip.hidden = !inCombat || !showOrderTip(app.state) ||
+    (firstContact !== undefined && firstContact !== run.currentEnemies);
+  if (!app.elements.orderTip.hidden) tipEncounters.set(app.state, run.currentEnemies);
   app.elements.bossWarning.hidden = true;
   app.elements.combatTip.hidden = !inCombat;
   app.canvas.setAttribute("aria-describedby", inCombat ? "encounterText combatTip" : "encounterText");
   if (!inCombat) {
     app.elements.combatTip.textContent = "";
-    app.elements.enemyStatusDock.scrollTop = 0;
+    hudEncounter = null;
+    document.getElementById("threatDetail").hidden = true;
     return;
+  }
+  // Only a new encounter starts at the first card. A step, order or log refresh
+  // must not reset the player's manual scan of the battle.
+  if (hudEncounter !== run.currentEnemies) {
+    hudEncounter = run.currentEnemies;
+    document.getElementById("threatDetail").hidden = true;
+    delete document.getElementById("threatDetail").dataset.selected;
+    app.elements.turnChips.scrollLeft = 0;
+    app.elements.enemyRoster.scrollLeft = 0;
   }
   const livingParty = party.filter((member) => member.hp > 0).length;
   const livingEnemies = enemies.filter((enemy) => enemy.hp > 0).length;
   app.elements.partyCountLabel.textContent = `${livingParty} of ${party.length} standing`;
   const outlook = getRoundOutlook(run);
-  app.elements.enemyCountLabel.textContent = `${livingEnemies} of ${enemies.length} active` + (outlook.charged ? ` · ${outlook.charged} charged` : "");
+  app.elements.enemyCountLabel.textContent = `${livingEnemies} of ${enemies.length}` + (outlook.charged ? ` · ${outlook.charged} charged` : " active");
+  const order = actionOrder(run);
+  renderTurnStrip(order, run);
+  const next = order[0];
+  app.elements.nextActor.textContent = next ? `Next · ${combatantLabel(next, run)} · ${initiativeOf(next)} Init` : "";
+  app.elements.allFoes.textContent = livingEnemies === 1 ? "Foe details ›" : `All ${livingEnemies} foes ›`;
   const forecast = outlook.enemies.find(foe => foe.boss);
   if (forecast) {
     const { phase, move, hits, hint, id } = forecast.boss;
     const banner = app.elements.bossWarning;
     const targets = move.aim === "everyone" ? "Whole squad" : hits.map(hit => hit.name).join(" + ");
-    const phaseText = phase ? enemies.find(enemy => enemy.boss).phase.name : "Phase I";
-    const action = `${move.name}${forecast.charged ? " ×1.55" : ""}`;
+    const boss = enemies.find(enemy => enemy.boss);
+    const phaseText = phase ? boss.phase.name : "Phase I";
+    const action = `#${enemies.indexOf(boss) + 1} · ${move.name}${forecast.charged ? " ×1.55" : ""}`;
     banner.hidden = false;
     banner.dataset.boss = id;
-    banner.setAttribute("aria-label", `${phaseText}. ${action} targets ${targets}. ${hint}. Open boss forecast.`);
+    banner.setAttribute("aria-label", `${combatantLabel(boss)}. ${phaseText}. ${action} targets ${targets}. ${hint}. Open boss forecast.`);
     banner.innerHTML = `<span class="boss-phase">${phase ? "II" : "I"}<span>${phase ? phaseText : "Opening"}</span></span>
       <strong>${action}</strong><span class="boss-aim">→ ${escapeHtml(targets)}</span>
       <span class="boss-counter">${hint}</span><b aria-hidden="true">›</b>`;
   }
   const losses = estimateRoundDamage(party, enemies);
+  const alerts = renderTargetLinks(outlook, party);
   app.elements.partyRoster.innerHTML = party.map(member => combatantCardMarkup(member, "party", run.lastCombatReport,
-    null, false, forecast?.boss.hits.find(hit => hit.id === member.id), losses.get(member))).join("");
+    null, false, forecast?.boss.hits.find(hit => hit.id === member.id), losses.get(member), alerts.get(member))).join("");
   drawHeroPortraits(app.elements.partyRoster);
+  app.elements.partyRoster.querySelectorAll("[data-actor]").forEach(button=>{
+    button.addEventListener("click",()=>showOrders(party.find(h=>h.id===button.dataset.actor)));
+  });
   // Prioritize danger in the single visible row without changing turn order.
   const threats = enemies.map((enemy) => ({
     enemy, hit: outlook.enemies.find((foe) => foe.id === (enemy.combatId || enemy.id)),
-  })).sort((a, b) => (pinFocus ? Number(b.enemy === focusTarget) - Number(a.enemy === focusTarget) : 0)
+  })).sort((a, b) => Number(b.enemy.hp > 0) - Number(a.enemy.hp > 0)
+    || Number(b.enemy === pinnedEnemy) - Number(a.enemy === pinnedEnemy)
     || Number(!!b.hit?.boss) - Number(!!a.hit?.boss) || Number(!!b.hit?.skill) - Number(!!a.hit?.skill)
     || Number(!!b.hit?.charged) - Number(!!a.hit?.charged) || (b.hit?.max || 0) - (a.hit?.max || 0));
+  // The narrowest HUD shows two cards. Keep the pinned or most dangerous
+  // target first, but never push the fastest standing foe off the row.
+  const fastest = order.find(actor => actor.combatId);
+  const fastIndex = threats.findIndex(({ enemy }) => enemy === fastest);
+  if (fastIndex > 1) {
+    const [fastThreat] = threats.splice(fastIndex, 1);
+    threats.splice(1, 0, fastThreat);
+  }
+  const scanned = app.elements.enemyRoster.scrollLeft;
   app.elements.enemyRoster.innerHTML = threats.map(({ enemy, hit }) =>
     combatantCardMarkup(enemy, "enemy", run.lastCombatReport, hit, livingEnemies > 1, null, losses.get(enemy))).join("");
+  app.elements.enemyRoster.scrollLeft = scanned;
   bindFocusOrders(app.elements.enemyRoster);
   const partyName = enemyPartyName(run);
   app.elements.enemyForceLabel.textContent = `${partyName} ›`;
@@ -3421,54 +5157,81 @@ function renderCombatHud() {
   app.elements.roundLabel.hidden = Boolean(move);
   if (move) {
     warning.textContent = move.name + " ›";
-    warning.setAttribute("aria-label", move.name + " · Open counter and Focus options");
+    warning.setAttribute("aria-label", `${move.name} · Inspect ${move.source}, targeting ${move.aim}`);
   }
-  app.elements.roundLabel.textContent = focusTarget ? "Focus" : report ? `Round ${Math.max(1, run.turn - 1)}` : "Contact";
+  app.elements.roundLabel.textContent = run.partialRound ? "Round " + run.turn : focusTarget ? "Focus" : report ? `Round ${Math.max(1, run.turn - 1)}` : "Contact";
+  // Focusing another target must not erase the caster or the threatened hero.
+  const warningText = move ? `${move.source} → ${move.aim} · ${move.effect}` : "";
+  app.elements.skillSummary.hidden = !(move && focusTarget);
+  app.elements.skillSummary.textContent = focusTarget ? warningText : "";
   const contact = run.turn === 1 && typeof run.lastOutcome === "string" ? run.lastOutcome.slice(0, 180) : "";
+  app.elements.renewFocus.hidden = !focusTarget || focusBasics;
   app.elements.roundSummary.textContent = focusTarget
-    ? `${formatEnemyName(focusTarget)} · ${focusTarget.shield} Shield + ${focusTarget.hp} HP · ${focusBasics ? "Skills + basics · −12 Energy on redirected basics" : "Skills only"} · Tap to cancel.`
-    : move ? `${move.source} → ${move.aim} · ${move.effect}`
-    : report?.summary || contact || (livingEnemies > 1 ? "Tap a foe to focus skills and this round’s basics." : "Your squad acts first.");
+    ? `${combatantLabel(focusTarget, run)} · ${focusTarget.shield} Shield + ${focusTarget.hp} HP · ${focusBasics ? "Skills + basics · Free" : "Skills only"} · Tap to cancel.`
+    : move ? warningText
+    : run.partialRound || (report && report===lastSteppedReport) ? moveReceipt(app.state.battleHistory.at(-1).rows)
+    : report?.summary || contact || (livingEnemies > 1 ? "Tap a foe to focus skills and this round’s basics." : "Tap a hero to see initiative and plan an action.");
   const retreat = previewPatrolReturn("retreat");
   const haul = describePack(retreat);
   app.elements.combatTip.textContent = haul === "Empty" && !retreat.xp
     ? "Run would bring nothing home."
     : `Run keeps ${haul === "Empty" ? "" : haul + " · "}${retreat.xp} XP`;
+  if (field) field.scrollTop = viewTop;
+  return { outlook, losses };
 }
 
-function combatantCardMarkup(actor, side, report, forecast = null, canFocus = false, threat = null, loss = null) {
+function combatantCardMarkup(actor, side, report, forecast = null, canFocus = false, threat = null, loss = null, alert = "") {
   const actorId = side === "enemy" ? actor.combatId || actor.id : actor.id;
   const damage = side === "enemy" ? report?.outgoing?.[actorId] : report?.incoming?.[actorId];
   const skill = report?.skills?.find((entry) => entry.actorId === actorId);
-  const title = side === "enemy" ? formatEnemyName(actor) : actor.name;
+  const title = combatantLabel(actor);
+  const slot = side === "enemy" ? app.state.run.currentEnemies.indexOf(actor) + 1 : 0;
+  const heading = slot ? `<span>${escapeHtml(formatEnemyName(actor))}</span> #${slot}` : escapeHtml(title);
   const baseSubtitle = side === "enemy" ? (actor.boss ? "Boss" : actor.eliteTraitId ? "Elite" : "Hostile") : actor.role;
   const conditions = side === "enemy"
     ? [getEnemyIntent(actor).tone === "guard" ? "Blocking" : "", getStatus(actor.statuses, "vulnerable") ? "Exposed" : "", getStatus(actor.statuses, "bleed") ? "Bleed" : "",
        getStatus(actor.statuses, "sundered") ? "Sundered" : "", getStatus(actor.statuses, "poison") ? "Poison" : "", getStatus(actor.statuses, "weakened") ? "Weak" : ""].filter(Boolean)
-    : [app.state.run.lastCombatReport?.hexTarget === actor.id ? "Hexed" : "",
+    : [previousHex(app.state.run) === actor.id ? "Hexed" : "",
        actor.id === app.state.player.leaderId && getStatus(app.state.run.playerStatuses, "frail") ? "Frail" : ""].filter(Boolean);
   const strike = threat ? `◆ ${threat.min}–${threat.max}${threat.counter ? " · Reduced" : ""}`
-    : forecast?.skill ? `${forecast.charged ? "Charged · " : ""}${forecast.skill.name} ${forecast.min}–${forecast.max}`
+    : forecast?.acted ? "Acted" : forecast?.skill ? `${forecast.charged ? "Charged · " : ""}${forecast.skill.name} ${forecast.min}–${forecast.max}`
     : forecast ? `${forecast.charged ? "Charged" : "Hit"} ${forecast.min}–${forecast.max}` : "";
   const subtitle = actor.hp <= 0 ? "Down" : [strike, ...conditions].filter(Boolean).join(" · ") || baseSubtitle;
+  const command = side === "party" && actor.hp > 0 ? heroCommand(actor) : null;
+  const detail = hasActed(app.state.run,actor) && actor.hp>0 ? "Acted" : command
+    ? [...(command.state === "manual" ? [command.label, command.action] : [command.action, command.label]), strike, ...conditions].filter(Boolean).join(" · ")
+    : strike ? subtitle : skill?.label || subtitle;
+  const summary = !hasActed(app.state.run,actor) && command?.action && command.state !== "manual"
+    ? `<span class="planned-skill">${escapeHtml(command.action)}</span><span class="plan-status">${command.label}</span>${escapeHtml([strike, ...conditions].filter(Boolean).map(s => " · " + s).join(""))}`
+    : escapeHtml(detail) + (command ? " ›" : "");
+  const skills = command ? orderSkills(actor, app.state.run) : [];
+  const readiness = skills.map(s => s.name + " · " + s.cost + " " + resourceName(actor) + " · " + (s.why || "Ready")).join(". ");
+  const last = side === "party" && report && app.state.battleHistory?.at(-1);
+  const acted = last && last.rows.find(row => row.sourceId === actor.id);
+  const dealt = acted && roundDamage(last.rows, actor.id);
   const maxEnergy = Math.max(1, actor.maxEnergy || COMBAT_ENERGY_MAX);
   const portraitSource = side === "enemy" ? getCombatantPortraitSource(actor, side) : "";
   const portrait = side === "party" ? portraitCanvas(actor.id)
     : `<span class="unit-glyph">${actor.boss ? "◆" : "◇"}</span>
       ${portraitSource ? `<img class="unit-portrait-image" src="${escapeHtml(portraitSource)}" alt="" decoding="async" onerror="this.hidden=true">` : ""}`;
   return `
-    <article class="unit-card ${side}-unit ${actor.hp <= 0 ? "is-downed" : threat ? "is-marked" : forecast?.charged ? "is-charged" : ""}" data-member="${escapeHtml(actorId)}" data-look="${side === "party" && isAlternateLook(actorId) ? "alt" : "original"}" aria-label="${escapeHtml(title)}, ${Math.max(0, actor.shield || 0)} shield, ${Math.max(0, actor.hp)} HP, ${Math.max(0, actor.energy || 0)} ${resourceName(actor)}${threat ? `, boss target, ${threat.min} to ${threat.max} incoming` : strike ? ", " + strike : ""}">
+    <article class="unit-card ${side}-unit ${actor.hp <= 0 ? "is-downed" : threat || alert ? "is-marked" : forecast?.charged ? "is-charged" : ""}" data-member="${escapeHtml(actorId)}" data-look="${side === "party" && isAlternateLook(actorId) ? "alt" : "original"}" aria-label="${escapeHtml(title)}, initiative ${initiativeOf(actor)}, ${actor.barrier||0} Barrier, ${Math.max(0, actor.shield || 0)} ${side==="party"?"Guard":"Shield"}, ${Math.max(0, actor.hp)} HP, ${Math.max(0, actor.energy || 0)} ${resourceName(actor)}${threat ? `, boss target, ${threat.min} to ${threat.max} incoming` : strike ? ", " + strike : ""}">
+      ${command ? `<button type="button" data-actor="${actor.id}" class="give-order" aria-haspopup="dialog" aria-label="${actor.casting || hasActed(app.state.run,actor) ? "Inspect" : "Choose"} action for ${escapeHtml(title)}. ${alert ? escapeHtml(alert) + " target. " : ""}${escapeHtml(detail)}. Initiative ${initiativeOf(actor)}. ${escapeHtml(readiness)}" title="${escapeHtml(detail)} · Initiative ${initiativeOf(actor)}. ${escapeHtml(readiness)}"></button>` : ""}
+      <span class="speed-tag" title="Initiative">${initiativeOf(actor)}</span>
       ${canFocus && actor.combatId && actor.hp > 0 ? `<button type="button" class="focus-order" aria-pressed="${actor === focusTarget}"
-        data-focus-foe="${escapeHtml(actorId)}" aria-label="Focus ${escapeHtml(title)} #${app.state.run.currentEnemies.indexOf(actor) + 1}, ${strike}. Redirected basic attacks gain ${FOCUS_ENERGY_COST} less Energy."
-        title="Focus single-target skills and one round of basics · ${FOCUS_ENERGY_COST} less Energy per redirected hero">◎</button>` : ""}
+        data-focus-foe="${escapeHtml(actorId)}" aria-label="${actor === focusTarget ? "Cancel focus on" : "Focus"} ${escapeHtml(title)}, ${strike}. No Energy cost."
+        title="Focus single-target skills and one round of basics · Free">◎</button>` : ""}
       ${damage ? `<span class="damage-number ${side === "enemy" ? "outgoing-damage" : "incoming-damage"}" aria-hidden="true">-${damage}</span>` : ""}
       <span class="unit-portrait-frame" aria-hidden="true">${portrait}</span>
       <div class="unit-readout">
         <div class="unit-heading">
-          <span><strong title="${escapeHtml(title)}">${escapeHtml(title)}</strong><small class="${skill && !strike ? "skill-flash" : ""}" title="${escapeHtml(subtitle)}">${escapeHtml(strike ? subtitle : skill?.label || subtitle)}</small></span>
+          <span><strong title="${escapeHtml(title)}">${heading}</strong><small class="${command ? "command-state " + command.state : skill && !strike ? "skill-flash" : ""}" title="${escapeHtml(detail)}">${summary}</small></span>
         </div>
         ${combatLifeBars(actor, title, loss)}
         ${combatResourceBarMarkup(side === "party" ? resourceName(actor) : "Energy", actor.energy || 0, maxEnergy, "energy", title)}
+        ${command ? skillIndicators(skills, actor) : ""}
+        ${side === "party" ? `<span class="meter-state${!actor.order && !hasActed(app.state.run, actor) && skills.some(s => !s.why) ? " has-ready" : ""}">${meterStatus(actor, skills)}</span>` : ""}
+        ${acted ? `<span class="dealt-total" aria-label="${escapeHtml(acted.action)} · ${dealt} damage dealt">${dealt} dealt</span>` : ""}
       </div>
     </article>`;
 }
@@ -3481,7 +5244,8 @@ function getCombatantPortraitSource(actor, side) {
 }
 
 function combatLifeBars(actor, title, loss) {
-  return combatResourceBarMarkup("Shield", actor.shield || 0, actor.maxShield, "shield", title, loss?.shield)
+  return (actor.barrier ? combatResourceBarMarkup("Barrier",actor.barrier,actor.maxBarrier,"barrier",title,loss?.barrier) : "")
+    + combatResourceBarMarkup(partyRoleById.has(actor.id)?"Guard":"Shield", actor.shield || 0, actor.maxShield, "shield", title, loss?.shield)
     + combatResourceBarMarkup("HP", actor.hp, actor.maxHp, "hp", title, loss?.hp);
 }
 
@@ -3490,7 +5254,7 @@ function combatResourceBarMarkup(label, value, max, tone, owner = "Combatant", e
   const safeValue = clamp(toSafeInteger(value, 0), 0, safeMax);
   const percent = safeValue / safeMax * 100;
   const loss = clamp(expected, 0, safeValue);
-  const estimate = loss > 0 ? ` · Expected loss next round · ${loss < 1 ? "under 1" : "about " + Math.round(loss)} ${label}` : "";
+  const estimate = loss > 0 ? ` · ${app.state.run.partialRound ? "Expected remaining loss" : "Expected loss next round"} · ${loss < 1 ? "under 1" : "about " + Math.round(loss)} ${label}` : "";
   const overlay = loss > 0
     ? `<span class="damage-preview" aria-hidden="true" style="width:${(100 * loss / safeValue).toFixed(3)}%"></span>`
     : "";
@@ -3518,15 +5282,22 @@ function renderLootReveal() {
     return;
   }
   app.elements.lootTitle.textContent = loot.boss ? "Boss defeated" : `${loot.defeatedCount} Hostile${loot.defeatedCount === 1 ? "" : "s"} Defeated`;
-  const finishers = run.lastCombatReport?.skills
-    .filter((skill) => skill.label !== "Critical" && run.party.some((member) => member.id === skill.actorId))
-    .map((skill) => skill.label) || [];
-  app.elements.lootSubtitle.textContent = glassWagerReceipt(loot.wagerResult) || run.lastCombatReport?.highlight || (finishers.length
-    ? `Final round · ${finishers.join(" · ")}`
-    : "Gold paid to camp. Exit secures your bonus XP and materials.");
+  const round = app.state.battleHistory?.at(-1);
+  const finishers = (run.lastCombatReport?.skills || [])
+    .filter(skill => skill.label !== "Critical" && run.party.some(member => member.id === skill.actorId))
+    .map(skill => {
+      const hit = round?.rows.find(row => row.sourceId === skill.actorId && row.enemyTarget && row.action.startsWith(skill.label));
+      return hit ? hit.source + " · " + skill.label + " · " + roundDamage(round.rows, hit.sourceId) + " damage" : skill.label;
+    });
+  const extra = (loot.foundKit && `Supply cache · +1 kit · ${run.recoveryKits}/${supplyLimit(app.state.meta)}`) ||
+    glassWagerReceipt(loot.wagerResult) || run.lastCombatReport?.highlight;
+  app.elements.lootSubtitle.textContent = [extra, finishers.length && "Final round · " + finishers.join(" / ")]
+    .filter(Boolean).join(" · ") || (run.status === "complete"
+      ? "Return Victorious to keep the evidence, materials and bonus XP."
+      : "Exit Patrol to keep all materials and bonus XP.");
   const materialCards = Object.entries(loot.materials || {})
     .filter(([, amount]) => amount > 0)
-    .map(([material, amount]) => `<span class="loot-card material-loot"><small>Material</small><strong>+${amount} ${sentenceCase(material)}</strong></span>`);
+    .map(([material, amount]) => `<span class="loot-card material-loot"><strong>+${amount} ${sentenceCase(material)}</strong><small>Crafting material</small></span>`);
   const itemCards = (loot.items || []).map((item) => `
     <span class="loot-card gear-loot ${rarityColors[item.rarity] || "rarity-common"}">
       <small>${escapeHtml(item.rarity)} ${escapeHtml(sentenceCase(item.slot))}</small>
@@ -3534,39 +5305,16 @@ function renderLootReveal() {
       <em>${formatItemComparison(item)}</em>
     </span>`);
   app.elements.lootCards.innerHTML = [
-    `<span class="loot-card gold-loot"><small>${loot.tabletPaid ? "Tablet · safe" : "Pack"}</small><strong>+${loot.gold} Gold</strong></span>`,
+    `<span class="loot-card gold-loot"><strong>+${loot.gold} Gold</strong><small>${loot.tabletPaid ? "Paid to camp" : "In pack"}</small></span>`,
     ...materialCards,
     ...itemCards,
   ].join("");
   const overflow = run.pendingItems.length + app.state.player.inventory.length - MAX_INVENTORY_ITEMS;
-  app.elements.lootPackValue.hidden = overflow <= 0;
-  app.elements.lootPackValue.textContent = overflow > 0 ? `${overflow} excess gear will be salvaged on return.` : "";
-}
-
-function presetLineup(preset, player) {
-  const classes = preset.lineup.map(([role]) => role);
-  return leadFormation(classes, player.leaderId).map((id) =>
-    preset.lineup.find(([role]) => role === id) || [id, player.specializations[id], player.fieldKits[id]]);
-}
-
-function formationPresetMarkup(player) {
-  const undo = formationBackup?.player === player
-    ? '<button type="button" data-action="undoLineup">Restore previous squad</button>' : "";
-  return `<div class="suggested-lineups">
-    <details>
-      <summary>Try a lineup</summary>
-      <p class="formation-hint">Keep the first hero in position. Selecting one applies its paths and kits.</p>
-      ${formationPresets.map((preset) => {
-        const { id, name, summary } = preset;
-        const lineup = presetLineup(preset, player);
-        const names = lineup.slice(1).map(([role]) => escapeHtml(rosterName(role,player)));
-        const specs = lineup.map(([role, spec]) => specializationDefinitions[role].find((choice) => choice.id === spec).name);
-        return `<button type="button" data-action="applyLineup" data-choice-id="${id}">
-          <strong>${name} · ${names.join(", ")}</strong>${summary}<small>${specs.join(" · ")}</small>
-        </button>`;
-      }).join("")}
-    </details>${undo}
-  </div>`;
+  app.elements.lootPackValue.hidden = overflow <= 0 && !loot.leftBehind;
+  app.elements.lootPackValue.textContent = [
+    loot.leftBehind ? `Pack full · ${loot.leftBehind} materials left behind.` : "",
+    overflow > 0 ? `${overflow} excess gear will be salvaged on return.` : "",
+  ].filter(Boolean).join(" ");
 }
 
 function renderFormation() {
@@ -3580,7 +5328,9 @@ function renderFormation() {
   const active = getSpecialization(current.id);
   const choices = specializationDefinitions[current.id];
   const kits = fieldKitDefinitions[current.id];
-  const reserve = partyRoleTemplates.filter((hero) => !party.includes(hero.id));
+  const reserve = partyRoleTemplates.filter(hero => player.ownedHeroIds.includes(hero.id) && !party.includes(hero.id));
+  const unsigned = partyRoleTemplates.filter(hero => !player.ownedHeroIds.includes(hero.id));
+  const capacity = partyCapacity(app.state.meta);
   const portrait = (hero) => heroPortrait(hero.id);
   const equipped = (selected) => `aria-pressed="${selected}" ${editable ? "" : "disabled"}`;
   const slots = party.map((id, slot) => {
@@ -3589,16 +5339,33 @@ function renderFormation() {
       ${portrait(hero)}<strong>${escapeHtml(rosterName(id,player))}</strong><small>${getSpecialization(id).name}</small></button>`;
   }).join("");
   const reorder = editable ? `<div class="turn-order">
-    <button type="button" class="browse-reserves" aria-controls="reserveList">Swap</button>
-    <button type="button" data-action="moveHero" data-slot="-1" aria-label="Act earlier" ${formationSlot === 0 ? "disabled" : ""}>‹<span> Earlier</span></button>
-    <button type="button" data-action="moveHero" data-slot="1" aria-label="Act later" ${formationSlot >= party.length - 1 ? "disabled" : ""}><span>Later </span>›</button>
+    <button type="button" class="browse-reserves" aria-controls="reserveList">Roster</button>
+    <button type="button" data-action="moveHero" data-slot="-1" aria-label="Move toward front" ${formationSlot === 0 ? "disabled" : ""}>‹<span> Front</span></button>
+    <button type="button" data-action="moveHero" data-slot="1" aria-label="Move toward rear" ${formationSlot >= party.length - 1 ? "disabled" : ""}><span>Rear </span>›</button>
   </div>` : "";
   const reserves = editable ? `
-    <h4>Swap ${escapeHtml(rosterName(current.id,player))} with</h4>
-    <div id="reserveList" class="reserve-list">${reserve.map((hero) => `
-      <button type="button" data-action="swapHero" data-choice-id="${hero.id}">
-        ${portrait(hero)}<span><strong>${escapeHtml(rosterName(hero.id,player))} · ${hero.role}</strong><small>${hero.skill}</small></span>
-      </button>`).join("")}</div>` : "";
+    <section id="reserveList">
+      <h4>Formation · ${party.length}/${capacity} deployed</h4>
+      <p class="formation-hint">The first hero leads the patrol. You can swap heroes freely at camp.</p>
+      ${party.length > 1 ? `<button type="button" data-action="benchHero" data-choice-id="${current.id}">Bench ${escapeHtml(rosterName(current.id,player))}</button>` : ""}
+      ${reserve.length ? `<h4>Reserves · swap with ${escapeHtml(rosterName(current.id,player))} or deploy</h4>
+        ${reserve.map(hero => `<div class="contract-row">
+          ${portrait(hero)}<strong>${escapeHtml(rosterName(hero.id,player))}</strong>
+          <button type="button" data-action="swapHero" data-choice-id="${hero.id}" aria-label="Swap ${escapeHtml(rosterName(current.id,player))} for ${escapeHtml(rosterName(hero.id,player))}">Swap</button>
+          <button type="button" data-action="deployHero" data-choice-id="${hero.id}" aria-label="Deploy ${escapeHtml(rosterName(hero.id,player))}" ${party.length >= capacity ? "disabled" : ""}>Deploy</button>
+        </div>`).join("")}` : ""}
+      ${unsigned.length ? `<h4>Contracts · ${app.state.meta.totalGold} gold</h4>
+        <p class="formation-hint">${capacity === 1 ? "Build the second bunk to unlock hiring." : "Hire a reserve, then choose whether to deploy them."}</p>
+        ${unsigned.map(hero => {
+          const need = contractRequirement(hero.id, app.state.meta);
+          return `<div class="contract-row">
+            ${portrait(hero)}<span><strong>${heroClassName(hero.id)}</strong><small>${hero.skill}</small>
+              ${need ? `<small class="contract-need">Requires ${need}</small>` : ""}</span>
+            <button type="button" data-action="hireHero" data-choice-id="${hero.id}" aria-label="Hire ${heroClassName(hero.id)} for ${CONTRACT_PRICE} gold${need ? ". Requires " + need : ""}" ${need || app.state.meta.totalGold < CONTRACT_PRICE ? "disabled" : ""}>${need ? "Locked" : "Hire"} · ${CONTRACT_PRICE}g</button>
+            ${goalButton("hire", hero.id, "Hire " + heroClassName(hero.id))}
+          </div>`;
+        }).join("")}` : ""}
+    </section>` : "";
   const builds = choices.map((spec) => `
     <button type="button" data-action="specialize" data-choice-id="${spec.id}" ${equipped(active.id === spec.id)}>
       <span><strong>${spec.name}</strong><small>${spec.style}</small></span>
@@ -3613,33 +5380,37 @@ function renderFormation() {
   app.elements.formationStatus.textContent = editable ? "Edit squad" : "Locked on patrol";
   panel.innerHTML = `
     <p class="formation-hint">${editable
-      ? "Heroes act from left to right. Select one to switch paths or swap a companion."
-      : "Select a hero to inspect their path. Return to camp to make changes."}</p>
+      ? "Heroes with higher initiative act sooner. Select a hero to change gear or swap places."
+      : "Select a hero to inspect their skills. Return to camp to make changes."}</p>
     <div class="formation-slots">${slots}</div>
     <div class="hero-detail">
       <canvas class="squad-model" width="320" height="340" aria-hidden="true"></canvas>
-      <div><h3>${current.role}</h3><small>${active.name} · ${current.skill}</small>
-        <div class="hero-baseline" aria-label="Patrol starting stats">
-          <span>${heroStats.attack.join("–")} Attack</span><span>${heroStats.maxShield} Shield</span>
-          <span>${heroStats.maxHp} HP</span><span>${heroStats.energy} ${resourceName(heroStats)}</span>
-          <span>${getPatrolArmor(heroStats, { boons: [], playerStatuses: [] })} Armor</span><span>${heroStats.armorPenetration}% Pen.</span>
-        </div>${reorder}
+      <div><h3>${current.role}</h3><small>${armaments[heroStats.weapon][0]} · ${heroStats.initiative} Initiative</small>
+        <p>${classLore[current.id]}</p>${reorder}
       </div>
     </div>
-    <p class="formation-hint">${classLore[current.id]}</p>
+    ${heroDossier(current, heroStats, player, run, panel.querySelector(".stat-dossier")?.open)}
     ${editable ? `<div class="rename-row"><label>Hero name<input type="text" maxlength="32" autocomplete="off" data-name-input value="${escapeHtml(rosterName(current.id,player))}"></label><button type="button" data-action="renameHero">Rename</button></div>
     ${bannerPicker(current.id,player)}<div class="camp-looks"><h4>Appearance</h4>${appearanceControls(current.id, player)}</div>` : ""}
-    ${heroDossier(current,heroStats,player,run)}
-    <h4>Class path <button type="button" data-action="comparePaths" aria-haspopup="dialog">Compare paths ⤢</button></h4>
-    <div class="spec-list">${builds}</div>${gear}${reserves}
-    ${editable && formationSlot === 0 ? formationPresetMarkup(player) : ""}`;
+    <button type="button" class="camp-jump ghost-button" data-train-current>Skills &amp; gear ›</button>
+    ${pathsOpen(player)?`<h4>Class path · ${escapeHtml(rosterName(current.id, player))} <button type="button" data-action="comparePaths" aria-haspopup="dialog">Compare paths ⤢</button></h4>
+    ${editable && campTrainingChoices(player).some(c => c.key === "path" && c.heroes.includes(current.id)) ? `<p class="formation-hint">Choose ${active.name} to keep this path, or pick another. You can switch freely at camp.</p>` : ""}
+    <div class="spec-list">${builds}</div>`:"<p class=formation-hint>Class paths open at level 5.</p>"}${gear}${reserves}`;
   bindActionButtons(panel);
+  panel.querySelector("[data-train-current]")?.addEventListener("click",()=>{
+    trainingHero=current.id;
+    renderAbilities();
+    const group=document.getElementById("techniqueGroup");
+    group.open=true;
+    group.scrollIntoView({block:"start"});
+  });
+  bindGoalButtons(panel);
   drawSquadModel(panel, current.id);
   if (activeSidebarPanel === "fighter") drawHeroPortraits(panel);
   panel.querySelectorAll(".browse-reserves").forEach((button) => {
     button.addEventListener("click", () => {
-      const list = panel.querySelector(".reserve-list");
-      list.querySelector("button").focus({ preventScroll: true });
+      const list = panel.querySelector("#reserveList");
+      list.querySelector("button:enabled")?.focus({ preventScroll: true });
       list.scrollIntoView({ block: "center" });
     });
   });
@@ -3649,6 +5420,7 @@ function handleFormationAction({ action, choiceId, slot }) {
   const { player, run } = app.state;
   const party = player.partyIds;
   const roleId = party[formationSlot];
+  if (!pathsOpen(player) && action === "specialize") return;
   if (action === "selectSlot") {
     if (!Number.isInteger(Number(slot)) || !party[Number(slot)]) return;
     formationSlot = Number(slot);
@@ -3674,33 +5446,11 @@ function handleFormationAction({ action, choiceId, slot }) {
     saveAndRender();
     return;
   }
-  if (action === "undoLineup" && formationBackup?.player === player) {
-    Object.assign(player, formationBackup.loadout);
-    formationBackup = null;
-    formationSlot = 0;
-    saveAndRender();
-    return;
-  }
-  if (action === "applyLineup") {
-    const preset = formationPresets.find((entry) => entry.id === choiceId);
-    if (!preset) return;
-    const loadout = {
-      names: player.names, name: player.name, leaderId: player.leaderId,
-      partyIds: [...party], partySize: player.partySize,
-      fieldKits: { ...player.fieldKits }, specializations: { ...player.specializations },
-    };
-    formationBackup = { player, loadout };
-    formationSlot = 0;
-    const lineup = presetLineup(preset, player);
-    const ids = lineup.map(([role]) => role);
-    if (party.length===5) ids.push(party.find(id=>!ids.includes(id)));
-    player.partyIds = ids;
-    for (const [role, spec, kit] of lineup) {
-      player.specializations[role] = spec;
-      player.fieldKits[role] = kit || fieldKitDefinitions[role][0].id;
-    }
-  } else if (action === "swapHero" && partyRoleById.has(choiceId) && !party.includes(choiceId)) {
-    party[formationSlot] = choiceId;
+  if (action === "hireHero") return hireHero(choiceId);
+  if (action === "deployHero") return setPatrolParty([...party, choiceId]);
+  if (action === "benchHero" && party.includes(choiceId)) return setPatrolParty(party.filter(id => id !== choiceId));
+  if (action === "swapHero" && !party.includes(choiceId)) {
+    return setPatrolParty(party.map((id,i) => i === formationSlot ? choiceId : id));
   } else if (action === "moveHero" && Math.abs(Number(slot)) === 1) {
     const next = formationSlot + Number(slot);
     if (next < 0 || next >= party.length) return;
@@ -3708,6 +5458,7 @@ function handleFormationAction({ action, choiceId, slot }) {
     formationSlot = next;
   } else if (action === "specialize" && specializationDefinitions[roleId].some((spec) => spec.id === choiceId)) {
     player.specializations[roleId] = choiceId;
+    confirmPaths(player, [roleId]);
   } else if (action === "selectKit" && fieldKitDefinitions[roleId]?.some((kit) => kit.id === choiceId)) {
     player.fieldKits[roleId] = choiceId;
   } else {
@@ -3718,6 +5469,11 @@ function handleFormationAction({ action, choiceId, slot }) {
   player.name = player.names[player.leaderId];
   player.partySize = player.partyIds.length;
   saveAndRender();
+}
+
+function confirmPaths(player, roles) {
+  const prior = Array.isArray(player.reviewedPaths) ? player.reviewedPaths : [];
+  player.reviewedPaths = [...partyRoleById.keys()].filter(id => prior.includes(id) || roles.includes(id));
 }
 
 function renderStats() {
@@ -3732,9 +5488,9 @@ function renderStats() {
     ["HP", `${leader.hp}/${leader.maxHp}`, "Yellow bar", true],
     ["Attack", leader.attack.map((amount) => amount + attackBonus).join("-"), `${Math.round(crit * 100)}% critical`, true],
     ["Armor", `${getPatrolArmor(leader)}`, armorPercent(getPatrolArmor(leader)) + " reduction before penetration", true],
-    ["Shield", `${leader.shield}/${leader.maxShield}`, "Absorbs damage before HP", false],
+    ["Guard", `${leader.shield}/${leader.maxShield}`, `${leader.blockChance}% chance to absorb a hit after Barrier and before HP`, false],
     ["Armor Pen.", leader.armorPenetration + "%", "Share ignored after Sunder", false],
-    ["Discovery supplies", `${recoveryKits}`, run.status === "camp" ? "Discovery trades" : "For Discovery trades", true],
+    ["Supply Kits", `${recoveryKits}`, "Long rests, traps and trades", true],
     ["Level", `${player.level}`, `${player.xp}/${levelCost(player)} XP`, false],
     ["Strength", `${derived.strength}`, "Raises weapon damage", false],
     ["Vitality", `${derived.vitality}`, "Raises HP and Armor", false],
@@ -3757,19 +5513,64 @@ function drawSquadModel(panel, id) {
 }
 
 function redrawSquadPreviews() {
-  if (!sidebarOpen || activeSidebarPanel !== "fighter") return;
   const ui = app.elements;
-  if (ui.armory.open) drawArmory();
   const { player } = app.state;
-  drawSquadModel(ui.formationPanel, player.partyIds[formationSlot]);
-  drawSquadModel(ui.equipmentPanel, player.leaderId);
+  if (sidebarOpen && activeSidebarPanel === "fighter") {
+    if (ui.armory.open) drawArmory();
+    drawSquadModel(ui.formationPanel, player.partyIds[formationSlot]);
+    drawSquadModel(ui.equipmentPanel, selectedWearer(player));
+  }
   if (!ui.gearPreview.open) return;
   const item = player.inventory.find(({ instanceId }) => instanceId === ui.confirmEquip.dataset.itemId);
   if (!item) return;
-  drawHeroPreview(ui.wornModel, player.leaderId, player);
-  drawHeroPreview(ui.trialModel, player.leaderId, {
-    ...player, equipment: { ...player.equipment, [item.slot]: item },
-  });
+  const hero = ui.gearHero.value;
+  if (!canWear(item, hero, player)) return;
+  drawHeroPreview(ui.wornModel, hero, player);
+  drawHeroPreview(ui.trialModel, hero, withGear(player, hero, item));
+}
+
+// Project the same hero at patrol start, including set thresholds, training
+// and path Armor. Neither the equipment nor the live patrol changes.
+function trainingStats(id, player) {
+  const [hero] = createPatrolParty({ ...player, leaderId: id, partyIds: [id], partySize: 1 });
+  const armor = getPatrolArmor(hero, { boons: [], playerStatuses: [] }, player);
+  const percent = value => Number((value * 100).toFixed(1)) + "%";
+  return {
+    Initiative: hero.initiative, Armor: armor, Guard: hero.maxShield, Block: hero.blockChance,
+    "Opening Barrier": openingBarrier(hero, player), "Barrier cap": hero.maxBarrier,
+    Attack: hero.attack.join("–"), HP: hero.maxHp, Evade: hero.evasion + "%",
+    Crit: percent(hero.criticalChance), Penetration: hero.armorPenetration + "%",
+    "Skill power": percent(hero.skillPower), "Healing bonus": percent(hero.healingBonus),
+  };
+}
+
+function changedStats(before, after) {
+  return Object.keys(before).filter(key => before[key] !== after[key])
+    .map(key => `${key} ${before[key]} → ${after[key]}`).join(" · ");
+}
+
+function renderGearComparison() {
+  const ui = app.elements;
+  const { player } = app.state;
+  const item = player.inventory.find(entry => entry.instanceId === ui.confirmEquip.dataset.itemId);
+  if (!item) return;
+  const id = ui.gearHero.value;
+  ui.confirmEquip.disabled = app.state.run.status !== "camp" || !canWear(item, id, player);
+  if (!canWear(item, id, player)) { ui.gearStats.textContent = "Choose a compatible hero."; return; }
+  const worn = equipmentForHero(player, id)[item.slot];
+  ui.wornLabel.innerHTML = gearIcon(worn.id) + escapeHtml(worn.name);
+  ui.confirmEquip.textContent = app.state.run.status === "camp" ? "Equip for " + rosterName(id, player) : "Equip at camp";
+  const trial = withGear(player, id, item);
+  const before = trainingStats(id, player);
+  const after = trainingStats(id, trial);
+  const delta = changedStats(before, after);
+  const barrier = after["Opening Barrier"] && after["Opening Barrier"] === before["Opening Barrier"]
+    ? ` · Barrier ${after["Opening Barrier"]}/${after["Barrier cap"]}` : "";
+  ui.gearStats.innerHTML = gearComparisonMarkup(item, getActiveEquipmentSets(player,id), id) +
+    `<p class="hero-delta"><b>${escapeHtml(rosterName(id, player))} · patrol start${barrier}</b>
+      ${delta || "No change to starting stats."} · Barrier cap ${after["Barrier cap"]}</p>` +
+    starVeilComparison(trial, id).note;
+  redrawSquadPreviews();
 }
 
 function previewGear(instanceId) {
@@ -3777,15 +5578,15 @@ function previewGear(instanceId) {
   const { player, run } = app.state;
   const item = player.inventory.find((entry) => entry.instanceId === instanceId);
   if (!item) return;
-  const worn = player.equipment[item.slot];
-  ui.wornLabel.innerHTML = gearIcon(worn.id) + escapeHtml(worn.name);
+  const ids = gearRecipients(player).filter(id => canWear(item, id, player));
+  if (!ids.length) return;
   ui.trialLabel.innerHTML = gearIcon(item.id) + escapeHtml(item.name);
-  ui.gearStats.innerHTML = gearComparisonMarkup(item, getActiveEquipmentSets());
+  ui.gearHero.innerHTML = wearerOptions(ids, player);
+  ui.gearHero.value = ids.includes(selectedWearer(player)) ? selectedWearer(player) : ids[0];
   ui.confirmEquip.dataset.itemId = item.instanceId;
-  ui.confirmEquip.disabled = run.status !== "camp";
-  ui.confirmEquip.textContent = run.status === "camp" ? "Equip" : "Equip at camp";
   ui.gearPreview.showModal();
-  redrawSquadPreviews();
+  renderGearComparison();
+  ui.gearPreview.scrollTop = 0;
 }
 
 // Try on templates without instantiating loot, rolling affixes or mutating
@@ -3794,9 +5595,11 @@ function drawArmory() {
   const { armory, armoryName, armoryModel, armorySet, armoryChoices } = app.elements;
   const { player } = app.state;
   const id = armory.dataset.armor;
-  const current = player.equipment.armor.id === id;
-  const armor = current ? player.equipment.armor : lootTable.find(item => item.id === id);
-  const equipment = { ...player.equipment, armor };
+  const wearer = selectedWearer(player);
+  const worn = equipmentForHero(player, wearer);
+  const current = worn.armor.id === id;
+  const armor = current ? worn.armor : lootTable.find(item => item.id === id);
+  const equipment = { ...worn, armor };
   const set = getEquipmentSetForItem(armor);
   const matching = !!set && armorySet.getAttribute("aria-pressed") === "true";
   if (matching) {
@@ -3813,15 +5616,15 @@ function drawArmory() {
   armorySet.textContent = !set ? "Standalone armor" : matching ? "Show armor only" : `Try full set · ${set.name}`;
   armoryChoices.querySelectorAll("button").forEach(button =>
     button.setAttribute("aria-pressed", String(button.dataset.armor === id)));
-  drawHeroPreview(armoryModel, player.leaderId, { ...player, equipment });
+  drawHeroPreview(armoryModel, wearer, previewEquipment(player, wearer, equipment));
 }
 
 function openArmory() {
   const { armory, armoryChoices, armorySet } = app.elements;
   const { player } = app.state;
-  armory.dataset.armor = player.equipment.armor.id;
+  armory.dataset.armor = equipmentForHero(player, selectedWearer(player)).armor.id;
   armorySet.setAttribute("aria-pressed", "false");
-  const key = heroSpriteKey(player.leaderId, player);
+  const key = heroSpriteKey(selectedWearer(player), player);
   const atlas = heroArt.sources[bodyArmor.sheetKey(key)];
   armoryChoices.innerHTML = lootTable.filter(item => item.slot === "armor").map(item => {
     const { column, row } = heroArt.tiles.get(item.id);
@@ -3839,8 +5642,11 @@ function openArmory() {
 }
 
 function renderEquipment() {
-  const { equipment, leaderId, name } = app.state.player;
-  const activeSets = getActiveEquipmentSets();
+  const { player } = app.state;
+  const leaderId = renderWearerSelect("wearerSelect", player);
+  const equipment = equipmentForHero(player, leaderId);
+  const name = rosterName(leaderId, player);
+  const activeSets = getActiveEquipmentSets(player, leaderId);
   const setProgress = activeSets.filter((set) => set.pieces > 0);
   const setOverview = `
     <div class="list-item set-overview">
@@ -3851,12 +5657,12 @@ function renderEquipment() {
               <span><strong>${set.name}</strong> ${set.pieces}/${set.itemIds.length}</span>
               <small>${set.bonuses.map((bonus) => `<span class="${set.pieces >= bonus.pieces ? "set-bonus-active" : "set-bonus-locked"}">${bonus.pieces}-piece ${escapeHtml(normalizeUiCopy(getAutomatedSetBonusDescription(set, bonus)))}</span>`).join("")}</small>
             </div>`).join("")
-        : "<p>Equip two matching relics to awaken a set bonus.</p>"}
+        : "<p>Equip two pieces from the same set to gain its first bonus.</p>"}
     </div>`;
   const model = `<div class="hero-detail">
     <canvas class="squad-model" width="320" height="340" aria-hidden="true"></canvas>
     <div><h3 dir="auto">${escapeHtml(name)}</h3><small>${partyRoleById.get(leaderId).role} · ${getSpecialization(leaderId).name}</small>
-    <p>The first hero displays shared gear. Its bonuses apply to the whole squad.</p>
+    <p>Personal quality · ${armaments[heroBuild(leaderId,player).weapon][0]} · ${armaments[heroBuild(leaderId,player).armor][0]}. Change fighting style in Training.</p>
     <button type="button" data-action="openArmory" aria-haspopup="dialog">Try on armor ⤢</button></div></div>`;
   app.elements.equipmentPanel.innerHTML = model + equipmentSlots
     .map((slot) => {
@@ -3915,7 +5721,7 @@ function getAutomatedSetBonusDescription(set, bonus) {
     return "+3 Armor and +8% automatic healing.";
   }
   if (set.id === "white-siege" && bonus.pieces === 3) {
-    return "Shield techniques grant +12 squad Energy.";
+    return "Guard techniques grant +12 squad Energy, excluding Mana.";
   }
   if (set.id === "living-index" && bonus.pieces === 2) {
     return "+4 Insight and +10% automatic healing.";
@@ -3923,58 +5729,264 @@ function getAutomatedSetBonusDescription(set, bonus) {
   return bonus.description;
 }
 
-function renderAbilities() {
-  const { player, run } = app.state;
-  const inCamp = run.status === "camp";
-  const fighterActive = player.partyIds.slice(0, player.partySize).includes("vanguard");
-  app.elements.techniqueHint.textContent = fighterActive
-    ? "The Fighter uses up to three techniques in order at full Fury. Other heroes use their own class skills."
-    : "Your Fighter is in reserve. Equipped techniques stay ready until the Fighter joins the party.";
-  app.elements.abilityMeta.textContent = `${player.equippedAbilities.length} of ${MAX_EQUIPPED_ABILITIES}`;
-  app.elements.abilityPanel.innerHTML = abilityDefinitions
-    .map((ability) => {
-      const unlocked = player.level >= ability.unlockLevel;
-      const equipped = player.equippedAbilities.includes(ability.id);
-      const full = !equipped && player.equippedAbilities.length >= MAX_EQUIPPED_ABILITIES;
-      const canToggle = inCamp && unlocked && !full;
-      const buttonLabel = equipped ? "Unequip" : "Equip";
-      const availability = !unlocked
-        ? `Unlocks at Level ${ability.unlockLevel}.`
-        : !inCamp
-          ? "Available at Camp."
-          : full
-            ? "Technique slots are full."
-            : equipped
-              ? "Equipped."
-              : "Ready to equip.";
-      return `
-        <div class="list-item ability-item ${equipped ? "is-selected" : ""} ${unlocked ? "" : "is-locked"}">
-          <div class="item-meta ability-heading">
-            <strong>${ability.name}</strong>
-            <span>${sentenceCase(ability.kind)} technique</span>
-          </div>
-          <p>${escapeHtml(getAutomatedDoctrineDescription(ability))}</p>
-          <div class="tag-row">${getAutomatedDoctrineTags(ability).map((tag) => `<span>${escapeHtml(tag)}</span>`).join("")}</div>
-          <small class="availability-copy">${escapeHtml(availability)}</small>
-          <button class="action-button ${equipped ? "defensive" : canToggle ? "primary" : "secondary"}" data-action="toggleAbility" data-ability-id="${ability.id}" ${canToggle ? "" : "disabled"}>${buttonLabel}</button>
-        </div>
-      `;
-    })
-    .join("");
-  bindActionButtons(app.elements.abilityPanel);
+
+// A snapshot before earlier turns change the party. Round and cap the
+// grant per recipient, just as giveBarrier does.
+function starVeilPreview(party, spellweave, hexTarget = null) {
+  const totals = { gain: 0, overflow: 0, blocked: 0 };
+  for (const hero of party) {
+    if (hero.hp <= 0) continue;
+    const grant = Math.ceil(hero.maxShield * (spellweave ? .55 : .4));
+    const room = Math.max(0, hero.maxBarrier - hero.barrier);
+    if (room && hero.id === hexTarget) {
+      totals.blocked += grant;
+    } else {
+      const gain = Math.min(room, grant);
+      totals.gain += gain;
+      totals.overflow += grant - gain;
+    }
+  }
+  return totals;
 }
+
+function starVeilText(preview) {
+  return `+${preview.gain} Barrier · ${preview.overflow} overflow` + (preview.blocked ? ` · ${preview.blocked} blocked by Hex` : "");
+}
+
+function starVeilComparison(player, id) {
+  if (player.level < 3 || !player.partyIds.includes("arcanist")) {
+    const note = id === "arcanist" && player.level >= 3 ? "<p>Deploy the Arcanist to compare Star veil for this squad.</p>" : "";
+    return { note, summary: "" };
+  }
+  const party = createPatrolParty(player);
+  const mage = heroBuild("arcanist", player);
+  const sealed = party.map(hero => ({ ...hero, barrier: openingBarrier(hero, player) }));
+  const full = party.map(hero => ({ ...hero, barrier: hero.maxBarrier }));
+  const row = (label, heroes) => `<tr><th scope="row">${label}</th>${[false, true].map(passive => {
+    const { gain, overflow } = starVeilPreview(heroes, passive);
+    return `<td class="${(mage.passive === 1) === passive ? "equipped-grant" : ""}">+${gain} / ${overflow}</td>`;
+  }).join("")}</tr>`;
+  const equipped = mage.skills.includes("barrier");
+  const summary = equipped
+    ? `<span>Star veil if cast · ${starVeilText(starVeilPreview(sealed, mage.passive === 1))}</span>`
+    : "<span>Star veil · not equipped</span>";
+  const note = `<div class="veil-comparison">
+    <strong>Star veil · ${equipped ? "equipped" : "not equipped"}</strong>
+    <p>Squad gain / overflow. Each cap is 60% of max Guard, rounded up.</p>
+    <table><thead><tr><th>Barrier</th><th>Base</th><th>Spellweave</th></tr></thead><tbody>
+      ${row("Opening", sealed)}${row("Full", full)}${row("Depleted", party)}</tbody></table>
+    <p>Opening includes Vigil seals. Overflow is lost.</p></div>`;
+  return { summary, note };
+}
+
+function updateBuild(id,group,key){
+  const {player,run}=app.state;
+  if(run.status!=="camp" || !partyRoleById.has(id))return;
+  const b=heroBuild(id,player);
+  if(group==="skills"){
+    if(!skillBook(id,player).some(s=>s.id===key && s.data[3]<=player.level))return;
+    if(b.skills.includes(key)) b.skills=b.skills.filter(k=>k!==key);
+    else if(b.skills.length<4)b.skills.push(key);
+    if(id==="vanguard")player.equippedAbilities=[...b.skills];
+  } else if(group==="assist") b.assist=!b.assist;
+  else if(group==="passive" && player.level>=2 && ["0","1"].includes(key)) b.passive=Number(key);
+  else if (group === "weapon" && trainedRoles[id][1].includes(key)) b.weapon = key;
+  else if (group === "armor" && trainedRoles[id][2].includes(key)) b.armor = key;
+  else if (group === "charm" && player.level >= 3 && accessoryChoices(id).includes(key)) b.charm = key;
+  else return;
+  player.training[id]=b;
+  player.training[id]=heroBuild(id,player);
+  saveAndRender();
+}
+function renderAbilities(){
+  const {player,run}=app.state;
+  const id=trainingHero || player.leaderId || defaultLeaderId;
+  const h=partyRoleById.get(id);
+  const b=heroBuild(id,player);
+  const stats=trainingStats(id, player);
+  const veil=starVeilComparison(player,id);
+  const [,weapons,cuts]=trainedRoles[id];
+  const view=app.elements.abilityPanel;
+  const option=(group,key,name,desc,selected,lock="",delta="")=>
+    '<button type="button" data-train="'+group+'" data-pick="'+key+'" aria-pressed="'+selected+'" '+(lock || group!=="hero" && run.status!=="camp"?"disabled":"")+'><b>'+escapeHtml(name)+'</b>'+(lock?'<em>'+lock+'</em>':'')+(desc?'<small>'+escapeHtml(desc)+'</small>':'')+
+    (delta?'<span class="stat-delta">'+escapeHtml(delta)+'</span>':'')+'</button>';
+  const alternative = (group, key, name, text, lock = "") => {
+    const selected = b[group] === key;
+    const trial = { ...player, training: { ...player.training, [id]: { ...b, [group]: key } } };
+    const delta = selected || lock ? "" : changedStats(stats, trainingStats(id, trial));
+    return option(group, key, (selected ? "✓ " : "") + name, text, selected, lock, delta);
+  };
+  const gear=(group,keys)=>keys.map(k=>alternative(group,k,armaments[k][0],armaments[k][1])).join("");
+  const book=skillBook(id,player).sort((a,b)=>a.data[3]-b.data[3]);
+  const cards=book.map(({id:key,data:[name,cost,cd,unlock,text]})=>{
+    const on=b.skills.includes(key);
+    const lock=player.level<unlock?"Level "+unlock:!on && b.skills.length>=4?"Slots full":"";
+    const tags=id==="vanguard"?'<div class="tactic-tags">'+getAutomatedDoctrineTags(abilityDefinitions.find(a=>a.id===key)).map(t=>'<span>'+escapeHtml(t)+'</span>').join("")+'</div>':"";
+    return option("skills",key,(on?"✓ ":"")+name+" · "+cost+" "+resourceName(h),text+(cd?" Cooldown "+cd+".":""),on,lock)+tags;
+  });
+  const firstLocked=book.findIndex(s=>s.data[3]>player.level);
+  const skills=firstLocked<0?cards.join(""):cards.slice(0,firstLocked).join("")+
+    '<details class="later-skills"><summary>Future skills · '+(cards.length-firstLocked)+'</summary>'+cards.slice(firstLocked).join("")+'</details>';
+  app.elements.abilityMeta.textContent=b.skills.length+" of 4";
+  app.elements.techniqueHint.textContent="Change a hero’s fighting style here. Their forged gear keeps its quality.";
+  view.innerHTML='<div class="school"><div class="trainees">'+partyRoleTemplates.map(t=>option("hero",t.id,heroClassName(t.id),"",id===t.id)).join("")+'</div>'+
+    `<div class="training-summary" aria-live="polite">
+      <strong>${escapeHtml(rosterName(id,player))} · ${heroClassName(id)}</strong>
+      <span>Initiative ${stats.Initiative} · ${stats.Armor} Armor (${armorPercent(stats.Armor)}) · ${stats.Evade} evade</span>
+      <span>${stats.Guard} Guard · ${stats.Block}% block · Opening Barrier ${stats["Opening Barrier"]}/${stats["Barrier cap"]}</span>
+      ${veil.summary}
+    </div>`+
+    '<h4>Equipped skills · '+b.skills.length+'/4</h4><p>Select a skill to equip or remove it. In combat, choose a skill before you press Fight.</p>'+skills+
+    option("assist","assist",b.assist?"Assist on":"Assist off",id==="vanguard"?"Use the next equipped technique when affordable, skipping Whirlwind. Off defaults to Basic attack.":"Use the equipped class signature when ready. Off saves resources for your orders.",b.assist)+
+    '<h4>Passive · choose one</h4>'+passivePairs[id].map(([name,text],i)=>alternative("passive",i,name,text,player.level<2?"Level 2":"")).join("")+
+    (id==="arcanist"?veil.note:"")+
+    '<h4>Weapon · basic attack</h4>'+gear("weapon",weapons)+'<h4>Armor</h4>'+gear("armor",cuts)+
+    '<h4>Accessory</h4>'+(player.level<3?"Opens at level 3.":gear("charm",accessoryChoices(id)))+
+    (id!=="arcanist"?veil.note:"")+'</div>';
+  view.querySelectorAll("[data-train]").forEach(button=>button.addEventListener("click",()=>{
+    const {train,pick}=button.dataset;
+    if(train==="hero"){trainingHero=pick;renderAbilities();}
+    else updateBuild(id,train,pick);
+    Array.from(view.querySelectorAll("[data-train]")).find(el=>el.dataset.train===train && el.dataset.pick===pick)?.focus({preventScroll:true});
+  }));
+}
+function heroCommand(hero, player = app.state.player) {
+  if (hero.casting) return { state: "committed", label: "Committed", action: hero.casting === "fire" ? "Fireball" : "Maul" };
+  if (hero.order) {
+    const action = hero.order === "basic" ? "Basic attack" : skillBook(hero.id, player).find(s => s.id === hero.order)?.data[0];
+    return { state: "ordered", label: "Ordered", action };
+  }
+  return heroBuild(hero.id, player).assist
+    ? { state: "assist", label: "Assist" }
+    : { state: "manual", label: "Basic attack" };
+}
+function initiativeQueueMarkup(run, hero) {
+  return actionOrder(run).map(actor => {
+    const side = actor.combatId ? "hostile" : actor === hero ? "current" : "";
+    return `<li class="${side}"><b>${initiativeOf(actor)}</b> ${escapeHtml(combatantLabel(actor, run))}</li>`;
+  }).join("");
+}
+// Use the same price and lock reason in the compact strip and the order dialog.
+function orderSkills(hero, run) {
+  const player = app.state.player;
+  const book = skillBook(hero.id, player);
+  return heroBuild(hero.id, player).skills.map(key => {
+    const [name, nominal, cd, , text] = book.find(s => s.id === key).data;
+    const healing = hero.id === "medic" && (key === "signature" || key === "mend");
+    const treatment = healing && medicTreatment(run.party);
+    const cost = key === "signature" && treatment ? treatment.cost : nominal;
+    const why = hero.casting ? "Committed" : hero.cooldowns[key] ? "Ready in " + hero.cooldowns[key] + " round(s)"
+      : hero.spellRecovery ? "Basic needed" : healing && !treatment ? "No wounds this fight" : hero.energy < cost ? "Need " + (cost - hero.energy) + " " + resourceName(hero)
+      : !availableSkill(hero, key, player) ? "Unavailable" : "";
+    return {key, name, cost, cd, text, why, healing};
+  });
+}
+
+function skillIndicators(skills, hero) {
+  const solo = skills.length === 1;
+  const icons = skills.map(({key, name, why, cost}) => {
+    const status = !why ? "ready" : hero.energy < cost ? "short" : "locked";
+    const selected = hero.order === key || hero.casting === key;
+    const availability = hasActed(app.state.run,hero) ? "Acted" : selected ? (hero.casting ? "Committed" : "Ordered") : why || "Ready";
+    const text = name + " · " + cost + " " + resourceName(hero) + " · " + availability;
+    return `<span class="${hasActed(app.state.run,hero) ? "spent" : status}${selected ? " picked" : ""}" title="${escapeHtml(text)}">${skillMarks[key] || "✦"}${solo ? " " + escapeHtml(name + " · " + cost) : ""}</span>`;
+  });
+  return `<span class="skill-strip${solo ? " solo-skills" : ""}" aria-hidden="true">${icons.join("")}</span>`;
+}
+
+function assistDescription(hero, run, build) {
+  const lead = "Until changed. ";
+  if (hero.id === "vanguard") {
+    const cycle = build.skills.filter(key => key !== "whirlwind");
+    if (cycle.length || !build.skills.length) {
+      const next = cycle[run.doctrineIndex % cycle.length];
+      const ability = abilityDefinitions.find(a => a.id === next);
+      return lead + `Use ${ability?.name || hero.skill} for ${ability?.furyCost ?? 100} Fury when ready. Otherwise attack. Earlier hits can build Fury.`;
+    }
+  } else if (build.skills.includes("signature")) {
+    if (hero.id === "medic") return lead + "Spend 100 Care to treat a fresh wound or 78 for urgent care. Otherwise attack.";
+    return lead + `Use ${hero.skill} when ready for ${hero.id === "arcanist" ? 25 : 100} ${resourceName(hero)}. Otherwise attack.`;
+  }
+  return lead + "Use basic attacks. Your equipped techniques need manual orders.";
+}
+
+function selectCombatOrder(player,hero,key) {
+  if (key === "assist" || key === "basic") {
+    player.training[hero.id] = {...heroBuild(hero.id,player),assist:key==="assist"};
+    hero.order=null;
+  } else hero.order=key || null;
+}
+function orderOverview(hero) {
+  return `<div class="order-overview">${portraitCanvas(hero.id)}
+    <div>${combatLifeBars(hero, hero.name)}${combatResourceBarMarkup(resourceName(hero), hero.energy, hero.maxEnergy, "energy", hero.name)}</div>
+    <strong>${hero.hp}/${hero.maxHp} HP</strong></div>`;
+}
+
+function showOrders(hero, trial = null){
+  const {player,run}=app.state;
+  if(!run.party.includes(hero) || hero.hp<=0 || !["combat","encounter"].includes(run.status)) return;
+  stopAutoBattle(true, "Auto paused · Orders opened");
+  if (trial) stopLoanAuto();
+  const menu=document.getElementById("orderMenu");
+  const b=heroBuild(hero.id,player);
+  const queue=initiativeQueueMarkup(run, hero);
+  const command = heroCommand(hero, player);
+  const selected = hero.order || (b.assist ? "assist" : "basic");
+  const button=(key,name,desc,why="")=>'<button type="button" data-order="'+key+'" aria-pressed="'+(selected===key)+'" '+(why?"disabled":"")+'><b>'+(skillMarks[key]?'<span aria-hidden="true">'+skillMarks[key]+' </span>':'')+escapeHtml(name)+'</b><em>'+escapeHtml(why||(selected===key?(hero.order?"Ordered":"Default"):key?"Ready":""))+'</em><small>'+escapeHtml(desc)+'</small></button>';
+  const options=orderSkills(hero, run).map(({key,name,cost,cd,text,why,healing})=>{
+    const description = key === "shield-bash" ? "Bypass block and Expose a surviving foe."
+      : key === "fire"
+      ? `Wind up now. Hit all foes for ${b.passive === 0 ? 300 : 260}% spell damage in round ${run.turn + 1}. If combat ends early, the Mana is spent.`
+      : key === "barrier" ? text + ` Right now, ${starVeilText(starVeilPreview(run.party, b.passive === 1, previousHex(run)))}. Earlier hits can change this.` : text;
+    return button(key,name+" · "+cost+" "+resourceName(hero),description+(healing?" Cannot heal past the start of this fight.":"")+(cd?" Cooldown "+cd+" rounds.":""),why);
+  }).join("");
+  menu.innerHTML='<div class="order-head"><div><small>ROUND '+run.turn+' · '+hero.energy+' '+resourceName(hero)+' · '+command.label+'</small><h2 id="ordersTitle">'+escapeHtml(hero.name)+'</h2></div><button type="button" data-close>Close</button></div>'+
+    (trial ? "" : orderOverview(hero) + '<details class="order-timing"><summary>Initiative &amp; Guard · ' + hero.blockChance + '% block</summary>') +
+    '<ol class="initiative-line" aria-label="Initiative order">'+queue+'</ol><p>Highest initiative acts first. Ties favor heroes, then formation order. '+escapeHtml(hero.name)+' blocks with Guard on '+hero.blockChance+'% of hits after Barrier.</p>'+
+    (trial ? "" : "</details>") +
+    (hero.id === "arcanist" && hero.spellRecovery ? '<p class="order-rule"><strong>Spell recovery</strong> · Use Basic attack to clear it, even with enough Mana. A short rest restores up to 18 Mana but leaves recovery in place. A long rest refills Mana and clears recovery.</p>' : "")+
+    (hasActed(run,hero)?'<h3>Already acted</h3><p>Choose an action next round.</p>':hero.casting?'<h3>'+command.action+' · lands this round</h3><p>Committed. This hero and at least one foe must still be standing when the hero acts. You cannot change this order.</p>':
+    '<p class="order-rule">Choose Basic attack or Assist as your default. A skill overrides it for one turn. Windups commit the next turn.</p>'+
+    '<div class="school">'+options+button("basic","Basic attack · 0 "+resourceName(hero),
+      "Until changed. Keep your "+resourceName(hero)+". "+(hero.id==="arcanist"?"Clears spell recovery. Only rests restore Mana. ":"")+armaments[b.weapon][1]+(hero.id==="vanguard"?" "+resourceRule(hero.id,player):""))+
+    button("assist","Assist · Automatic",assistDescription(hero,run,b))+'</div><p>Gold marks ready skills. A dashed border means unavailable. Windups spend their cost immediately.</p>');
+  menu.querySelector("[data-close]").onclick=()=>menu.close();
+  menu.querySelectorAll("[data-order]").forEach(el=>el.onclick=()=>{
+    if (trial) {
+      if (trial !== loanBattle || run.status !== "combat") return;
+      selectCombatOrder(player,hero,el.dataset.order);
+      trial.practice.order = true;
+      if (hero.id === "vanguard" && el.dataset.order === "berserk") trial.practice.berserk = true;
+      menu.close();
+      renderLoanBattle();
+      document.getElementById("loanField").querySelector('[data-actor="'+hero.id+'"]')?.focus({preventScroll:true});
+      return;
+    }
+    if(run!==app.state.run || !run.party.includes(hero))return;
+    selectCombatOrder(player,hero,el.dataset.order);
+    // Selecting a default or a one-turn order dismisses the first-contact cue.
+    if (!app.elements.orderTip.hidden) tipEncounters.set(app.state, null);
+    menu.close();
+    saveAndRender();
+    app.elements.partyRoster.querySelector('[data-actor="'+hero.id+'"]')?.focus({preventScroll:true});
+  });
+  menu.showModal();
+  if (!trial) { drawHeroPortraits(menu); menu.scrollTop = 0; }
+}
+
 
 function getAutomatedDoctrineDescription(ability) {
   return {
+    berserk: ability.description,
     "shield-bash": "Bypass a block and Expose the target. Armor still applies.",
     rend: "A light cut that leaves a damaging Bleed for three rounds.",
-    rally: "Restores HP and Shield to the most injured ally.",
-    riposte: "Recharges Shields across the standing squad.",
+    rally: "Restores HP and Guard to the most injured ally.",
+    riposte: "Restores Guard across the standing squad.",
     execute: "A crushing hit that surges against targets below 35% HP.",
     "war-cry": "Strikes, Exposes the hostile force, and accelerates squad Energy.",
-    whirlwind: "Sweeps up to three hostiles with amplified damage.",
-    aegis: "Recharges Shields across the standing squad.",
-    "second-wind": "Restores HP and Shield to the most injured ally.",
+    whirlwind: "Spin through every living foe for 100% weapon damage.",
+    aegis: "Restores Guard across the standing squad.",
+    "second-wind": "Restores HP and Guard to the most injured ally.",
     hamstring: "Drains hostile Energy and Weakens its next two attacks.",
     sunder: "Bypass a block. Expose the target and reduce its Armor by 3 for 3 rounds. Refreshes on repeat.",
     reckoning: "A desperate strike that grows stronger as the Vanguard loses HP.",
@@ -3983,15 +5995,16 @@ function getAutomatedDoctrineDescription(ability) {
 
 function getAutomatedDoctrineTags(ability) {
   return {
+    berserk: ["150% damage", "+25 points crit"],
     "shield-bash": ["Bypass block", "Expose"],
     rend: ["Bleed"],
-    rally: ["Healing", "Shield"],
-    riposte: ["Squad Shield"],
+    rally: ["Healing", "Guard"],
+    riposte: ["Squad Guard"],
     execute: ["Finisher"],
     "war-cry": ["Expose Force", "Energy"],
-    whirlwind: ["Three Targets"],
-    aegis: ["Squad Shield"],
-    "second-wind": ["Healing", "Shield"],
+    whirlwind: ["All enemies"],
+    aegis: ["Squad Guard"],
+    "second-wind": ["Healing", "Guard"],
     hamstring: ["Weaken", "Energy Drain"],
     sunder: ["Bypass block", "Armor reduction", "Expose"],
     reckoning: ["Missing HP", "Finisher"],
@@ -4002,12 +6015,12 @@ function renderInventory() {
   const { inventory, stashMaterials } = app.state.player;
   const { run } = app.state;
   const inCamp = run.status === "camp";
-  const activeSets = getActiveEquipmentSets();
+  const wearer = selectedWearer();
   const showFilters = inventory.length > equipmentSlots.length;
   if (!showFilters) inventorySlotFilter = "all";
   const visibleGear = inventory
     .filter((item) => inventorySlotFilter === "all" || item.slot === inventorySlotFilter)
-    .map((item) => ({ item, difference: compareToEquipped(item) }))
+    .map(item => ({ item, id: item.ownerId || wearer, difference: compareToEquipped(item, item.ownerId || wearer) }))
     .sort((a, b) => b.difference - a.difference);
   const filters = showFilters ? `
     <div class="inventory-filters" role="group" aria-label="Filter stored gear by slot">
@@ -4022,18 +6035,22 @@ function renderInventory() {
     .join(" · ");
   const itemsMarkup = visibleGear.length
     ? visibleGear
-        .map(({ item, difference }) => {
+        .map(({ item, id, difference }) => {
+          const eligible = canWear(item, id);
+          const owner = escapeHtml(rosterName(id, app.state.player));
+          const activeSets = getActiveEquipmentSets(app.state.player, id);
           const salvageReward = getSalvageReward(item);
           const salvageArmed = salvageArmedItemId === item.instanceId;
           return `
             <div class="list-item">
               <strong class="inventory-name ${rarityColors[item.rarity]}">${gearIcon(item.id)}${escapeHtml(item.name)}</strong>
-              ${gearComparisonMarkup(item, activeSets)}
+              <small>${item.ownerId ? "For " : "Compare for "}${owner}${eligible ? "" : " · Deploy to equip"}${item.inherited ? " · Inherited, no salvage value" : ""}</small>
+              ${gearComparisonMarkup(item, activeSets, id)}
               <div class="item-meta inventory-status"><span>${inCamp ? "Ready to manage" : "Available at Camp"}</span><span>Salvage: ${formatSalvageReward(salvageReward)}</span></div>
               <div class="item-actions stored-gear">
-                <button class="action-button secondary" data-action="previewGear" data-item-id="${item.instanceId}" aria-label="Preview ${escapeHtml(item.name)}">Preview</button>
-                <button class="action-button ${difference > 0 && inCamp ? "safe" : "secondary"}" data-action="equip" data-item-id="${item.instanceId}" aria-label="Equip ${escapeHtml(item.name)}" ${inCamp ? "" : "disabled"}>
-                  Equip
+                <button class="action-button secondary" data-action="previewGear" data-item-id="${item.instanceId}" aria-label="Preview ${escapeHtml(item.name)}" ${eligible ? "" : "disabled"}>Preview</button>
+                <button class="action-button ${difference > 0 && inCamp ? "safe" : "secondary"}" data-action="equip" data-item-id="${item.instanceId}" data-wearer="${id}" aria-label="Equip ${escapeHtml(item.name)} for ${owner}" ${inCamp && eligible ? "" : "disabled"}>
+                  Equip for ${owner}
                 </button>
                 <button class="action-button ${salvageArmed ? "alert" : "secondary"}" data-action="salvage" data-item-id="${item.instanceId}" aria-label="${salvageArmed ? "Confirm Salvage" : "Salvage"} ${escapeHtml(item.name)}" ${inCamp ? "" : "disabled"}>
                   ${salvageArmed ? "Confirm Salvage" : "Salvage"}
@@ -4044,19 +6061,19 @@ function renderInventory() {
         })
         .join("")
     : inventory.length
-      ? `<div class="empty-state">No stored gear in this slot. Choose All to see the rest.</div>`
-      : `<div class="empty-state">Forge equipment at camp with gold and the materials you bring home.</div>`;
+      ? `<div class="empty-state">No stored gear in this slot. Choose All to see your other gear.</div>`
+      : `<div class="empty-state">Bring materials back to camp and pay the Blacksmith to forge new gear.</div>`;
   const pendingMarkup =
     run.status === "camp"
       ? ""
       : `
         <div class="list-item pending-loot">
-          <strong>Crafting materials at risk</strong>
+          <strong>Crafting materials at risk · ${materialLoad(run.pendingMaterials)}/${materialCapacity()}</strong>
           <p>${escapeHtml(formatRunMaterials(run.pendingMaterials))}</p>
-          <p>Magic tablet · ${run.tabletGold} gold already paid</p>
+          <p>The tablet has already sent ${run.tabletGold} gold to camp.</p>
 
           <div class="item-meta">
-            <span>${run.status === "complete" ? "Bank the full pack with Return Victorious" : "Bank the full pack on Exit"}</span>
+            <span>${run.status === "complete" ? "Choose Return Victorious to bring everything home." : "Choose Exit Patrol to bring everything home."}</span>
             <span>Run saves 30% of materials · Defeat saves 10%</span>
           </div>
         </div>
@@ -4085,8 +6102,10 @@ function reforgeCost(item) {
 }
 
 function reforgeItems() {
-  const { equipment, inventory } = app.state.player;
-  return [...Object.values(equipment), ...inventory].filter(item => reforgeCost(item));
+  const player = app.state.player;
+  const worn = player.equipmentByHero ? [...partyRoleById.keys()].flatMap(id =>
+    Object.values(equipmentForHero(player, id))) : Object.values(player.equipment);
+  return [...worn, ...player.inventory].filter(item => reforgeCost(item));
 }
 
 function eligibleReforgeTraits(item) {
@@ -4110,7 +6129,8 @@ function renderReforge() {
   const canPay = meta.totalGold >= gold && owned >= amount;
   const offer = item.reforge;
   const options = items.map((entry, i) => {
-    const location = player.equipment[entry.slot] === entry ? "Worn" : "Bag " + (player.inventory.indexOf(entry) + 1);
+    const location = (entry.ownerId ? escapeHtml(rosterName(entry.ownerId, player)) + " · " : "") +
+      (player.inventory.includes(entry) ? "Bag " + (player.inventory.indexOf(entry) + 1) : "Worn");
     return `<option value="${i}" ${entry === item ? "selected" : ""}>${location} · ${escapeHtml(entry.name)}${entry.reforge ? " · Choose" : ""}</option>`;
   }).join("");
   const traitButton = (id, keep = false) => {
@@ -4125,12 +6145,12 @@ function renderReforge() {
     <strong>Reforge a bonus</strong>
     <select aria-label="Gear to reforge">${options}</select>
     <small>${escapeHtml(item.name)} · ${formatBonuses(item)}</small>
-    ${offer ? `<p>Paid. Choose one replacement or keep the original. No refund.</p>
+    ${offer ? `<p>You’ve paid the smith. Choose a new bonus or keep the original. The fee is nonrefundable.</p>
       ${traitButton(offer.original, true)}${offer.options.map(id => traitButton(id)).join("")}`
-      : `<p>Pay ${gold} gold and ${amount} ${material} to reroll one bonus. Choose from two new bonuses or keep yours.</p>
+      : `<p>Pay ${gold} gold and ${amount} ${material} to reroll one bonus. Pick one of two offers or keep your current bonus.</p>
         <small>Owned · ${meta.totalGold} gold · ${owned} ${material}</small>
         <details class="stat-dossier"><summary>Possible bonuses</summary>
-          <p>Only the selected bonus can change. The smith draws two different options from this list.</p>
+          <p>The smith offers two bonuses from this list. Only the bonus you select can change.</p>
           ${eligibleReforgeTraits(item).map(trait=>`<p><b>${trait.name}</b> · ${formatBonuses(trait.stats)}</p>`).join("")}
         </details>
         ${item.affixIds.map(id => traitButton(id)).join("")}`}
@@ -4146,6 +6166,7 @@ function renderReforge() {
 
 function reforgeTrait({ action, itemId, choiceId }) {
   if (app.state.run.status !== "camp") return;
+  if (!app.state.player.equipmentByHero) personalGear(app.state.player);
   const item = reforgeItems().find(entry => entry.instanceId === itemId);
   if (!item) return;
   const { meta, player } = app.state;
@@ -4178,54 +6199,72 @@ function renderCrafting() {
   renderReforge();
   const inCamp = app.state.run.status === "camp";
   const inventoryHasRoom = app.state.player.inventory.length < MAX_INVENTORY_ITEMS;
-  const activeSets = getActiveEquipmentSets();
+  const wearer = renderWearerSelect("smithSelect", app.state.player);
+  const owner = escapeHtml(rosterName(wearer, app.state.player));
+  const activeSets = getActiveEquipmentSets(app.state.player, wearer);
+  const player = app.state.player;
+  const before = trainingStats(wearer, player);
+  const worn = equipmentForHero(player, wearer);
   const slot=document.getElementById("recipeSlot").value||"all";
   const readyOnly=document.getElementById("readyRecipes").checked;
   const ready=r=>inCamp && inventoryHasRoom && app.state.meta.renown>=(r.unlockRenown||0)
     && hasRecipeMaterials(r) && app.state.meta.totalGold>=r.costGold;
-  const visibleRecipes = craftingRecipes.filter(r=>
-    (!r.unlockRegionId || app.state.world.unlockedRegionIds.includes(r.unlockRegionId)) &&
-    (slot==="all" || lootTable.find(t=>t.id===r.createItemId)?.slot===slot) && (!readyOnly||ready(r)))
-    .sort((a,b)=>Number(ready(b))-Number(ready(a)));
+  // Snapshot the filter and ordering, but recheck cost and eligibility on every purchase.
+  if (!forgeList || forgeList.player !== app.state.player || forgeList.wearer !== wearer || forgeList.slot !== slot || forgeList.readyOnly !== readyOnly) {
+    const recipes = craftingRecipes.filter(r =>
+      (!r.unlockRegionId || app.state.world.unlockedRegionIds.includes(r.unlockRegionId)) &&
+      (slot === "all" || lootTable.find(t => t.id === r.createItemId)?.slot === slot) && (!readyOnly || ready(r)))
+      .map(recipe => {
+        const item = lootTable.find(t => t.id === recipe.createItemId);
+        const spare = player.inventory.some(i => i.id === item.id && canWear(i, wearer, player));
+        const upgrade = !spare && compareToEquipped(item, wearer) > 0 &&
+          !!changedStats(before, trainingStats(wearer, withGear(player, wearer, item)));
+        return { recipe, priority: Number(upgrade) * 2 + Number(ready(recipe)) };
+      }).sort((a,b) => b.priority - a.priority).map(row => row.recipe);
+    forgeList = { player, wearer, slot, readyOnly, recipes };
+  }
+  const visibleRecipes = forgeList.recipes;
   app.elements.craftingPanel.innerHTML = visibleRecipes
     .map((recipe) => {
       const renownUnlocked = app.state.meta.renown >= (recipe.unlockRenown || 0);
       const canCraft = inCamp && inventoryHasRoom && renownUnlocked && hasRecipeMaterials(recipe) && app.state.meta.totalGold >= recipe.costGold;
       const item = lootTable.find((entry) => entry.id === recipe.createItemId);
+      const after = trainingStats(wearer, withGear(player, wearer, item));
+      const changes = changedStats(before, after) || "No change to starting stats.";
+      const missing = [];
+      if (!renownUnlocked) missing.push((recipe.unlockRenown - app.state.meta.renown) + " Renown");
       const costs = Object.entries({ gold: recipe.costGold, ...recipe.materials })
         .filter(([, required]) => required > 0)
         .map(([key, required]) => {
           const owned = key === "gold" ? app.state.meta.totalGold : app.state.player.stashMaterials[key];
+          if (owned < required) missing.push((required - owned) + " " + sentenceCase(key));
           return `<span${owned < required ? ' class="is-short"' : ""}>${sentenceCase(key)} ${owned}/${required}</span>`;
         })
         .join(" · ");
-      const availability = !renownUnlocked
-        ? `Requires ${recipe.unlockRenown} Renown.`
-        : !inCamp
-          ? "Available at Camp."
-          : !inventoryHasRoom
-            ? "Inventory full; salvage gear first."
-            : !hasRecipeMaterials(recipe)
-              ? "Missing materials."
-              : app.state.meta.totalGold < recipe.costGold
-                ? "Not enough Gold."
-                : "Ready to craft.";
+      const availability = [missing.length ? "Need " + missing.join(" · ") : "",
+        !inventoryHasRoom ? "Inventory full. Salvage gear first." : "", !inCamp ? "Craft at camp." : ""]
+        .filter(Boolean).join(" · ") || "Ready to craft.";
       return `
-        <div class="list-item">
-          <strong class="${rarityColors[item.rarity]}">${escapeHtml(recipe.name)}</strong>
-          ${gearComparisonMarkup(item, activeSets)}
-          ${rarityOrder.indexOf(item.rarity) >= 2 ? "<small>Base stats shown. Bonus traits roll when forged.</small>" : ""}
+        <div class="list-item recipe-card">
+          <div class="recipe-title"><strong class="${rarityColors[item.rarity]}">${escapeHtml(recipe.name)}</strong>
+            ${goalButton("recipe", recipe.id, item.name + " for " + rosterName(wearer,player), wearer)}</div>
+          <div class="recipe-impact"><strong>${owner} · replaces ${escapeHtml(worn[item.slot].name)}</strong>
+            <p>${escapeHtml(changes)}</p>
+            ${gearComparisonMarkup(item, activeSets, wearer, true)}
+            ${rarityOrder.indexOf(item.rarity) >= 2 ? "<small>Before random traits.</small>" : ""}
+          </div>
+          <strong class="recipe-status${canCraft ? " is-gain" : ""}">${availability}</strong>
           <div class="recipe-costs"><small>Owned / required</small> ${costs}</div>
-          <small class="availability-copy">${availability}</small>
-          <button class="action-button ${canCraft ? "primary" : "secondary"}" data-action="craft" data-recipe-id="${recipe.id}" aria-label="Craft ${escapeHtml(item.name)}" ${canCraft ? "" : "disabled"}>
-            Craft
+          <button class="action-button ${canCraft ? "primary" : "secondary"}" data-action="craft" data-recipe-id="${recipe.id}" data-wearer="${wearer}" aria-label="Craft ${escapeHtml(item.name)} for ${owner}" ${canCraft ? "" : "disabled"}>
+            Craft for ${owner}
           </button>
         </div>
       `;
     })
     .join("");
-  if(!visibleRecipes.length) app.elements.craftingPanel.innerHTML = '<p class="empty-state">No matching recipes. Show all slots or clear Ready to forge.</p>';
+  if(!visibleRecipes.length) app.elements.craftingPanel.innerHTML = '<p class="empty-state">No recipes match. Show all slots or turn off Ready to forge.</p>';
   bindActionButtons(app.elements.craftingPanel);
+  bindGoalButtons(app.elements.craftingPanel);
 }
 
 function renderSummary() {
@@ -4243,7 +6282,9 @@ function renderSummary() {
   app.elements.runSummaryHint.hidden = !inCamp;
   const details = app.elements.patrolDetails;
   details.hidden = inCamp;
-  details.innerHTML = inCamp ? "" : patrolDetailsMarkup(run, app.elements.runSummaryHint.textContent);
+  const tracked = !inCamp && upgradeGoalProgress(true);
+  details.innerHTML = inCamp ? "" : (tracked ? '<p class="goal-progress">On safe return · ' + escapeHtml(tracked.text) + '</p>' : "") +
+    patrolDetailsMarkup(run, app.elements.runSummaryHint.textContent);
   app.elements.runSummary.hidden = finished;
   const summaryEntries = inCamp
     ? [
@@ -4261,7 +6302,7 @@ function renderSummary() {
       ]
     : [
         ["Squad", `${run.party.filter((member) => member.hp > 0).length} of ${run.party.length} standing`],
-        ["Discovery supplies", `${run.recoveryKits} left`],
+        ["Supply Kits", `${run.recoveryKits} left`],
       ];
   app.elements.runSummary.innerHTML = summaryEntries
     .map(([label, value]) => `<div class="summary-tile"><dt>${label}</dt><dd${label === "Quest Energy" ? " data-quest-points" : ""}>${escapeHtml(value)}</dd></div>`)
@@ -4301,7 +6342,7 @@ function patrolGearMarkup(items, full, retreat, defeat) {
   if (!items.length) return "";
   const ranking = [...items].sort((a, b) => itemRetentionValue(b) - itemRetentionValue(a));
   const rows = ranking.map((item, index) => {
-    const equipped = app.state.player.equipment[item.slot];
+    const equipped = equipmentForHero(app.state.player)[item.slot];
     const comparison = `${item.rarity} ${item.slot} · ${formatItemComparison(item)} vs ${equipped.name}`;
     const kept = index >= full.items.length ? "Overflow" : !retreat ? "To camp"
       : index < defeat.items.length ? "Run + defeat" : index < retreat.items.length ? "Run" : "Exit only";
@@ -4314,13 +6355,14 @@ function patrolGearMarkup(items, full, retreat, defeat) {
   </details>`;
 }
 
-function heatDamageBonus(heat) {
-  return heat > 0 ? heat * HEAT_DAMAGE_PER_STACK + getEquipmentSetBonusValue("heatDamageBonus") : 0;
+function heatDamageBonus(heat, sourceId = null) {
+  const extra = sourceId ? getEquipmentSetBonusValue("heatDamageBonus", app.state.player, sourceId) : 0;
+  return heat > 0 ? heat * HEAT_DAMAGE_PER_STACK + extra : 0;
 }
 
 function patrolPressureText(run) {
   if (run.regionId === "frostpeak-bastion") {
-    return `Cold reduces healing by ${run.regionalState.cold * 10}%. Shield recharge is unaffected.`;
+    return `Cold reduces healing by ${run.regionalState.cold * 10}%. Guard recovery is unaffected.`;
   }
   if (run.regionId === "sunscar-wastes") {
     const heat = run.regionalState.heat;
@@ -4342,16 +6384,16 @@ function patrolPressureText(run) {
 function patrolTrailMarkup(run, hint) {
   const region = getRegionDefinition(run.regionId);
   const route = [region?.name, `Level ${run.floor}`];
-  const descent = run.floor >= getRegionDepthCount(run.regionId) ? "Boss level"
-    : `${Math.round(getPatrolDescentChance(run) * 100)}% descent chance`;
+  const descent = nextJobStop(run)?.name || (run.floor >= getRegionDepthCount(run.regionId) ? "Boss level"
+    : `${Math.round(getPatrolDescentChance(run) * 100)}% descent chance`);
   const pace = trailPace(run);
   const reserve = `<span data-quest-points>${pace.remaining}</span>/${pace.capacity} · <span data-quest-clock>${questCountdown(app.state.meta)}</span>`;
   const pressure = patrolPressureText(run);
   const hunt = getHuntOffer(run);
   const depthText = `Level ${run.floor} · ${elitePairChance(run.floor)}% chance of an elite pair`;
   const prize = hunt && `<p><b>Hunt · ${escapeHtml(hunt.name)}</b>
-    <br>Fight ${hunt.count} charged foes for one search. Pack these extra materials on victory.${hunt.group
-      ? "<br>Glass Vow · Focus the Mirage Adept by round 2 to interrupt Glass Hex. It blocks one Shield gain in round 3. Choose Hunt to see the optional wager." : ""}</p>`;
+    <br>Fight ${hunt.count} charged foes for 1 Quest Energy. Win to pack the extra materials.${hunt.group
+      ? "<br>Glass Vow · Defeat the Mirage Adept before it acts in round 2 to interrupt Glass Hex. It blocks one Guard or Barrier gain in round 3. Choose Hunt to see the optional wager." : ""}</p>`;
 
   const row = (label, pace) => `<tr><th scope="row">${label}</th><td>+${pace.gold}%</td>
     <td>+${pace.drops} pts</td><td>+${pace.danger}%</td></tr>`;
@@ -4359,7 +6401,9 @@ function patrolTrailMarkup(run, hint) {
     <summary>Quest Energy · ${reserve}</summary>
     <p>${escapeHtml(route.filter(Boolean).join(" · "))}</p>
     <p>${escapeHtml(descent)} · ${escapeHtml(run.kills)} defeated</p>
-    <p>${depthText}</p>
+    <p>${depthText} · ${run.patrolWins} wins · deepest level ${Math.max(run.floor,run.peakLevel||1)}</p>
+    ${run.archiveAttempt?`<p>${archiveRace(run)}<br>${huntStanding(app.state.meta)}</p>`:""}
+    <p>Deep finds · From level 2, every fifth patrol win yields an extra regional ingredient. From level 4, every third win does. Leave room in the pack.</p>
     <p>${regionalRewards(run.regionId)}</p>
     <p>${enemyStrengthText(run.regionId, run.partyPower)}</p>
     <p>${getPatrolXp(run, "defeat")} secure XP · ${getPatrolXp(run, "exit") - getPatrolXp(run, "defeat")} bonus XP</p>
@@ -4376,7 +6420,9 @@ function patrolTrailMarkup(run, hint) {
 
 function patrolDetailsMarkup(run, hint) {
   const { player, meta } = app.state;
+  const groups = (run.pendingClears || 0) + Number(run.status === "complete");
   const banked = `<p class="pack-banked">
+    ${groups ? `<span>${pendingClearLabel(groups)} · Return safely to keep the evidence. Run or defeat loses it.</span>` : ""}
     <span>Level ${escapeHtml(player.level)} · ${escapeHtml(player.xp)}/${levelCost(player)} XP</span>
     <span>Magic tablet · ${run.tabletGold} gold already paid</span>
     <span>${escapeHtml(meta.totalGold)} gold banked</span><span>${escapeHtml(meta.renown)} Renown</span>
@@ -4402,17 +6448,269 @@ function patrolDetailsMarkup(run, hint) {
     ${banked}`;
 }
 
+// Board terms live at camp. Progress belongs to one patrol, and only a
+// successful settlement turns the contract into a claim. Never store prices.
+function boardTerms(job) {
+  const spec = boardJobs.find(row => row.id === job?.id);
+  const tier = regionDefinitions.findIndex(row => row.id === job?.zone) + 1;
+  if (!spec || !tier) return null;
+  const gold = spec.gold * tier;
+  const materials = { [regionalIngredients[job.zone]]: spec.supplies + 2 * (tier - 1) };
+  return { ...spec, gold, materials, pay: gold + "g + " + formatRunMaterials(materials) };
+}
+
+function currentBoardJob(run, meta = app.state.meta) {
+  const job = meta.boardJob;
+  return job && !job.ready && job.zone === run.regionId ? boardTerms(job) : null;
+}
+
+function escortProgress(run) {
+  return run.rescueWin == null ? -1 : run.patrolWins - run.rescueWin;
+}
+
+function guardCount(job) {
+  return job.foes === 2 ? "Two elites" : "Two elites and two guards";
+}
+
+function boardObjective(run, job) {
+  const wins = escortProgress(run);
+  if (wins < 0) {
+    if (run.currentEvent?.id === boardTrail.id) return "Choose how to reach " + job.target + ".";
+    if (run.eventsResolved.includes(boardTrail.id)) return "Defeat the elite guards.";
+    return "Use Continue Patrol on Level 2 to find Cut traces.";
+  }
+  if (wins < job.escort) return `Protect ${job.target} · ${wins}/${job.escort} escort fights won.`;
+  return "Return safely to claim " + job.pay + " in the Journal.";
+}
+
+function renderQuestBoard() {
+  const { meta, world, run } = app.state;
+  const job = meta.boardJob;
+  const camp = run.status === "camp";
+  const here = camp ? world.selectedRegionId : run.regionId;
+  const zone = job?.zone || here;
+  const region = getRegionDefinition(zone).name;
+  const panel = document.getElementById("boardPanel");
+  document.getElementById("boardStatus").textContent = job?.ready ? "Reward ready" : job ? job.zone === here ? "Active" : region : camp ? region : "Camp only";
+  const cards = job ? [boardTerms(job)] : boardJobs.map(({id}) => boardTerms({id, zone}));
+  const action = !job ? "acceptJob" : job.ready ? "claimJob" : "dropJob";
+  panel.innerHTML = cards.map(row => {
+    const underway = job && !camp && here === zone && run.status !== "dead";
+    const progress = job?.ready ? "Back at Ridge Camp. Your payment is waiting."
+      : underway ? boardObjective(run, row)
+      : `Use Continue Patrol on Level 2 to find Cut traces and rescue ${row.target}.`;
+    const button = !job ? "Accept · " + row.name : job.ready ? "Claim " + row.pay : "Give up contract";
+    return `<article class="list-item">
+      <strong>${row.name} · ${region}</strong>
+      ${job ? "" : `<p>${row.story}</p>`}
+      <p>${progress}</p>
+      ${job?.ready || (underway && run.rescueWin != null) ? "" : `<p>${guardCount(row)} block the road. Win ${row.escort} more fights after the rescue and return safely on this patrol.</p>`}
+      ${job?.ready ? "" : `<b>${row.pay}</b>`}
+      ${camp ? `<button type="button" class="action-button ${job?.ready ? "safe" : job ? "secondary" : "primary"}"
+        data-action="${action}" data-choice-id="${row.id}" data-region-id="${zone}">${button}</button>` : ""}
+    </article>`;
+  }).join("") + `<p class="micro-copy">Take one contract at camp. If you leave early, run or fall, try again from the start next patrol.</p>
+    <p class="micro-copy">${postProgress(run) || "On patrol, use Continue Patrol after four wins to find a mercenary post before the boss level. Look again six wins after each visit."}</p>`;
+  bindActionButtons(panel);
+}
+
+function changeBoardJob({action, choiceId, regionId}) {
+  const {run, world, meta, player} = app.state;
+  if (run.status !== "camp") return;
+  const job = meta.boardJob;
+  const terms = boardTerms({id: choiceId, zone: regionId});
+  if (!terms) return;
+  if (action === "acceptJob") {
+    if (job || regionId !== world.selectedRegionId || !world.unlockedRegionIds.includes(regionId) || !isRegionPlayable(regionId)) return;
+    meta.boardJob = {id:choiceId, zone:regionId, ready:false};
+    reportCampAction(terms.name + " accepted. Look for Cut traces on Level 2 in " + getRegionDefinition(regionId).name + ".");
+  } else {
+    if (job?.id !== choiceId || job.zone !== regionId) return;
+    if (action === "claimJob" && job.ready) {
+      meta.totalGold += terms.gold;
+      mergeMaterials(player.stashMaterials, terms.materials);
+      reportCampAction(terms.name + " paid " + terms.pay + ".");
+    } else if (action === "dropJob" && !job.ready) {
+      reportCampAction("You gave up the contract for " + terms.name + ".");
+    } else return;
+    delete meta.boardJob;
+  }
+  saveAndRender();
+}
+
+function returnBoardJob(run) {
+  const job = currentBoardJob(run);
+  if (!job || escortProgress(run) < job.escort) return;
+  app.state.meta.boardJob.ready = true;
+  app.state.campReport += ` ${job.name} complete. Claim ${job.pay} at the Quest Board in the Journal.`;
+}
+
+function postPay(run, kind) {
+  const tier = regionDefinitions.findIndex(zone => zone.id === run.regionId) + 1;
+  const amount = kind === "watch" ? 18 * tier : 2 + tier;
+  const material = regionalIngredients[run.regionId];
+  return { amount, material, label: kind === "watch" ? amount + "g" : amount + " " + sentenceCase(material) };
+}
+
+function postProgress(run) {
+  const post = run.post;
+  if (!post || post.kind === "pass" || run.status === "dead") return "";
+  const wins = run.patrolWins - post.at;
+  if (wins < 3) return `Post · ${wins}/3 wins for ${postPay(run, post.kind).label} this patrol.`;
+  return wins === 3 && ["loot","complete","event"].includes(run.status) ? postReceipt(run) : "";
+}
+
+function nextJobStop(run, meta = app.state.meta) {
+  if (!run.party?.length || run.floor >= getRegionDepthCount(run.regionId)) return null;
+  if (run.floor === 2 && currentBoardJob(run, meta) && !run.eventsResolved.includes(boardTrail.id)) return boardTrail;
+  if (run.patrolWins >= (run.post ? run.post.at + 6 : 4)) return mercenaryPost;
+  return null;
+}
+
+function rescueGroup(job, zone) {
+  return enemyParties[zone][1].find(group => group.opening === job.opening);
+}
+
+// Calculate the choice from the actual squad on every render and again on use.
+function fieldDressing(run) {
+  const ally = mostInjuredAlly(run.party);
+  if (!ally || ally.hp >= ally.maxHp) return null;
+  const medic = run.party.some(hero => hero.id === "medic" && hero.hp > 0);
+  const amount = Math.round(ally.maxHp * (medic ? .35 : .2) * getRegionalHealingMultiplier(run));
+  return { ally, gain: Math.min(ally.maxHp - ally.hp, amount), medic };
+}
+
+function missionDiscovery(event, run) {
+  const treatment = fieldDressing(run);
+  const care = treatment && {
+    label: treatment.medic ? "Medic · Bind wounds" : "Bind wounds",
+    detail: `+${treatment.gain} HP for ${treatment.ally.name}. Fight normally.`
+  };
+  if (event === boardTrail) {
+    const job = currentBoardJob(run);
+    const ranger = run.party.some(hero => hero.id === "ranger" && hero.hp > 0);
+    const [follow, trap, dress] = event.choices;
+    return { ...event, text: `Brass buckles mark a trail to ${job.target}. ${guardCount(job)} block the way. Every choice starts a fight.`,
+      choices: [follow, { ...trap, label: ranger ? "Ranger · Free ambush" : "Trap · 1 Supply Kit",
+        detail: "Hit all foes for 15% HP and drain Energy.", effects: {potion: ranger ? 0 : -1} },
+        ...(care ? [{ ...dress, ...care }] : [])] };
+  }
+  if (event === mercenaryPost) {
+    const [watch, haul, pass] = event.choices;
+    const pay = postPay(run, "haul");
+    const room = Math.max(0, materialCapacity() - materialLoad(run.pendingMaterials));
+    return { ...event, text: "“Cover three fights this patrol and I can send my crew home.” You fight now, even if you decline.",
+      choices: [
+        { ...watch, detail: "Pack " + postPay(run, "watch").label + " after 3 wins." },
+        { ...haul, detail: `Up to ${pay.label} after 3 wins. ${room} spaces free now.`, fullPack: room === 0 },
+        care ? { ...pass, ...care, label: "Decline · " + care.label } : pass
+      ] };
+  }
+  return event;
+}
+
+function dressFieldWound(run) {
+  const treatment = fieldDressing(run);
+  if (!treatment) return;
+  treatment.ally.hp += treatment.gain;
+  syncLeaderHealthFromParty(run.party);
+}
+
+function startMissionFight(run, event, choice) {
+  if (event.id === boardTrail.id) {
+    const job = currentBoardJob(run);
+    const group = rescueGroup(job, run.regionId);
+    const trap = choice.effects.potion === -1;
+    spawnPatrolEncounter(run, job.foes, false, choice.id === "trap" ? { group, role:"ranger", trap } : { group });
+  } else {
+    run.post = {at:run.patrolWins, kind:choice.id};
+    spawnPatrolEncounter(run);
+  }
+}
+
+function advanceMissions(run, defeated, materials) {
+  const job = currentBoardJob(run);
+  if (job && run.floor === 2 && run.rescueWin == null && run.eventsResolved.includes(boardTrail.id) &&
+      run.enemyParty === rescueGroup(job, run.regionId).name && defeated.length === job.foes &&
+      defeated.filter(foe => foe.eliteTraitId).length >= 2) {
+    run.rescueWin = run.patrolWins;
+    app.state.log.push(`You found ${job.target}. Win ${job.escort} more fights to get them through.`);
+  }
+  // Only the third new group win pays. Contract cargo shares the pack limit.
+  const post = run.post;
+  if (!post || post.kind === "pass" || run.patrolWins !== post.at + 3) return materials;
+  const {amount, material} = postPay(run, post.kind);
+  if (post.kind === "watch") {
+    run.pendingGold += amount;
+  } else {
+    post.packed = fitMaterials({[material]:amount}, run)[material];
+    // Reserve space for the promised share before ordinary drops.
+    materials = { [material]:0, ...materials };
+    materials[material] += amount;
+  }
+  app.state.log.push(postReceipt(run));
+  return materials;
+}
+
+function postReceipt(run) {
+  const {amount, material} = postPay(run, run.post.kind);
+  if (run.post.kind === "watch") return `Mercenary post paid ${amount}g into your pack.`;
+  return `Mercenary post · Packed ${run.post.packed}/${amount} ${sentenceCase(material)}.`;
+}
+
+function restoreMissions(state) {
+  const {run, meta, world} = state;
+  const job = meta.boardJob;
+  if (boardTerms(job) && world.unlockedRegionIds.includes(job.zone)) {
+    meta.boardJob = {id:job.id, zone:job.zone, ready:job.ready === true};
+  } else delete meta.boardJob;
+  const active = run.party.length && !["camp", "dead"].includes(run.status);
+  if (!(active && currentBoardJob(run, meta) && run.floor >= 2 && run.eventsResolved.includes(boardTrail.id) &&
+        Number.isSafeInteger(run.rescueWin) && run.rescueWin > 0 && run.rescueWin <= run.patrolWins)) delete run.rescueWin;
+  const post = run.post;
+  if (active && run.eventsResolved.includes(mercenaryPost.id) && Number.isSafeInteger(post?.at) &&
+      post.at >= 4 && post.at <= run.patrolWins && mercenaryPost.choices.some(c => c.id === post.kind)) {
+    run.post = {at:post.at, kind:post.kind};
+    if (post.kind === "haul" && run.patrolWins >= post.at + 3) {
+      run.post.packed = clamp(toSafeInteger(post.packed, 0), 0, postPay(run, post.kind).amount);
+    }
+  } else delete run.post;
+}
+
 function renderQuests() {
+  renderQuestBoard();
   const {totalXp = 0, regionClears = {}} = app.state.meta;
-  const records = courtRecords.filter(([zone]) => regionClears[zone] > 0);
+  const records = courtRecords.filter(({zone}) => regionClears[zone] > 0);
   document.getElementById("companyGlory").textContent = totalXp.toLocaleString("en-US") + " EXP";
+  document.getElementById("patrolHistory").innerHTML = journalPatrolMarkup();
   document.getElementById("warrantRecord").innerHTML = `
-    <p>The Crown authorizes your Company to hunt monsters and protect the Frontier. You command from Ridge Camp. Choose your heroes and decide when to bring them home.</p>
-    <p><b>Glory</b> is total EXP across all levels. Kills and Discoveries earn EXP on patrol. Claim quest rewards below. Renown opens roads and upgrades. This local playtest records your score offline.</p>
-    <h4>Wyvern’s Court · ${records.length}/4 records</h4>
-    ${records.map(([zone,title,story]) => `<p><b>${getRegionDefinition(zone).name} · ${title}</b><br>${story}</p>`).join("")}
-    ${records.length < 4 ? "<p>Defeat each regional boss to reveal another record on the tablet.</p>" : ""}
+    <p>Under the royal warrant, your Company hunts monsters and protects the Frontier. From Ridge Camp, you choose who goes out and when to call them home.</p>
+    <p><b>Glory</b> counts all the EXP you’ve earned across levels. Defeat foes, complete discoveries and claim quest rewards below. Renown opens new regions and camp upgrades. This browser keeps your score offline.</p>
+    <h4>Wyvern’s Court · ${records.length}/${courtRecords.length} records</h4>
+    <p>The Crown reads your tablet to pay bounties. The Court reads it for evidence. Defeat a regional boss and all its escorts, then return safely. Your first victory in each region adds a record here.</p>
+    ${records.map(({zone,title,story}) => `<p id="court-${zone}" tabindex="-1"><b>${getRegionDefinition(zone).name} · ${title}</b><br>${story}</p>`).join("")}
+    ${records.length === courtRecords.length ? `
+      <details class="warrant" id="courtTestimony"><summary>${app.state.meta.testimonyRead ? "Read your testimony again" : "Testify before the Court"}</summary>
+        <p>“Who holds the road?” asks the eldest wyvern. You lay the tablet beside the Crown’s petition.</p>
+        <p>“We got grain through to forty households. The Castellan kept the lower gate shut. And here’s the mark your people made beside ours on the glass. We all owe safe passage to every traveller.”</p>
+        <p>The clerk writes down your answer and leaves the petition open. Outside, a carter asks if you have anyone to spare.</p>
+      </details>
+      <p>Your patrols can continue while the Court considers the petition. Each point of EXP adds to your glory.</p>`
+      : "<p>After a victory, choose Return Victorious or keep patrolling and use Exit Patrol later. If you run or fall, you lose any evidence you haven’t brought home. Bring back all four records to testify.</p>"}
     <a href="docs/guide/index.html#lore" target="_blank" rel="noopener">Optional tale · Nera and the lost wagons ↗</a>`;
+  const testimony = document.getElementById("warrantRecord").querySelector("#courtTestimony");
+  if (testimony && records.length === courtRecords.length && !app.state.meta.testimonyRead) {
+    testimony.ontoggle = () => {
+      if (!testimony.open || !testimony.isConnected) return;
+      testimony.ontoggle = null;
+      app.state.meta.testimonyRead = true;
+      testimony.querySelector("summary").textContent = "Read your testimony again";
+      document.getElementById("patrolHistory").innerHTML=journalPatrolMarkup();
+      // Leave the testimony open while updating the next goal behind the Journal.
+      renderTown();
+      persistProgress();
+    };
+  }
   const inCamp = app.state.run.status === "camp";
   const priority = (quest) => quest.claimed ? 3 : !isQuestUnlocked(quest) ? 2 : quest.completed ? 0 : 1;
   app.elements.questPanel.innerHTML = [...app.state.quests]
@@ -4467,23 +6765,24 @@ function frostpeakReadiness() {
       const stock = key === "gold" ? meta.totalGold : player.stashMaterials[key];
       return amount > stock ? `${amount - stock} ${sentenceCase(key)}` : "";
     }).filter(Boolean);
-    const status = player.equipment[item.slot]?.id === id ? "Equipped"
-      : player.inventory.some(t => t.id === id) ? "In inventory"
+    const status = equipmentForHero(player)[item.slot]?.id === id ? "Equipped"
+      : player.inventory.some(t => t.id === id && canWear(t, player.leaderId)) ? "In inventory"
       : missing.length ? "Need " + missing.join(", ")
       : player.inventory.length >= MAX_INVENTORY_ITEMS ? "Make inventory space" : "Ready to forge";
     return `<small>${item.name} · ${status}</small>`;
   });
   return `<p><strong>First climb</strong> · Enter now or take Verdant Hunts for Iron and Ember.
-    Exit and forge two Wyvern Ward pieces for +2 Attack and +1 Armor.</p>${rows.join("")}`;
+    Exit and forge two Wyvern Ward pieces for ${escapeHtml(rosterName(player.leaderId,player))} to gain +2 Attack and +1 Armor.</p>${rows.join("")}`;
 }
 
 function frostpeakRestHint(run) {
   if (run.regionId !== "frostpeak-bastion" || ![3,4].includes(run.floor) ||
       !["loot","patrol","victory"].includes(run.status) || run.party.some(h => h.hp <= 0)) return "";
   const mage = run.party.find(h => h.id === "arcanist");
-  if (mage && mage.energy < 25) return `${mage.energy} Mana · +25 Mana and Shield repair for 1 energy.`;
+  if (app.state.meta.questEnergy < restCosts.short) return "";
+  if (mage && mage.energy < 25) return `${mage.energy} Mana · +18 Mana and Guard repair for ${restCosts.short} energy.`;
   return run.floor === 3 && run.floorVictories && run.party.some(h => h.shield < h.maxShield)
-    ? "Repair Shields before level 4 · 1 energy" : "";
+    ? `Restore Guard before level 4 · ${restCosts.short} energy` : "";
 }
 
 function renderWorld() {
@@ -4501,7 +6800,7 @@ function renderWorld() {
       const stateText = selected
         ? "Selected"
         : !unlocked
-          ? `Requires ${region.unlockRenown} Renown`
+          ? "Requires " + regionRequirement(region, meta)
           : !playable
             ? "Region unavailable"
             : !inCamp
@@ -4509,7 +6808,7 @@ function renderWorld() {
               : "Select Region";
       return `
         <div class="list-item world-item ${selected ? "is-selected" : ""} ${unlocked ? "" : "is-locked"}" style="--view:url('${escapeHtml(region.sceneByDepth[1])}')">
-          <div class="item-meta ability-heading"><strong>${region.name}</strong><span>${areaEntryFee(region.id)} Quest Energy · ${region.subtitle}</span></div>
+          <div class="item-meta ability-heading"><strong>${region.name}</strong><span>${entrySummary(region.id)} · ${region.subtitle}</span></div>
           <p>${escapeHtml(normalizeUiCopy(region.mechanic))}</p>
           <small>${enemyStrengthText(region.id, power)}</small>
           <small>${regionalRewards(region.id)}</small>
@@ -4588,7 +6887,7 @@ function renderCodex() {
     .map((item) => {
       const discovered = discoveredItems.has(item.id);
       if (!discovered) {
-        return codexLockedMarkup("Unknown Equipment", "Find this item during a patrol to reveal its record.");
+        return codexLockedMarkup("Unknown Equipment", "Forge this item to add it to the Armory.");
       }
       const region = item.regionId ? getRegionDefinition(item.regionId)?.name || "Unknown Region" : "Verdant Woods";
       const custody = bankedItems.has(item.id) ? "Banked" : "Seen in the field";
@@ -4606,7 +6905,7 @@ function renderCodex() {
     .map((event) => {
       const discovered = discoveredEvents.has(event.id);
       if (!discovered) {
-        return codexLockedMarkup("Unknown Discovery", "Encounter this event to preserve its account.");
+        return codexLockedMarkup("Unknown Discovery", "Complete this discovery on patrol to read its story here.");
       }
       const region = event.regionId ? getRegionDefinition(event.regionId)?.name || "Unknown Region" : "Any Frontier";
       return `
@@ -4619,7 +6918,7 @@ function renderCodex() {
     .join("") + astralLawDefinitions
     .map((law) => {
       if (!masteredLaws.has(law.id)) {
-        return codexLockedMarkup("Unknown Law", "Win an Astral encounter under this Law to transcribe it.");
+        return codexLockedMarkup("Unknown Law", "Win a fight under this Law in the Astral Archive to record it here.");
       }
       return `
         <article class="list-item codex-entry">
@@ -4682,7 +6981,7 @@ function getAutomatedBoonLabel(boon) {
     "quick-blood": "+8% Crit",
     "deep-reserves": "+10 Healing",
     "scavenger-luck": "+15% Bonus materials",
-    "guardian-oath": "+12% Shield",
+    "guardian-oath": "+12% Guard recovery",
   }[boon.id] || "Active";
 }
 
@@ -4693,44 +6992,87 @@ function getAutomatedBoonDescription(boon) {
     "quick-blood": "+8% squad critical chance.",
     "deep-reserves": "+10 automatic healing.",
     "scavenger-luck": "+15% bonus material chance.",
-    "guardian-oath": "+12% squad Shield recharge.",
+    "guardian-oath": "+12% squad Guard recovery.",
   }[boon.id] || boon.description;
 }
 
 // A session belongs to one encounter. Never advance a patrol, retreat or spend a kit.
-function autoBattleRisk(run) {
+// Rebuild danger from remaining actors, including a saved partial turn. Never roll a target.
+function autoBattleThreat(run) {
   const outlook = getRoundOutlook(run);
-  if (outlook.charged) return "Charged foe";
   const standing = run.party.filter(hero => hero.hp > 0);
-  if (standing.some(hero => hero.hp <= hero.maxHp * 0.35)) return "Low HP";
-  const strikes = outlook.enemies.filter(foe => !foe.boss && !foe.skill?.hits.length).reduce((sum, foe) => sum + foe.max, 0);
-  const boss = outlook.enemies.find(foe => foe.boss)?.boss;
+  const hitsOf = foe => foe.boss?.hits || foe.skill?.hits || [];
+  // A fixed attack cannot switch to a different hero if its only target falls or evades.
+  const threatened = foe => hitsOf(foe).filter(hit => hit.counter !== "evade" && standing.some(hero => hero.id === hit.id));
+  const attacks = outlook.enemies.filter(foe => !foe.acted && (!hitsOf(foe).length || threatened(foe).length));
+  const charged = attacks.find(foe => foe.charged && hitsOf(foe).length) || attacks.find(foe => foe.charged);
+  if (charged) {
+    const foe = run.currentEnemies.find(enemy => actorKey(enemy) === charged.id);
+    const hits = threatened(charged);
+    const aim = hits.length ? hits.map(hit => standing.find(hero => hero.id === hit.id).name).join(" + ")
+      : standing.length === 1 ? standing[0].name : "random hero";
+    const move = charged.boss?.move.name || (hits.length ? charged.skill?.name : "");
+    const source = foe ? combatantLabel(foe, run) : charged.name;
+    return { block: "Charged foe", detail: `Charged · ${source}${move ? " · " + move : ""} → ${aim}` };
+  }
+  const low = standing.find(hero => hero.hp <= hero.maxHp * 0.35);
+  if (low) return { block: "Low HP", detail: `Low HP · ${low.name} ${low.hp}/${low.maxHp}` };
+
+  // Any ordinary strike could land on this hero. A failed block can bypass Guard.
+  // Only flag an approaching low-HP threshold for a known target, not random chip damage.
+  const strikes = attacks.filter(foe => !foe.boss && !foe.skill?.hits.length).reduce((sum, foe) => sum + foe.max, 0);
+  const boss = attacks.find(foe => foe.boss)?.boss;
+  const skill = attacks.find(foe => foe.skill)?.skill;
+  let warning = "";
   for (const hero of standing) {
     const hit = boss?.hits.find(target => target.id === hero.id);
-    const aimed = outlook.enemies.find(foe => foe.skill)?.skill.hits.find(h => h.id === hero.id);
-    if (strikes + (aimed?.max || 0) + (hit?.max || 0) + outlook.scorch >= hero.hp + hero.shield) return "Lethal risk";
+    const aimed = skill?.hits.find(h => h.id === hero.id);
+    const directed = (aimed?.max || 0) + (hit?.max || 0);
+    const protectedHp = hero.hp + (hero.barrier || 0);
+    if (strikes + directed + outlook.scorch >= protectedHp) {
+      return { block: "Lethal risk", detail: `Lethal risk · ${hero.name} could fall this round` };
+    }
+    if (!warning && directed && protectedHp - directed <= hero.maxHp * 0.35) {
+      warning = `${hit ? boss.move.name : skill.name} → ${hero.name} · Risk of low HP`;
+    }
   }
-  return "";
+  if (!warning && skill) warning = `${skill.name} → ${skill.aim}`;
+  return { block: "", detail: warning };
 }
 
-function stopAutoBattle(refresh = true) {
+function autoBattleRisk(run) {
+  return autoBattleThreat(run).block;
+}
+
+function autoBattleInterruption(run, session) {
+  const threat = autoBattleThreat(run);
+  if (threat.block) return threat.detail;
+  if (run.currentEnemies.some(foe => foe.boss && foe.phaseTriggered) !== session.phase) return "Boss phase changed";
+  // A deliberate restart acknowledges this round's forecast only.
+  return run.turn !== session.startedOn ? threat.detail : "";
+}
+
+function stopAutoBattle(refresh = true, notice = "") {
   if (!autoBattle) return;
   globalThis.clearTimeout?.(autoBattle.timer);
   autoBattle = null;
+  autoNotice = notice;
   if (refresh) renderActions();
 }
 
 function toggleAutoBattle() {
-  if (autoBattle) return stopAutoBattle();
+  if (autoBattle) return stopAutoBattle(true, "Auto paused by you.");
   const { run } = app.state;
   if (run.status !== "combat" || document.hidden || sidebarOpen || autoBattleRisk(run)) return;
   const enemies = run.currentEnemies;
   const session = { run, enemies, startedOn: run.turn, phase: enemies.some(foe => foe.boss && foe.phaseTriggered) };
+  autoNotice = "";
   autoBattle = session;
   function advance() {
     if (autoBattle !== session) return;
-    if (document.hidden || sidebarOpen || app.state.run !== run || run.status !== "combat" ||
-        run.currentEnemies !== enemies || autoBattleRisk(run)) return stopAutoBattle();
+    if (app.state.run !== run || run.status !== "combat" || run.currentEnemies !== enemies) return stopAutoBattle();
+    const risk = document.hidden ? "Page hidden" : sidebarOpen ? "Panel opened" : autoBattleInterruption(run, session);
+    if (risk) return stopAutoBattle(true, "Auto paused · " + risk);
     fightPatrolRound();
     if (autoBattle === session) session.timer = setTimeout(advance, 1550);
   }
@@ -4738,32 +7080,284 @@ function toggleAutoBattle() {
   renderActions();
 }
 
+function fieldForgeUpgrade(run) {
+  return forgeOpportunity(run.pendingMaterials)?.label ?? null;
+}
+
+function safeExitButton(run) {
+  if (run.pendingClears) return buttonMarkup("exitPatrol", "Exit Patrol", "Victory · " + pendingClearLabel(run.pendingClears) + " · " + getPatrolXp(run, "exit") + " XP", "safe");
+  if (!hasPatrolProgress(run)) return buttonMarkup("exitPatrol", "Exit Patrol", "Entry fee spent · 0 XP", "safe");
+  const { meta } = app.state;
+  const xp = getPatrolXp(run, "exit");
+  if (meta.upgradeGoal) return buttonMarkup("exitPatrol", "Exit Patrol", "Bank pack · " + xp + " XP", "safe");
+  // Tablet gold is paid immediately. Only offer the reminder at a safe exit.
+  const { player } = app.state;
+  const capacity = partyCapacity(meta);
+  const key = bunkOrder[capacity - 1];
+  if (capacity > player.ownedHeroIds.length && meta.totalGold >= CONTRACT_PRICE) {
+    return buttonMarkup("exitPatrol", "Exit Patrol", "Bank pack · " + "Hire a hero · " + xp + " XP", "safe");
+  }
+  if (key) {
+    const [name,,rank,gold,item,n] = campImprovements[key];
+    if (meta.totalGold >= gold && meta.renown >= rank &&
+        (!item || player.stashMaterials[item] + (run.pendingMaterials[item] || 0) >= n)) {
+      return buttonMarkup("exitPatrol", "Exit Patrol", "Bank pack · " + "Build " + name.toLowerCase() + " · " + xp + " XP", "safe");
+    }
+  }
+  const upgrade = fieldForgeUpgrade(run);
+  return buttonMarkup("exitPatrol", "Exit Patrol", (upgrade ? "Bank pack · Forge " + escapeHtml(upgrade) : "Bank pack") + " · " + xp + " XP", "safe");
+}
+
+function gatePreview(run) {
+  const vanguard = run.party.find(h => h.id === "vanguard");
+  return {
+    fury: vanguard ? gainPatrolEnergy({...vanguard}, 24, run) : 0,
+    iron: fitMaterials({iron:4}, run).iron
+  };
+}
+
+function patrolHint(action, run, choice) {
+  const chance = Math.round(getPatrolDescentChance(run) * 100);
+  const noEnergy = app.state.meta.questEnergy < 1 && ["hunt","scavenge","patrol"].includes(action)
+    ? "Wait for your next point of Quest Energy. " : "";
+  switch (action) {
+    case "patrol":
+      if (nextJobStop(run)) return noEnergy + "Spend 1 Quest Energy to visit " + nextJobStop(run).name + ". Expect a fight.";
+      return noEnergy + "Spend 1 Quest Energy to " + (run.floor >= getRegionDepthCount(run.regionId)
+        ? "search for the regional boss." : chance
+        ? `search this level. You have a ${chance}% chance of finding the way down.`
+        : "search for monsters or clues. Win a fight here to open a route to the next level.");
+    case "hunt": {
+      const offer = getHuntOffer(run);
+      if (!offer) return "";
+      return noEnergy + `Spend 1 Quest Energy to fight ${offer.count} charged enemies on this level. Win to collect ${offer.name} if you have room.` +
+        (offer.group ? " You can also wager on the outcome." : "");
+    }
+    case "scavenge":
+      return noEnergy + "Spend 1 Quest Energy to look for supplies on this level. Expect a fight. " +
+        (run.recoveryKits >= supplyLimit(app.state.meta) ? "Your supply kits are full."
+          : `Victory gives you a ${Math.round(supplyRules.chance * 100)}% chance to find a kit.`);
+    case "fieldRecover":
+      return `A short rest costs ${restCosts.short} Quest Energy. A long rest costs ${restCosts.long} Quest Energy and one kit. Check what each hero will recover before you choose.` + (run.party.some(h => h.id === "arcanist") ? " A short rest restores up to 18 Mana. Use a Basic attack or a long rest to clear spell recovery." : "") +
+        (run.party.some(h => h.id === "warden") ? " Your Warden adds four fights of Barrier to a long rest." : "") +
+        (run.recoveryKits === 1 ? " You have one kit left for a long rest or revival." : "");
+    case "exitPatrol":
+      return !hasPatrolProgress(run) ? "Return to Ridge Camp. The entry fee has already been spent. You earn no XP or safe exit credit." :
+        `Bring your pack back to Ridge Camp and secure ${getPatrolXp(run,"exit")} XP. You keep the gold already paid to camp.` + (run.pendingClears ? " Your Company will receive credit for the victory." : "");
+    case "eventChoice": {
+      if (run.currentEvent?.id !== "fallen-gate") return "";
+      const {fury: gain, iron: room} = gatePreview(run);
+      if (choice === "breach") {
+        return "Catch the sentries off guard. Each enemy loses up to 3 Armor for the first three rounds. " +
+          (gain ? `Your Vanguard gains ${gain} Fury.` : "Your Vanguard already has full Fury.") + " You leave the iron behind and fight the sentries.";
+      }
+      return (room ? `You can carry ${room} of the 4 Iron.` : "Your pack is full, so you would leave all 4 Iron behind.") +
+        " The noise alerts the sentries. You fight immediately. All enemies start at full Energy.";
+    }
+    default: return "";
+  }
+}
+
+function positionPatrolHint() {
+  const tip = document.getElementById("patrolHint");
+  const box = patrolHintAnchor.getBoundingClientRect();
+  if (box.bottom <= 0 || box.top >= innerHeight) return hidePatrolHint();
+  const left = Math.min(innerWidth - tip.offsetWidth - 10, box.right - tip.offsetWidth);
+  tip.style.left = Math.max(10,left) + "px";
+  tip.style.top = (box.top > tip.offsetHeight + 12 ? box.top - tip.offsetHeight - 8 :
+    Math.max(6, Math.min(innerHeight - tip.offsetHeight - 6, box.bottom + 8))) + "px";
+}
+
+function hidePatrolHint() {
+  patrolHintAnchor = null;
+  const tip = document.getElementById("patrolHint");
+  if (tip) tip.hidden = true;
+}
+function installPatrolHints(run) {
+  hidePatrolHint();
+  if (!["patrol","loot","victory","event"].includes(run.status) || !document.createElement) return;
+  const tip = document.getElementById("patrolHint");
+  for (const button of app.elements.actionButtons.querySelectorAll("button[data-action]")) {
+    if (typeof button.before !== "function") continue;
+    const copy = button.dataset.hint || patrolHint(button.dataset.action, run, button.dataset.choiceId);
+    if (!copy) continue;
+    const label = button.querySelector(".action-label").textContent;
+    const holder = document.createElement("div");
+    holder.className = "hinted-action";
+    const info = document.createElement("button");
+    info.type = "button";
+    info.className = "hint-trigger";
+    info.textContent = "i";
+    info.setAttribute("aria-label", "About " + label + ". " + copy);
+    info.setAttribute("aria-controls", "patrolHint");
+    const detail = button.querySelector(".action-detail").textContent;
+    button.setAttribute("aria-label", label + ". " + detail + ". " + copy);
+    button.before(holder);
+    holder.append(button, info);
+    const show = () => {
+      tip.textContent = copy;
+      tip.hidden = false;
+      patrolHintAnchor = info;
+      positionPatrolHint();
+    };
+    info.addEventListener("pointerenter", e=>{ if(e.pointerType !== "touch") show(); });
+    info.addEventListener("pointerleave", e=>{ if(e.pointerType !== "touch" && !info.matches(":focus-visible")) hidePatrolHint(); });
+    info.addEventListener("focus", () => { if(info.matches(":focus-visible")) show(); });
+    info.addEventListener("blur", hidePatrolHint);
+    info.addEventListener("click", e=>{ e.stopPropagation(); show(); });
+  }
+}
+
+function updateFieldObjective(run) {
+  const objective = document.getElementById("fieldObjective");
+  objective.hidden = ["camp","dead"].includes(run.status);
+  if (objective.hidden) return;
+  const region = getRegionDefinition(run.regionId);
+  const contract = app.state.quests.find(q => q.id === "kill-count");
+  const fighting = run.status === "combat" || run.status === "encounter";
+  const boss = fighting && run.currentEnemies.find(enemy => enemy.boss);
+  let mission = region.id === "verdant-woods" && contract && !contract.completed
+    ? `${contract.name} (${contract.progress}/${contract.target})` : `Defeat ${region.boss}`;
+  let goal;
+  if (run.status === "complete") {
+    mission = "Return Victorious";
+    goal = !app.state.meta.regionClears[run.regionId] ? "Secure your first record. Run or defeat will lose it."
+      : run.archiveAttempt ? archiveRace(run) : "Bank your victory now or risk the evidence for another boss bounty.";
+  } else if (fighting) {
+    if (boss && boss.hp <= 0) {
+      const left = run.currentEnemies.filter(enemy => enemy.hp > 0).length;
+      mission = `${region.boss} defeated.`;
+      goal = left === 1 ? "Defeat the last escort." : `Defeat the ${left} remaining escorts.`;
+    } else if (boss) {
+      mission = `Defeat ${region.boss}`;
+      goal = run.currentEnemies.some(enemy => !enemy.boss && enemy.hp > 0) ? "Take down the escorts too." : "Finish the fight.";
+    } else {
+      goal = "Defeat the enemy group.";
+    }
+    if (run.pendingClears) goal += " Evidence at risk.";
+  } else if (run.pendingClears) {
+    mission = "Evidence at risk";
+    goal = "Choose Exit Patrol to keep it. You lose it if you run or fall.";
+  } else {
+    goal = run.status === "event" ? "Decide how to proceed." :
+      run.floor >= getRegionDepthCount(run.regionId) ? "Track the regional boss." :
+      run.floorVictories ? "Search for a path to the next level." :
+      "Hunt monsters to earn XP and look for a way down.";
+  }
+  if (run.lastLoot?.cullComplete && contract?.completed && !contract.claimed &&
+      (["loot", "complete"].includes(run.status) || run.currentEvent?.stage === "chest")) {
+    const notice = `${contract.name} complete.`;
+    const claim = `Claim ${contract.rewardGold}g in the Journal at camp.`;
+    if (run.status === "complete" || run.pendingClears) {
+      goal += ` ${notice} ${claim}`;
+    } else {
+      mission = notice;
+      goal = claim;
+    }
+  }
+  const job = currentBoardJob(run);
+  if (fighting) {
+    if (job && run.rescueWin == null && run.eventsResolved.includes(boardTrail.id)) {
+      mission = job.name;
+      goal = "Defeat the guards to rescue " + job.target + ".";
+    }
+  } else {
+    const stop = run.status === "event" ? null : nextJobStop(run);
+    const guide = job && boardObjective(run, job);
+    const post = postProgress(run);
+    // Keep victory, evidence and the first paid kill milestone in view.
+    if (!run.pendingClears && run.status !== "complete" && !run.lastLoot?.cullComplete && (guide || stop)) {
+      mission = job?.name || stop.name;
+      goal = guide || "Use Continue Patrol to visit the post.";
+    } else if (guide) {
+      goal += " " + guide;
+    }
+    if (post) goal += " " + post;
+  }
+  if (run.status==="loot" && !run.pendingClears && !contract?.claimed &&
+      !contract?.completed && !app.state.meta.upgrades.secondBunk && run.patrolWins===1 && !job) {
+    goal = `Exit Patrol banks loot. Journal pays ${contract?.rewardGold||35}g at 6 kills. Bunk + hire · ${app.state.meta.totalGold}/${campImprovements.secondBunk[3]+CONTRACT_PRICE}g.`;
+  }
+  objective.innerHTML = `<strong>${escapeHtml(mission)}</strong> <span>${escapeHtml(goal)}</span>`;
+}
+
+function patrolLossRecord(run, before, resolution, xp, eventCause) {
+  const rows = app.state.battleHistory?.at(-1)?.rows || [];
+  const hit = [...rows].reverse().find(r=>r.hp < 0 && !r.enemyTarget && (r.hostile || !r.sourceId));
+  const cause = eventCause || (hit ? (hit.hostile
+    ? `${hit.source} used ${hit.action || "a final blow"}. ${hit.target} lost the last ${-hit.hp} HP.`
+    : `${hit.target} lost the last ${-hit.hp} HP to ${hit.action || hit.source || "a lingering effect"}.`)
+    : "No one in the party could continue.");
+  const materials = Object.fromEntries(Object.entries(before.materials)
+    .map(([id,n])=>[id,Math.max(0,n - (resolution.kept.materials[id] || 0))]));
+  const lost = formatResolvedLoot({materials, gold:before.gold-resolution.kept.gold, items:resolution.lostItems});
+  return {cause, lost, saved:formatResolvedLoot(resolution.totals), xp,
+    slain:run.kills + run.currentEnemies.filter(e=>e.hp<=0).length, fights:run.patrolWins + Number(["combat","encounter"].includes(run.status)),
+    evidence:run.pendingClears || 0, bonus:Math.max(0,getPatrolXp(run,"exit") - xp)};
+}
+function renderLossRecord(run) {
+  const overlay = document.getElementById("lossReport");
+  const actions = app.elements.actionButtons;
+  if (!overlay?.showModal || !actions?.parentElement) return;
+  if (run.status !== "dead" || !app.elements.opening.hidden) {
+    if (overlay.open) {
+      document.querySelector(".mission-controls").append(actions);
+      overlay.close();
+    }
+    return;
+  }
+  const record = run.lossRecord;
+  const label = getRegionDefinition(run.regionId)?.name || "The Frontier";
+  const rows = [
+    ["Farthest point", `${label}, level ${record?.evidence ? getRegionDepthCount(run.regionId) : run.floor}`],
+    ["Battles", `${record?.fights ?? run.patrolWins + 1} fought, ${run.patrolWins} won`],
+    ["Monsters slain", String(record?.slain ?? run.kills)],
+    ...(record ? [["Lost", record.lost + (record.bonus ? ` and ${record.bonus} bonus XP` : "") + (record.evidence ? " and regional evidence" : "")],
+      ["Brought back",record.saved], ["Kept at camp",`${record.xp} XP and ${run.tabletGold || 0} gold from kills`]] : [])
+  ];
+  document.getElementById("lastBlow").textContent = record?.cause || run.lastOutcome;
+  document.getElementById("lossDetails").innerHTML = rows.map(([k,v])=>`<div><dt>${k}</dt><dd>${escapeHtml(v)}</dd></div>`).join("");
+  overlay.append(actions);
+  if (!overlay.open) { overlay.showModal(); focusPatrolReport(); }
+}
+
 function renderActions() {
   const { run } = app.state;
+  const focusedHelp = document.activeElement?.classList?.contains?.("hint-trigger")
+    ? document.activeElement.previousElementSibling?.dataset.action : null;
   const focusedAction = typeof app.elements.actionButtons.contains === "function" && app.elements.actionButtons.contains(document.activeElement)
     ? document.activeElement?.dataset?.action || null
     : null;
   let actions = [];
+  let danger = "";
   const { meta } = app.state;
   if (run.status === "camp") {
     const fee = areaEntryFee(app.state.world.selectedRegionId);
     const low = meta.questEnergy <= fee;
     actions = [
-      buttonMarkup("descend", "Begin Patrol",
-        `${low ? "Need " + (fee + 1) : "Entry " + fee} · <span data-quest-points>${meta.questEnergy}</span>/${energyLimit(meta)} Quest Energy · <span data-quest-clock>${questCountdown(meta)}</span>`, "primary", low),
+      buttonMarkup("descend", `Begin Patrol · ${escapeHtml(getRegionDefinition(app.state.world.selectedRegionId).name)}`,
+        `${entrySummary(app.state.world.selectedRegionId)}<br>${low ? "Need " + (fee + 1) + " · " : ""}<span data-quest-points>${meta.questEnergy}</span>/${energyLimit(meta)} Quest Energy · <span data-quest-clock>${questCountdown(meta)}</span>`, "primary", low),
     ];
   } else if (run.status === "patrol" || run.status === "loot" || run.status === "victory") {
     const huntBoss = run.floor >= getRegionDepthCount(run.regionId);
+    const patrolFloors = Math.min(getRegionDepthCount(run.regionId) - 1, run.party.length <= 2 ? run.party.length : Infinity);
+    const stay = canScavenge(run) && run.patrolWins < Math.min(50, Math.ceil(50 * run.floor / patrolFloors));
     const hunt = getHuntOffer(run);
+    const atRisk = run.party.some(hero => hero.hp <= hero.maxHp * 0.35);
     actions = [
       buttonMarkup("patrol", "Continue Patrol", trailPace(run).remaining
-        ? (huntBoss ? "Track boss · 1 energy" : "Search · 1 energy")
-        : "Wait for 1 Quest Energy", "primary", !meta.questEnergy),
+        ? (nextJobStop(run) ? "1 QE · " + nextJobStop(run).name : huntBoss ? "1 QE · Track the boss" : run.floorVictories ? `1 QE · Search · ${Math.round(getPatrolDescentChance(run)*100)}% to descend` : "1 QE · Search this level")
+        : "Wait for 1 Quest Energy", atRisk || stay ? "secondary" : "primary", !meta.questEnergy),
       ...(hunt ? [buttonMarkup("hunt", `Hunt · ${escapeHtml(hunt.name)}`,
-        `${hunt.count} charged${hunt.group ? " · Wager available" : " foes"} · 1 energy`, "hunt", !meta.questEnergy)] : []),
+        `${hunt.count} charged${hunt.group ? " · Wager available" : " foes"} · 1 QE`, "hunt", !meta.questEnergy)] : []),
 
-      buttonMarkup("fieldRecover", "Rest", frostpeakRestHint(run) || "Short 1 · Long 10 Quest Energy", "defensive", !meta.questEnergy),
-      buttonMarkup("exitPatrol", "Exit", hasPatrolProgress(run) ? `Bank pack · ${getPatrolXp(run, "exit")} XP` : "Entry fee spent", "safe"),
+      ...(canScavenge(run) ? [buttonMarkup("scavenge", "Scavenge",
+        run.recoveryKits >= supplyLimit(meta) ? "1 QE · Stay and fight · Kits full"
+          : `1 QE · Stay and fight · ${Math.round(supplyRules.chance * 100)}% kit`,
+        atRisk || !stay ? "secondary" : "primary", !meta.questEnergy)] : []),
+      buttonMarkup("fieldRecover", "Rest", frostpeakRestHint(run) || `Short ${restCosts.short} QE · Long ${restCosts.long} QE + 1 kit`,
+        atRisk && meta.questEnergy >= restCosts.long && run.recoveryKits > 0 ? "primary" : "defensive", meta.questEnergy < restCosts.short),
+      safeExitButton(run),
     ];
   } else if (run.status === "event") {
     const expeditionEvent = getCurrentEventDefinition();
@@ -4777,29 +7371,45 @@ function renderActions() {
         ? expeditionEvent.choices.map((choice) => eventChoiceMarkup(expeditionEvent, choice))
         : [];
     }
-    actions.push(buttonMarkup("exitPatrol", "Exit", hasPatrolProgress(run) ? `Bank pack · ${getPatrolXp(run, "exit")} XP` : "Entry fee spent", "safe"));
+    actions.push(safeExitButton(run));
   } else if (run.status === "encounter" || run.status === "combat") {
-    const risk = autoBattleRisk(run);
-    const savedGear = run.pendingItems.length
-      ? `Keep ${previewPatrolReturn("retreat").items.length} gear · Defeat saves ${previewPatrolReturn("defeat").items.length}`
-      : "Save 30% of materials";
+    const {block: risk, detail} = autoBattleThreat(run);
+    if (detail && !autoBattle) danger = (risk ? "Auto unavailable · " : "Review before Auto · ") + detail;
+    const retreat = previewPatrolReturn("retreat");
+    const cargo = describePack(retreat, "");
     actions = [
-      buttonMarkup("fight", "Fight", `Play round ${run.turn}`, "primary"),
+      buttonMarkup("fightNext", "Fight next move", "One actor", "primary"),
+      buttonMarkup("fight", "Fight 1 round", (run.partialRound ? "Finish " : "Play ") + "round " + run.turn, "primary"),
       buttonMarkup("autoFight", autoBattle ? "Pause" : "Auto", autoBattle ? "In battle" : risk || "This fight",
         autoBattle ? "safe" : "defensive", !autoBattle && (!!risk || run.status !== "combat")),
-      buttonMarkup("run", "Run", savedGear, "alert"),
+      buttonMarkup("run", "Run", `${cargo ? "Keep " + cargo : "No cargo"} · ${retreat.xp} XP`, "alert"),
     ];
   } else if (run.status === "complete") {
-    actions = [buttonMarkup("complete", "Return Victorious", "Bank all materials", "safe")];
+    actions = [
+      buttonMarkup("complete", "Return Victorious", (!meta.regionClears[run.regionId] ? "Secure first record" : "Bank evidence") + " · " + getPatrolXp(run,"clear") + " XP", "safe"),
+      buttonMarkup("stayOut", "Stay on patrol", "Level " + (run.floor - 1) + " · Risk evidence for another bounty" +
+        (run.archiveAttempt ? " · " + Math.max(0,archiveBudget-trailPace(run).spent) + " QE left in hunt" : ""), "defensive")
+    ];
   } else if (run.status === "dead") {
-    actions = [buttonMarkup("recover", "Recover at Camp", "Regain footing before another patrol", "secondary")];
+    actions = [buttonMarkup("recover", "Recover at Camp", "Return with full HP", "secondary")];
   }
+  const notice = document.getElementById("autoNotice");
+  if (!["combat","loot"].includes(run.status)) autoNotice = "";
+  const message = autoNotice || danger;
+  notice.hidden = !message;
+  if (notice.textContent !== message) notice.textContent = message;
   app.elements.actionButtons.innerHTML = actions.join("");
   app.elements.actionButtons.classList.toggle("combat-actions", run.status === "encounter" || run.status === "combat");
   app.elements.actionButtons.classList.toggle("event-actions", run.status === "event");
   app.elements.actionButtons.classList.toggle("patrol-actions", ["patrol", "loot", "victory"].includes(run.status));
   bindActionButtons(app.elements.actionButtons);
-  if (focusedAction) {
+  installPatrolHints(run);
+  renderLossRecord(run);
+  if (focusedHelp) {
+    const replacement = [...app.elements.actionButtons.querySelectorAll(".hint-trigger")]
+      .find(info => info.previousElementSibling?.dataset.action === focusedHelp);
+    replacement?.focus();
+  } else if (focusedAction && !focusPatrolReport()) {
     const replacement = [...app.elements.actionButtons.querySelectorAll("button[data-action]")]
       .find((button) => button.dataset.action === focusedAction && !button.disabled);
     replacement?.focus?.();
@@ -4849,13 +7459,42 @@ function captureActionFocus(button) {
   );
 }
 
+// The first thing a player reads after a scene change should be the outcome,
+// before they choose their next action.
+function focusPatrolReport() {
+  const loss = document.getElementById("lossReport");
+  if (app.state.run.status === "dead" && loss.open) {
+    document.getElementById("lossTitle").focus({preventScroll:true});
+    loss.scrollTop = 0;
+    return true;
+  }
+  if (app.state.run.status === "event" && app.state.run.currentEvent?.id === "fallen-gate" &&
+      !document.getElementById("gateScene").hidden) {
+    document.getElementById("gateHeading").focus({preventScroll:true});
+    globalThis.scrollTo?.(0,0);
+    hidePatrolHint();
+    return true;
+  }
+  return false;
+}
 function restoreActionFocus(container, token) {
-  if (container === app.elements.formationPanel && ["swapHero", "moveHero", "applyLineup", "undoLineup"].includes(token.action)) {
+  if (container === app.elements.actionButtons && focusPatrolReport()) return;
+  if (container === app.elements.formationPanel && ["swapHero", "moveHero", "benchHero", "deployHero"].includes(token.action)) {
     container.querySelector('[data-action="selectSlot"][aria-pressed="true"]')?.focus();
     app.elements.sidebarDrawerContent.scrollTop = 0;
     return;
   }
   const candidates = [...container.querySelectorAll("button[data-action]")];
+  if (token.action === "craft") {
+    const recipe = candidates.find(button => button.dataset.recipeId === token.recipeId);
+    // Never transfer a repeat keypress to a different purchase.
+    const target = recipe?.disabled ? recipe.closest?.(".list-item") : recipe;
+    if (target) {
+      if (recipe.disabled) target.tabIndex = -1;
+      target.focus({ preventScroll: true });
+    }
+    return;
+  }
   const exact = candidates.find((button) =>
     !button.disabled && Object.entries(token).every(([key, value]) => button.dataset[key] === value)
   );
@@ -4878,7 +7517,11 @@ function restoreActionFocus(container, token) {
 
 function handleActionClick(event) {
   const action = event.currentTarget.dataset.action;
-  if (action !== "autoFight") stopAutoBattle(false);
+  if (action !== "autoFight") {
+    autoNotice = "";
+    stopAutoBattle(false);
+  }
+  if (["acceptJob", "dropJob", "claimJob"].includes(action)) return changeBoardJob(event.currentTarget.dataset);
   if (action === "rollTrait" || action === "chooseTrait") {
     reforgeTrait(event.currentTarget.dataset);
     return;
@@ -4891,7 +7534,7 @@ function handleActionClick(event) {
     comparePaths();
     return;
   }
-  if (["selectSlot", "swapHero", "moveHero", "specialize", "selectKit", "applyLineup", "undoLineup", "appearance", "banner", "renameHero"].includes(action)) {
+  if (["selectSlot", "swapHero", "moveHero", "specialize", "selectKit", "hireHero", "deployHero", "benchHero", "appearance", "banner", "renameHero"].includes(action)) {
     handleFormationAction(event.currentTarget.dataset);
     return;
   }
@@ -4907,7 +7550,8 @@ function handleActionClick(event) {
     return;
   }
   if (action === "equip") {
-    equipItem(event.currentTarget.dataset.itemId);
+    gearTarget = event.currentTarget.dataset.wearer;
+    equipItem(event.currentTarget.dataset.itemId, gearTarget);
     return;
   }
   if (action === "salvage") {
@@ -4915,7 +7559,7 @@ function handleActionClick(event) {
     return;
   }
   if (action === "craft") {
-    craftItem(event.currentTarget.dataset.recipeId);
+    craftItem(event.currentTarget.dataset.recipeId, event.currentTarget.dataset.wearer);
     return;
   }
   if (action === "talent") {
@@ -4953,10 +7597,12 @@ function handleActionClick(event) {
   const actions = {
     descend: startNewRun,
     patrol: continuePatrol,
+    scavenge: scavengePatrol,
     hunt: chooseHunt,
     fieldRecover: openRestMenu,
     exitPatrol,
     autoFight: toggleAutoBattle,
+    fightNext: () => fightPatrolRound(true),
     fight: fightPatrolRound,
     run: runFromPatrolCombat,
     attack: () => attackEnemy(false),
@@ -4967,6 +7613,7 @@ function handleActionClick(event) {
     push: pushDeeper,
     extract: extractLoot,
     complete: completeDungeon,
+    stayOut: continueAfterBoss,
     recover: recoverAtCamp,
   };
   const handler = actions[action];
@@ -4979,9 +7626,11 @@ function buttonMarkup(action, label, detail, variant, disabled = false) {
   const glyphs = {
     descend: "➜",
     patrol: "➜",
+    scavenge: "✦",
     hunt: "◆",
     fieldRecover: "✚",
     exitPatrol: "↩",
+    fightNext: "➜",
     fight: "⚔︎",
     autoFight: autoBattle ? "Ⅱ" : "▶",
     run: "↩",
@@ -4993,6 +7642,7 @@ function buttonMarkup(action, label, detail, variant, disabled = false) {
     push: "V",
     extract: "^",
     complete: "!",
+    stayOut: "↻",
     recover: "+",
   };
   return `
@@ -5025,11 +7675,25 @@ function eventChoiceMarkup(expeditionEvent, choice) {
   const disabled = !canResolveEventChoice(choice);
   const copy = getPatrolEventChoiceCopy(choice);
   const risky = choice.effects?.charged;
+  let detail = escapeHtml(copy.detail);
+  const kitCost = -(choice.effects?.potion || 0);
+  if (kitCost > 0 && app.state.run.party.length) {
+    const kits = app.state.run.recoveryKits;
+    if (kits < kitCost) detail = "Need a Supply Kit. " + detail;
+    else if (kits === kitCost) detail = "Last kit. No long rest or revival until you find another. " + detail;
+  }
+  const hint = patrolHint("eventChoice", app.state.run, choice.id);
+  if (expeditionEvent.id === "fallen-gate") {
+    const {fury: gain, iron} = gatePreview(app.state.run);
+    detail = choice.id === "breach"
+      ? `Fight · Sunder · ${gain ? "+" + gain + " Fury" : "Fury full"}`
+      : `${iron}/4 Iron · Fight charged foes`;
+  }
   return `
-    <button class="action-button action-card event-choice ${disabled ? "secondary" : risky ? "alert" : "primary"}" data-action="eventChoice" data-event-id="${expeditionEvent.id}" data-choice-id="${choice.id}" ${disabled ? "disabled" : ""}>
+    <button class="action-button action-card event-choice ${disabled ? "secondary" : risky ? "alert" : "primary"}" data-action="eventChoice" data-event-id="${expeditionEvent.id}" data-choice-id="${choice.id}" ${hint ? `data-hint="${escapeHtml(hint)}"` : ""} ${disabled ? "disabled" : ""}>
       <span class="action-glyph" aria-hidden="true">${risky ? "!" : "?"}</span>
       <span class="action-label">${escapeHtml(copy.label)}</span>
-      <span class="action-detail">${escapeHtml(copy.detail)}</span>
+      <span class="action-detail">${detail}</span>
     </button>
   `;
 }
@@ -5053,9 +7717,25 @@ function getPatrolEventChoiceCopy(choice) {
     .replace(/\bFocus\b/g, "Energy")
     .replace(/enemy turns?/gi, "combat rounds");
   let detail = translate(choice.detail);
+  if (choice.effects?.potion === 1 && choice.effects.boon === "deep-reserves") {
+    const { run, meta, player } = app.state;
+    const kits = run.party.length ? run.recoveryKits : player.potions;
+    const limit = run.party.length ? supplyLimit(meta) : 2;
+    const room = kits < limit ? `Take 1 Supply Kit (${kits}/${limit} → ${kits + 1}/${limit}).`
+      : `Kits full (${kits}/${limit}). Leave the kit behind.`;
+    const boon = run.boons.includes(choice.effects.boon) ? "Deep Reserves already active." : "Gain Deep Reserves.";
+    detail = `${room} ${boon} Pack ${choice.effects.pendingGold} gold.`;
+  }
+  if (choice.effects?.fieldForge) detail = `${fieldForgePrice()} pack gold · ${detail}`;
+  if (choice.effects?.strength) return { label: choice.label, detail };
   if (choice.effects?.pendingGold > 0) {
     const gold = getDiscoveryGold(choice.effects.pendingGold);
     detail = detail.replace(/\b\d+(?=g\b| (?:pending )?gold\b)/, String(gold));
+  }
+  if (choice.effects?.materials) {
+    const contents = choice.effects.materials;
+    const excess = materialLoad(contents) - materialLoad(fitMaterials(contents));
+    if (excess) detail += ` Pack limit · ${excess} will be left behind.`;
   }
   if (choice.effects?.charged) detail += " All enemies start at full Energy.";
   if (choice.effects?.focus) {
@@ -5065,13 +7745,13 @@ function getPatrolEventChoiceCopy(choice) {
     detail = detail.replace(/\b(?:restore|heal) (\d+)%(?: HP)?/gi, "Vanguard restores $1% HP");
   }
   if (choice.effects?.damagePercent) {
-    detail = detail.replace(/\bLose (\d+)% HP\b/g, "Vanguard takes $1% of max HP as damage, Shield first");
+    detail = detail.replace(/\bLose (\d+)% HP\b/g, "Vanguard takes $1% of max HP as damage, Barrier first, then a Guard roll");
   }
   if (choice.effects?.damage) {
     detail = detail
-      .replace(/\bSuffer (\d+) damage\b/g, "Vanguard takes $1 damage, Shield first")
-      .replace(/\bsuffer (\d+) damage\b/g, "Vanguard takes $1 damage, Shield first")
-      .replace(/\blose (\d+) HP\b/gi, "Vanguard takes $1 damage, Shield first");
+      .replace(/\bSuffer (\d+) damage\b/g, "Vanguard takes $1 damage, Barrier first, then a Guard roll")
+      .replace(/\bsuffer (\d+) damage\b/g, "Vanguard takes $1 damage, Barrier first, then a Guard roll")
+      .replace(/\blose (\d+) HP\b/gi, "Vanguard takes $1 damage, Barrier first, then a Guard roll");
   }
   if (choice.effects?.playerStatus?.id === "frail") {
     detail = detail.replace(/\bbecome Frail\b/g, "make the Vanguard Frail");
@@ -5098,6 +7778,9 @@ function getPatrolEventChoiceCopy(choice) {
   }
   if ((choice.effects?.focus || choice.effects?.setFocus !== undefined) && app.state.run.party[0]?.id === "arcanist") {
     detail += " Only resting restores Mana. This Energy gain has no effect.";
+  } else if (choice.effects?.focus || choice.effects?.setFocus !== undefined) {
+    const hero = app.state.run.party[0];
+    if (hero) detail = detail.replace(/(Vanguard (?:gains|begins .*?at|begins the next fight at) (?:full|\d+)) Energy/g, "$1 " + resourceName(hero));
   }
   return { label: normalizeUiCopy(translate(choice.label)), detail: personalizeDiscoveryText(normalizeUiCopy(detail)) };
 }
@@ -5115,6 +7798,7 @@ function astralLawChoiceMarkup(expeditionEvent, choice, law) {
 
 function getAbilityGlyph(abilityId) {
   return {
+    berserk: "⚡",
     "shield-bash": "[]",
     rend: "//",
     rally: "+",
@@ -5132,6 +7816,8 @@ function getAbilityGlyph(abilityId) {
 
 function startNewRun() {
   const { player, meta } = app.state;
+  if (!validPatrolParty(player.partyIds, player, meta) || player.partySize !== player.partyIds.length ||
+      player.leaderId !== player.partyIds[0]) return;
   if (app.state.run.status !== "camp") {
     return;
   }
@@ -5139,10 +7825,9 @@ function startNewRun() {
   normalizeWorldSelections(app.state);
   const fee = areaEntryFee(app.state.world.selectedRegionId);
   if (!spendQuestEnergy(fee, fee + 1)) return;
-  formationBackup = null;
   salvageArmedItemId = null;
   const selectedRegion = getRegionDefinition(app.state.world.selectedRegionId);
-  app.state.log.push(`A new patrol deploys into ${selectedRegion?.name || "Verdant Woods"}.`);
+  app.state.log.push(`Your patrol sets out for ${selectedRegion?.name || "Verdant Woods"}.`);
   meta.runs += 1;
   meta.bestFloor = Math.max(meta.bestFloor, 1);
   meta.regionBestDepths[app.state.world.selectedRegionId] = Math.max(
@@ -5157,11 +7842,13 @@ function startNewRun() {
     status: "patrol",
     floor: 1,
     regionId: app.state.world.selectedRegionId,
+    peakLevel: 1,
+    archiveAttempt: meta.testimonyRead===true && app.state.world.selectedRegionId==="astral-archive",
     currentEnemy: null,
     focus: clamp(1 + (player.talents.adrenaline || 0), 1, MAX_FOCUS),
     lastOutcome: meta.runs === 1
-      ? "The grain wagons are waiting. Continue Patrol to search the road. Each victory brings your Company closer to the Wyvern Guardian."
-      : "The squad is ready. Search for the first encounter or a hidden cache.",
+      ? "Fresh tracks cross the grain road. Follow them through Verdant Woods to find the Wyvern Guardian."
+      : "Search the trail for foes and hidden supplies.",
   };
   app.state.run.party = createPatrolParty(player);
   app.state.run.partyPower = partyPower(app.state.run.party);
@@ -5184,6 +7871,7 @@ function getActiveCombatEnemies(run = app.state.run) {
 }
 
 function getPatrolDescentChance(run = app.state.run) {
+  if (nextJobStop(run)) return 0;
   const bossFloor = getRegionDepthCount(run.regionId);
   if (run.floor >= bossFloor) {
     return 0;
@@ -5213,6 +7901,7 @@ function huntForLevel(run) {
 }
 
 function getHuntOffer(run = app.state.run) {
+  if (run.pendingClears && isGlassHuntFloor(run) && run.glassWager === "won") return null;
   return ["patrol", "loot", "victory"].includes(run.status) ? huntForLevel(run) : null;
 }
 
@@ -5225,10 +7914,10 @@ function chooseHunt() {
   const eligible = run.party.every(h => h.hp > 0);
   dialog.innerHTML = `
     <header><h2>Glass Vow</h2><span>1 Quest Energy</span></header>
-    <p>Six charged enemies guard the shards. Focus the Mirage Adept to stop Glass Hex.</p>
+    <p>Six charged enemies guard the shards. Defeat the Mirage Adept before its second action to stop Glass Hex.</p>
     <h3>Hunt</h3><p>Win to pack <strong>4 extra Sunshard</strong>.</p>
     <h3>Wager</h3><p>Defeat the Adept by the end of round 2 and win with everyone standing.
-      Pack the same 4 shards and earn <strong>+${GLASS_WAGER_XP} bonus XP</strong>. Exit to bank it.</p>
+      Pack the same 4 shards and earn <strong>+${GLASS_WAGER_XP} bonus XP</strong>. Use Exit Patrol to keep the bonus.</p>
     <p>Miss either goal and lose the four extra shards. Regular rewards stay the same.</p>
     ${eligible ? "" : "<p>Revive fallen heroes before wagering.</p>"}
     <footer><button data-cancel>Cancel</button><button data-confirm>Hunt</button>
@@ -5270,12 +7959,72 @@ function spendPatrolSearch(run) {
   return true;
 }
 
+// Staying on a floor spends a search and risks a fight. Only a settled win
+// can yield a kit. Store the pending choice and rolled encounter across reloads.
+function canScavenge(run) {
+  return canRest(run) && run.patrolWins > 0 && run.floor < getRegionDepthCount(run.regionId);
+}
+
+function scoutingOpportunity(run) {
+  const scout = run.party.find(h => h.id === "ranger" && h.hp > 0);
+  const care = fieldDressing(run);
+  return {
+    id: "scout-tracks", name: "Fresh tracks",
+    text: "An enemy patrol crosses the supply trail ahead of you. Their backs are turned.",
+    choices: [
+      { id: "ambush", label: scout ? "Scout with Ranger · Free" : "Lay a trap · 1 Supply Kit",
+        detail: "Ambush every foe for 15% of its max HP. Shields absorb damage first. Drain all enemy Energy.",
+        effects: { potion: scout ? 0 : -1 } },
+      { id: "engage", label: "Engage normally", detail: !scout && run.recoveryKits === 1
+          ? `Fight without a trap. Keep your last kit for a long rest (${restCosts.long} QE) to revive fallen heroes.`
+          : "Keep your supplies and fight head on.", effects: {} },
+      ...(care ? [{id:"dress", label: care.medic ? "Medic · Bind wounds" : "Bind wounds",
+        detail:`+${care.gain} HP for ${care.ally.name}. Fight normally.`, effects:{}}] : []),
+    ],
+  };
+}
+
+function scavengePatrol() {
+  const {run} = app.state;
+  if (!canScavenge(run) || !spendPatrolSearch(run)) return;
+  run.scavenging = true;
+  if (Math.random() < supplyRules.scouting) {
+    run.currentEvent = { id: "scout-tracks" };
+    run.status = "event";
+    run.lastOutcome = scoutingOpportunity(run).text;
+    app.state.log.push(run.lastOutcome);
+    saveAndRender();
+  } else startScavengeFight(run, false);
+}
+
+function startScavengeFight(run, ambush) {
+  if (!run.scavenging || !["event","patrol"].includes(run.status) || run.floor >= getRegionDepthCount(run.regionId)) return;
+  const scout = run.party.some(h => h.id === "ranger" && h.hp > 0);
+  if (ambush && !scout) {
+    if (run.recoveryKits < 1) return;
+    run.recoveryKits--;
+  }
+  run.currentEvent = null;
+  // A supply trail is a smaller skirmish, not the escalating march to the boss.
+  const size = randomBetween(1, Math.min(run.party.length, run.floor + 1));
+  spawnPatrolEncounter(run, size, false, ambush ? {role:"ranger", trap:!scout} : null);
+}
+
+function scavengeKit(run, meta) {
+  if (run.recoveryKits >= supplyLimit(meta)) return false;
+  if (Math.random() >= supplyRules.chance) return false;
+  run.recoveryKits++;
+  return true;
+}
+
 function continuePatrol() {
   const { run } = app.state;
   if (!["patrol", "loot", "victory"].includes(run.status)) return;
   const descentChance = getPatrolDescentChance(run);
   if (!spendPatrolSearch(run)) return;
   const bossFloor = getRegionDepthCount(run.regionId);
+  const stop = nextJobStop(run);
+  if (stop) return startPatrolDiscovery(run, false, {id:stop.id});
 
   if (run.floor < bossFloor && run.floorVictories > 0 && Math.random() < descentChance) {
     descendPatrolLevel(run);
@@ -5287,8 +8036,8 @@ function continuePatrol() {
     if (run.floorPatrols >= 2 || Math.random() < 0.62) {
       spawnPatrolEncounter(run, null, true);
     } else {
-      run.lastOutcome = "A massive signal moves beneath the ruins. The squad tightens formation and follows the tracks.";
-      app.state.log.push(`Level ${run.floor}: the regional boss is close, but the scanner cannot lock it yet.`);
+      run.lastOutcome = "Fresh tracks lead out of sight. Search again to catch up with the boss.";
+      app.state.log.push(`The squad found the boss’s trail on Level ${run.floor}.`);
       saveAndRender();
     }
     return;
@@ -5310,15 +8059,15 @@ function continuePatrol() {
 
   const material = run.floor === 1 ? "hide" : regionalIngredients[run.regionId];
   const amount = 1 + Math.floor(run.floor / 2) + (app.state.player.talents.pathfinder || 0);
-  run.pendingMaterials[material] += amount;
-  run.lastOutcome = `Quiet cache · ${amount} ${sentenceCase(material)} for the forge. No route down yet.`;
+  const {packed, left} = mergeMaterials(run.pendingMaterials, { [material]: amount });
+  run.lastOutcome = `Quiet cache · Packed ${formatRunMaterials(packed)}.${left ? " Pack full · " + left + " left behind." : " No route down yet."}`;
   app.state.log.push(run.lastOutcome);
 
   saveAndRender();
 }
 
-function startPatrolDiscovery(run = app.state.run, specialist = false) {
-  const discovery = rollExpeditionEvent(run, specialist);
+function startPatrolDiscovery(run = app.state.run, specialist = false, scheduled = null) {
+  const discovery = scheduled || rollExpeditionEvent(run, specialist);
   if (!discovery) {
     return false;
   }
@@ -5327,7 +8076,7 @@ function startPatrolDiscovery(run = app.state.run, specialist = false) {
   run.currentEnemy = null;
   run.currentEnemies = [];
   const event = getCurrentEventDefinition();
-  run.lastOutcome = `Patrol discovery on Level ${run.floor}: ${event?.name || "an unknown signal"}.`;
+  run.lastOutcome = `On Level ${run.floor}, the patrol found ${event?.name || "something off the trail"}.`;
   app.state.log.push(run.lastOutcome);
   saveAndRender();
   return true;
@@ -5336,8 +8085,10 @@ function startPatrolDiscovery(run = app.state.run, specialist = false) {
 function descendPatrolLevel(run) {
   const previousFloor = run.floor;
   run.floor += 1;
+  run.peakLevel=Math.max(run.peakLevel||1,run.floor);
   run.floorPatrols = 0;
   run.floorVictories = 0;
+  run.floorScavenges = 0;
   run.stepsSinceEncounter = 0;
   run.turn = 1;
   run.currentEnemy = null;
@@ -5351,7 +8102,6 @@ function descendPatrolLevel(run) {
   if (run.regionId === "astral-archive") {
     rerollAstralLaw(run, false);
   }
-  run.recoveryKits = Math.min(supplyLimit(app.state.meta), run.recoveryKits + 1);
   run.lastOutcome = `Route found from Level ${previousFloor} to Level ${run.floor}. ${run.floor === getRegionDepthCount(run.regionId) ? "The regional boss is close." : "Stronger enemies await."}`;
   app.state.log.push(run.lastOutcome);
   triggerSceneEffect("descent", run.floor);
@@ -5362,7 +8112,7 @@ function getPatrolEncounterSize(run, forcedCount = null, bossFight = false) {
     return clamp(toSafeInteger(forcedCount, 1), 1, MAX_ENEMIES_PER_FIGHT);
   }
   const regionTier = Math.max(1, regionDefinitions.findIndex((entry) => entry.id === run.regionId) + 1);
-  const pressure = run.floor + Math.floor(run.floorVictories / 2) + Math.floor((regionTier - 1) / 2);
+  const pressure = run.floor + Math.floor((run.floorVictories - (run.floorScavenges || 0)) / 2) + Math.floor((regionTier - 1) / 2);
   const spread = Math.max(1, Math.min(4, run.floor));
   const rolled = pressure + randomBetween(0, spread);
   // The Castellan takes one of the seven slots. Fixed encounters returned above keep their roster.
@@ -5374,15 +8124,17 @@ function spawnPatrolEncounter(run = app.state.run, forcedCount = null, forceBoss
   const bossFloor = getRegionDepthCount(run.regionId);
   const bossFight = forceBoss || run.floor >= bossFloor;
   const size = getPatrolEncounterSize(run, forcedCount, bossFight);
-  const rawEnemies = rollEnemyParty(run, size, bossFight, bossFight ? null : opening?.hunt?.group);
+  const rawEnemies = rollEnemyParty(run, size, bossFight, bossFight ? null : opening?.group || opening?.hunt?.group);
   run.currentEnemies = normalizePatrolEnemies(rawEnemies, run.floor, run);
-  const groupAttackScale = clamp(0.9 - Math.max(0, size - 1) * 0.035, 0.58, 0.9);
+  const groupAttackScale = clamp((0.9 - Math.max(0, size - 1) * 0.035) *
+    (run.scavenging ? (run.party.length === 1 ? 0.7 : supplyRules.contact) : 1), 0.5, 0.9);
   run.currentEnemies.forEach((enemy) => {
     enemy.patrolAttackScale = groupAttackScale;
     enemy.attack = enemy.attack.map((value) => Math.max(1, Math.round(value * groupAttackScale)));
   });
   run.currentEnemy = run.currentEnemies[0] || null;
   run.party = createPatrolParty(app.state.player, run.party);
+  resetEncounterOrders(run);
   run.status = "combat";
   run.turn = 1;
   run.stepsSinceEncounter = 0;
@@ -5399,7 +8151,8 @@ function spawnPatrolEncounter(run = app.state.run, forcedCount = null, forceBoss
       : `Hunt · All foes start charged. Win for ${opening.hunt.name} plus regular materials.`;
 
   } else {
-    run.lastOutcome = opening && !bossFight ? applySpecialistOpening(run, opening) : "";
+    run.lastOutcome = opening?.group === caveGuard ? "Defeat the goblin sentries to reach the locked chest."
+      : opening?.role && !bossFight ? applySpecialistOpening(run, opening) : "";
     if (run.lastOutcome && !opening.charged) {
       const cue = { ranger: "bow", arcanist: "storm", warden: "ward", medic: "heal",
         duelist: "blade", cantor: "song", alchemist: "potion" }[opening.role];
@@ -5407,6 +8160,8 @@ function spawnPatrolEncounter(run = app.state.run, forcedCount = null, forceBoss
     }
   }
   applyCampOpening(run);
+  // Snapshot after contact effects such as Rescue Satchel. No refresh between rounds.
+  for (const hero of run.party) hero.entryHp = hero.hp;
   const tactic = encounterTactic(run);
   app.state.log.push(`Dungeon Level ${run.floor} · ${tactic}`);
   if (!run.lastOutcome) run.lastOutcome = tactic;
@@ -5415,7 +8170,7 @@ function spawnPatrolEncounter(run = app.state.run, forcedCount = null, forceBoss
   saveAndRender();
 }
 
-function applySpecialistOpening(run, { role, charged }) {
+function applySpecialistOpening(run, { role, charged, trap }) {
   const enemies = run.currentEnemies;
   const standing = run.party.filter((ally) => ally.hp > 0);
   const name = standing.find((member) => member.id === role)?.name || partyRoleById.get(role)?.name;
@@ -5424,42 +8179,44 @@ function applySpecialistOpening(run, { role, charged }) {
     return `${name} raised the alarm. All foes start charged.`;
   }
   switch (role) {
-    case "vanguard":
-      enemies.forEach(enemy=>addEnemyStatus(enemy,"sundered",4,3));
-      gainPatrolEnergy(standing.find(h=>h.id==="vanguard"),24,run);
-      return `${name} breached the gate. All foes lose 3 Armor for three rounds. +24 Fury.`;
+    case "vanguard": {
+      enemies.forEach(enemy=>addEnemyStatus(enemy,"sundered",4,3,role));
+      const gained = gainPatrolEnergy(standing.find(h=>h.id==="vanguard"),24,run);
+      return `${name} breached the gate. All foes lose 3 Armor for three rounds. +${gained} Fury.`;
+    }
     case "ranger":
       enemies.forEach((enemy) => {
         enemy.energy = 0;
         absorbDamage(enemy, Math.round(enemy.maxHp * 0.15), 1);
       });
-      return `${name}’s ambush hit every foe. Enemy Energy is empty.`;
+      return trap ? `Trap · 1 Supply Kit spent (${run.recoveryKits} left). Ambush hit every foe and emptied enemy Energy.`
+        : `${name}’s ambush hit every foe. Enemy Energy is empty.`;
     case "warden":
       standing.forEach((ally) => {
         ally.shield = ally.maxShield;
         gainPatrolEnergy(ally, 16, run);
       });
-      return `${name} restored Shields and rallied the squad.`;
+      return `${name} restored Guard and rallied the squad.`;
     case "arcanist":
       enemies.forEach((enemy) => {
         enemy.shield = 0;
-        addEnemyStatus(enemy, "vulnerable", 3);
+        addEnemyStatus(enemy, "vulnerable", 3, 1, role);
       });
       return `${name} shattered every enemy Shield. All foes are Exposed.`;
     case "medic": {
-      const ally = run.party.reduce((a, b) => a.hp / a.maxHp <= b.hp / b.maxHp ? a : b);
-      const down = ally.hp === 0;
+      const ally = mostInjuredAlly(standing);
+      if (!ally) return "";
       const heal = Math.min(ally.maxHp - ally.hp, Math.round(ally.maxHp * 0.45 * getRegionalHealingMultiplier(run)));
       ally.hp += heal;
       const energy = gainPatrolEnergy(ally, 30, run);
       syncLeaderHealthFromParty(run.party);
-      const action = ally.id === role ? "tended their wounds" : `${down ? "revived" : "treated"} ${ally.name}`;
+      const action = ally.id === role ? "tended their wounds" : `treated ${ally.name}`;
       return `${name} ${action}. +${heal} HP · +${energy} Energy`;
     }
     case "duelist": {
       const target = enemies.reduce((a, b) => a.maxHp >= b.maxHp ? a : b);
       const wound = absorbDamage(target, Math.round(target.maxHp * 0.4), 1);
-      return `${name} struck ${formatEnemyName(target)} for ${wound} damage, Shield first.`;
+      return `${name} struck ${combatantLabel(target)} for ${wound} damage, Shield first.`;
     }
     case "cantor":
       standing.forEach((ally) => gainPatrolEnergy(ally, 36, run));
@@ -5488,25 +8245,40 @@ function ensurePatrolCombatState(run = app.state.run) {
 // Record effective loss at the HP/Shield boundary, before phase changes or healing.
 function ledgerRecorder(run, report, animate, rows) {
   const roster = [...run.party,...run.currentEnemies];
-  const label = h => h.combatId ? formatEnemyName(h)+" #"+(run.currentEnemies.indexOf(h)+1) : h.name;
+  const label = h => combatantLabel(h, run);
   return (actor, resolve, environmental="Conditions") => {
     const skillIndex = report.skills.length;
-    const before = roster.map(h=>[h.hp,h.shield]);
+    const first = rows.length;
+    const before = roster.map(h=>[h.hp,h.shield,h.barrier||0,h.energy]);
     const hostile=!!actor?.combatId;
     const fallback=hostile && isPatrolStrikeCharged(actor) ? "Charged hit" : "Basic attack";
     const hits=[];
     recordingHits=hits;
     try { animate(actor,resolve); } finally { recordingHits=null; }
     const source=actor?label(actor):environmental;
-    const action=actor?(report.skills[skillIndex]?.label || fallback):"";
+    const sourceId = actor?.combatId || actor?.id || "";
+    const cast = report.skills.slice(skillIndex).filter(s => s.actorId === sourceId).at(-1)?.label;
+    const action = actor ? (cast === "Critical" ? "Basic attack · Critical" : cast || fallback) : "";
+    const targetInfo = target => ({ targetId: target.combatId || target.id, enemyTarget: !!target.combatId });
+    if(actor && action.includes("winding up"))rows.push({source,hostile,target:"Next turn",action,hp:0,shield:0,barrier:0});
     for(const hit of hits) {
-      rows.push({source,hostile,target:label(hit.target),action:hit.reason||action,hp:-hit.hp,shield:-hit.shield});
+      rows.push({source,hostile,...targetInfo(hit.target),target:label(hit.target),action:hit.missed ? action + " · Block missed" : hit.reason||action,hp:-hit.hp,shield:-hit.shield,barrier:-(hit.barrier||0)});
     }
     roster.forEach((h,i)=>{
-      let hp=h.hp-before[i][0],shield=h.shield-before[i][1];
-      for(const hit of hits)if(hit.target===h){hp+=hit.hp;shield+=hit.shield;}
-      if(hp || shield)rows.push({source,hostile,target:label(h),action,hp,shield});
+      let hp=h.hp-before[i][0],shield=h.shield-before[i][1],barrier=(h.barrier||0)-before[i][2];
+      for(const hit of hits)if(hit.target===h){hp+=hit.hp;shield+=hit.shield;barrier+=hit.barrier||0;}
+      if(hp || shield || barrier) rows.push({source,hostile,...targetInfo(h),target:label(h),action,hp,shield,barrier});
+      else if (actor && !hostile && h !== actor && h.energy > before[i][3] && !h.combatId && cast && cast !== "Critical") {
+        rows.push({source,hostile,...targetInfo(h),target:label(h),action,hp:0,shield:0,barrier:0,energy:h.energy-before[i][3]});
+      }
     });
+    if (actor && first === rows.length) {
+      const dodge = report.skills.slice(skillIndex).find(s => s.label === "Evaded");
+      const dodger = dodge && roster.find(h => h.id === dodge.actorId);
+      rows.push({source,hostile,action,hp:0,shield:0,barrier:0,target:dodger ? label(dodger) : "",
+        ...(dodger ? {...targetInfo(dodger), evaded:true} : {})});
+    }
+    for (let i = first; i < rows.length; i++) rows[i].sourceId = sourceId;
   };
 }
 function cleanBattleHistory(history) {
@@ -5516,26 +8288,114 @@ function cleanBattleHistory(history) {
   return history.slice(-40).filter(r=>Array.isArray(r?.rows)).map(r=>({
     turn:clamp(toSafeInteger(r.turn,1),1,99999),summary:text(r.summary),
     rows:r.rows.slice(0,90).filter(Boolean).map(e=>({source:text(e.source),target:text(e.target),
-      action:text(e.action),hostile:e.hostile===true,hp:amount(e.hp),shield:amount(e.shield)}))
+      sourceId:text(e.sourceId), ...(e.targetId ? {targetId:text(e.targetId),enemyTarget:e.enemyTarget===true} : {}),
+      ...(e.evaded ? {evaded:true} : {}), ...(e.energy ? {energy:amount(e.energy)} : {}),
+      action:text(e.action),hostile:e.hostile===true,hp:amount(e.hp),shield:amount(e.shield),barrier:amount(e.barrier)}))
   }));
 }
+// Derive direct damage from actual per-target losses. Conditions and healing
+// remain separate even if a hero shares a name with a foe or another hero.
+function roundDamage(rows, id) {
+  return rows.reduce((sum, row) => sum + (row.sourceId === id && row.enemyTarget
+    ? Math.max(0, -row.hp) + Math.max(0, -row.shield) + Math.max(0, -row.barrier) : 0), 0);
+}
+
+function impactText(row) {
+  const total = -row.hp - row.shield - (row.barrier || 0);
+  if (total > 0) return total + " damage";
+  if (total < 0) return "+" + -total + " restored";
+  if (row.evaded) return "Evaded";
+  if (row.energy) return "+" + row.energy + " resource";
+  return row.action.includes("winding up") ? "Windup" : "No damage";
+}
+
+function roundLines(rows) {
+  return rows.map(row => {
+    const layers = [[row.barrier,"Barrier"],[row.shield,row.enemyTarget ? "Shield" : "Guard"],[row.hp,"HP"]]
+      .filter(([n]) => n).map(([n,label]) => Math.abs(n) + " " + label).join(" · ");
+    return `<li class="${row.hostile ? "enemy-step" : "ally-step"}" data-source="${escapeHtml(row.sourceId || "")}">
+      <span><b>${escapeHtml(row.source)}</b> · ${escapeHtml(row.action || "Field effect")}${row.target ? " → " + escapeHtml(row.target) : ""}</span>
+      <strong>${impactText(row)}${layers ? "<small>" + layers + "</small>" : ""}</strong></li>`;
+  }).join("");
+}
+
+function moveReceipt(rows) {
+  const last=rows.findLast(row=>row.sourceId) || rows.at(-1);
+  if (!last) return "Turn resolved";
+  const hits=rows.filter(row=>row.sourceId===last.sourceId);
+  const total=hits.reduce((sum,row)=>sum+Math.max(0,-row.hp-row.shield-(row.barrier||0)),0);
+  const targets = [...new Set(hits.filter(h=>h.target && (h.hp || h.shield || h.barrier || h.energy || h.evaded)).map(h=>h.target))];
+  const aim = targets.length>1 ? targets.length+" targets" : targets[0];
+  return [last.source,last.action,aim,total ? total+" damage" : impactText(last)].filter(Boolean).join(" · ");
+}
+
+function roundHeadline(round) {
+  const heroes = new Map();
+  for (const row of round.rows) {
+    if (!row.hostile && partyRoleById.has(row.sourceId) && !heroes.has(row.sourceId)) {
+      const dealt = roundDamage(round.rows, row.sourceId);
+      heroes.set(row.sourceId, row.source + " · " + row.action + (dealt ? " · " + dealt + " damage" : ""));
+    }
+  }
+  return "R" + round.turn + " · " + ([...heroes.values()].join(" / ") || round.summary);
+}
+
+function renderRoundLog(run) {
+  const panel = document.getElementById("roundLog");
+  const round = app.state.battleHistory?.at(-1);
+  panel.hidden = !round && !["combat","encounter"].includes(run.status);
+  if (panel.hidden) return;
+  const recap = document.getElementById("roundRecap");
+  const stepped=round && (run.partialRound || run.lastCombatReport && run.lastCombatReport===lastSteppedReport);
+  const previous = round && !run.lastCombatReport && !["combat", "encounter"].includes(run.status);
+  const headline = stepped ? moveReceipt(round.rows) : round
+    ? (previous ? "Previous battle · " : "") + roundHeadline(round) : "See actions and damage";
+  if (recap.textContent !== headline) recap.textContent = headline;
+  const body = document.getElementById("roundLogBody");
+  const lines = round ? "<ol>" + roundLines(round.rows) + "</ol>" : "Fight next move to see the first action.";
+  if (body.dataset.turn !== String(round?.turn) || body.innerHTML !== lines) {
+    body.innerHTML = lines;
+    body.dataset.turn = String(round?.turn);
+    panel.scrollTop = stepped ? panel.scrollHeight : 0;
+    body.scrollTop = stepped ? body.scrollHeight : 0;
+  }
+}
+
+// Motion only highlights already settled actions. Nothing here resolves combat.
+function highlightRound(run) {
+  if (reduceMotion) return;
+  const timeline = fieldMotion.read(run, performance.now());
+  if (!timeline) return;
+  const elapsed = performance.now() - timeline.start;
+  const nodes = document.querySelectorAll("#turnChips [data-source], #roundLogBody [data-source], #loanField [data-source]");
+  for (const node of nodes) {
+    const action = timeline.actions.get(node.dataset.source);
+    if (!action) continue;
+    node.style.setProperty("--step-delay", Math.max(0,action.at - elapsed - 100) + "ms");
+    node.classList.add("acting-now");
+  }
+}
+
 function openBattleLedger() {
-  stopAutoBattle();
+  stopAutoBattle(true, "Auto paused · Battle history opened");
   const history=app.state.battleHistory||[];
-  const delta=(n,kind)=>n?`<span class="${n>0?"gain":kind}">${n>0?"+":"−"}${Math.abs(n)} ${kind==="life"?"HP":"Shield"}</span>`:"";
+  // History stores the target label, not a side. Only enemy labels carry a battle number.
+  // A custom name can also end in a number, so avoid guessing on a name collision.
+  const heroNames = new Set(partyRoleTemplates.map(hero => rosterName(hero.id, app.state.player)));
+  const protection = target => !/ #\d+$/.test(target) ? "Guard" : heroNames.has(target) ? "Guard/Shield" : "Shield";
+  const delta=(n,kind,label)=>n?`<span class="${n>0?"gain":kind}">${n>0?"+":"−"}${Math.abs(n)} ${label}</span>`:"";
   const list=history.slice().reverse().map((round,i)=>{
     const rows=round.rows.map(row=>{
-      const total=-row.hp-row.shield;
       return `<li class="${row.hostile?"hostile":"friendly"}">
         <div><strong>${escapeHtml(row.source)}</strong> <span aria-hidden="true">→</span> ${escapeHtml(row.target)}
           <small>${escapeHtml(row.action||"Field effect")}</small></div>
-        <div class="impact"><b>${total>0?total+" damage":"+"+(-total)+" restored"}</b>
-          <small>${delta(row.shield,"ward")} ${delta(row.hp,"life")}</small></div></li>`;
+        <div class="impact"><b>${impactText(row)}</b>
+          <small>${delta(row.barrier,"barrier","Barrier")} ${delta(row.shield,"ward",row.targetId ? (row.enemyTarget ? "Shield" : "Guard") : protection(row.target))} ${delta(row.hp,"life","HP")}</small></div></li>`;
     }).join("");
     return `<details ${i?"":"open"}><summary>Round ${round.turn} <small>${escapeHtml(round.summary)}</small></summary>
-      <ul>${rows||"<li>No HP or Shield changed.</li>"}</ul></details>`;
+      <ul>${rows||"<li>No HP, Guard, Barrier or Shield changed.</li>"}</ul></details>`;
   }).join("");
-  document.getElementById("ledgerBody").innerHTML=`<p>Latest battle · Actual HP and Shield changes · Last 40 rounds</p>`+
+  document.getElementById("ledgerBody").innerHTML=`<p>${history.length && !app.state.run.lastCombatReport ? "Previous battle" : "Latest battle"} · Actual HP, Guard, Barrier and Shield changes · Last 40 rounds</p>`+
     (list||"<p>Fight one round to see each hit.</p>");
   document.getElementById("battleLedger").showModal();
 }
@@ -5561,7 +8421,7 @@ function estimateRoundDamage(party, enemies) {
   const focus = focusTarget;
   const previousHits = recordingHits;
   const actors = [...party, ...enemies];
-  const losses = new Map(actors.map(actor => [actor, { hp: 0, shield: 0 }]));
+  const losses = new Map(actors.map(actor => [actor, { hp: 0, shield: 0, barrier: 0 }]));
   if (!party.some(h => h.hp > 0) || !enemies.some(e => e.hp > 0)) return losses;
 
   // Combat helpers read the active run. Only operate on disposable copies,
@@ -5578,11 +8438,12 @@ function estimateRoundDamage(party, enemies) {
       previewRoll = () => forecastRoll(sample, column++);
       const copies = [...run.party, ...run.currentEnemies];
       recordingHits = [];
-      resolvePatrolExchange(run, { outgoing: {}, incoming: {}, skills: [] }, simulate, focusBasics ? focusTarget : null);
-      for (const {target, hp, shield} of recordingHits) {
+      resolvePatrolExchange(run, run.partialRound ? run.lastCombatReport : { outgoing: {}, incoming: {}, skills: [] }, simulate, focusBasics ? focusTarget : null);
+      for (const {target, hp, shield, barrier} of recordingHits) {
         const loss = losses.get(actors[copies.indexOf(target)]);
         loss.hp += hp;
         loss.shield += shield;
+        loss.barrier += barrier||0;
       }
     }
   } finally {
@@ -5594,105 +8455,162 @@ function estimateRoundDamage(party, enemies) {
   for (const loss of losses.values()) {
     loss.hp /= forecastSamples;
     loss.shield /= forecastSamples;
+    loss.barrier /= forecastSamples;
   }
   return losses;
 }
 
-function resolvePatrolExchange(run, report, record, priority) {
+// A paused exchange only needs actor IDs and the information used to plan
+// attacks before initiative. Never persist actor references or executable plans.
+function openPartialRound(run) {
+  const boss = planBossMove(run.currentEnemies.find(e=>e.boss && e.hp>0),run.party);
+  return {
+    turn:run.turn, acted:[], priorHex:run.lastCombatReport?.hexTarget || null,
+    opening:[...run.party,...run.currentEnemies].map(h=>({key:actorKey(h),hp:h.hp,shield:h.shield,energy:h.energy})),
+    ...(boss ? {boss:{phase:boss.phase,step:boss.step,conditioned:boss.conditioned,targets:boss.targets.map(actorKey)}} : {})
+  };
+}
+
+function restorePartialRound(state) {
+  const {run}=state;
+  const p=run.partialRound;
+  if (!p || run.status!=="combat") { delete run.partialRound; return; }
+  const roster=[...run.party,...run.currentEnemies];
+  const invalid=()=>{ throw new Error("Incomplete combat turn. Restore the previous save."); };
+  if (p.turn!==run.turn || !run.lastCombatReport || state.battleHistory?.at(-1)?.turn!==run.turn ||
+      !Array.isArray(p.acted) || !p.acted.length || p.acted.length>=roster.length ||
+      new Set(p.acted).size!==p.acted.length || !p.acted.every(k=>roster.some(h=>actorKey(h)===k)) ||
+      !Array.isArray(p.opening) || p.opening.length!==roster.length) invalid();
+  const opening=roster.map(h=>{
+    const saved=p.opening.find(entry=>entry?.key===actorKey(h));
+    if(!saved) invalid();
+    return {key:actorKey(h),hp:clamp(toSafeInteger(saved.hp,0),0,h.maxHp),
+      shield:clamp(toSafeInteger(saved.shield,0),0,h.maxShield),energy:clamp(toSafeInteger(saved.energy,0),0,h.maxEnergy)};
+  });
+  run.partialRound={turn:run.turn,acted:p.acted,opening,priorHex:partyRoleById.has(p.priorHex)?p.priorHex:null};
+  if (p.boss) {
+    const b=p.boss;
+    if (!Array.isArray(b.targets) || b.targets.length>run.party.length ||
+        !b.targets.every(id=>run.party.some(h=>h.id===id))) invalid();
+    run.partialRound.boss={phase:b.phase===1?1:0,step:b.step===1?1:0,conditioned:b.conditioned===true,targets:b.targets};
+  }
+  if (!actionOrder(run).length) invalid();
+}
+
+function currentBossPlan(run,enemy) {
+  const saved=run.partialRound?.boss;
+  if (!saved || !enemy?.boss) return planBossMove(enemy,run.party);
+  const plan=planBossMove({...enemy,phaseTriggered:!!saved.phase,patternStep:saved.step},run.party);
+  return plan && {...plan,enemy,conditioned:saved.conditioned,targets:saved.targets.map(id=>run.party.find(h=>h.id===id))};
+}
+
+function previousHex(run) {
+  return run.partialRound ? run.partialRound.priorHex : run.lastCombatReport?.hexTarget;
+}
+
+function resolvePatrolExchange(run, report, record, priority, single = false) {
   const skill = planEnemySkill(run);
-  const plan = planBossMove(run.currentEnemies.find(foe => foe.boss && foe.hp > 0), run.party);
-  record(null, () => applyPatrolEnemyOngoingEffects(run.currentEnemies, report));
-
-  run.party.filter((member) => member.hp > 0).forEach((member) => {
-    const livingEnemies = run.currentEnemies.filter((enemy) => enemy.hp > 0);
-    if (livingEnemies.length === 0) {
-      return;
+  const plan = currentBossPlan(run,run.currentEnemies.find(foe => foe.boss && foe.hp > 0));
+  if (!run.partialRound) {
+    if (single) run.partialRound=openPartialRound(run);
+    record(null, () => applyPatrolEnemyOngoingEffects(run.currentEnemies, report));
+  }
+  let cast=skill && hasActed(run,skill.caster);
+  let moved=false;
+  for(const actor of actionOrder(run)){
+    if(actor.hp<=0)continue;
+    const allies=run.party.filter(h=>h.hp>0);
+    const enemies=run.currentEnemies.filter(e=>e.hp>0);
+    if(!enemies.length || !allies.length) break;
+    if(single && moved) return false;
+    moved=true;
+    if (single) run.partialRound.acted.push(actorKey(actor));
+    if(run.currentEnemies.includes(actor)){
+      const move=skill?.caster===actor?skill:null;
+      if(move)cast=true;
+      record(actor,()=>resolvePatrolEnemyAction(actor,allies,report,plan,move));
+    } else {
+      record(actor,()=>{
+        const from=report.skills.length;
+        takeHeroTurn(actor,enemies,run.party,report,priority);
+        if(actor.id!=="cantor" && report.skills.slice(from).some(s=>s.label!=="Critical" && !s.label.includes("winding up"))) {
+          gainPatrolEnergy(run.party.find(h=>h.id==="cantor" && h.hp>0),10,run);
+        }
+      });
     }
-    record(member, () => {
-      const from = report.skills.length;
-      resolvePatrolPartyAction(member, livingEnemies, run.party, report, priority);
-      if (member.id !== "cantor" && report.skills.slice(from).some(s => s.label !== "Critical")) {
-        gainPatrolEnergy(run.party.find(h => h.id === "cantor" && h.hp > 0), 10, run);
-      }
-    });
-  });
-
-  // A boss always answers first. Older imports may list escorts before their
-  // boss, which would otherwise let them remove a forecast Shield mid-volley.
-  const attackers = plan ? [plan.enemy, ...run.currentEnemies.filter(foe => foe !== plan.enemy)] : run.currentEnemies;
-  attackers.forEach((enemy) => {
-    if (enemy.hp <= 0) {
-      return;
-    }
-    const livingParty = run.party.filter((member) => member.hp > 0);
-    if (livingParty.length === 0) {
-      return;
-    }
-    record(enemy, () => resolvePatrolEnemyAction(enemy, livingParty, report, plan, skill?.caster === enemy ? skill : null));
-  });
-
-  if (skill?.caster.hp <= 0) report.skillResult = skill.name + " interrupted";
+  }
+  if(skill && (!cast || skill.kind==="rally") && skill.caster.hp<=0)report.skillResult=skill.name+" interrupted";
   // Rally must never turn another enemy's forecast basic hit into a charged one.
   if (skill?.kind === "rally" && skill.caster.hp > 0 && run.party.some(hero => hero.hp > 0)) {
     resolveEnemySkill(skill, report);
   }
   record(null, () => applyPatrolRegionalPressure(run, report), "Scorch");
   if (run.openingAid) record(null, () => resolveOpeningAid(run, report), "Preparation");
+  delete run.partialRound;
+  return true;
 }
 
-function fightPatrolRound() {
+function fightPatrolRound(single = false) {
   const { run } = app.state;
   if (!["encounter", "combat"].includes(run.status) || !ensurePatrolCombatState(run)) {
     return;
   }
   run.status = "combat";
-  const report = { outgoing: {}, incoming: {}, skills: [], summary: "" };
+  const resume=!!run.partialRound;
+  const report = resume ? run.lastCombatReport : { outgoing: {}, incoming: {}, skills: [], summary: "" };
+  const priorTotal = bucket => Object.values(bucket).reduce((a,b)=>a+b,0);
+  const dealtBefore=priorTotal(report.outgoing), takenBefore=priorTotal(report.incoming);
   sceneEffects = [];
+  if (run.focusEnemyId && !run.currentEnemies.includes(focusTarget)) restoreFocus(run);
   const priority = focusBasics ? focusTarget : null;
-  focusBasics = false;
-  const rows=[];
+  pinnedEnemy = focusTarget;
+  const rows=resume ? app.state.battleHistory.at(-1).rows : [];
   const animate = reduceMotion && !gameAudio.effectsActive() ? (_, resolve) => resolve() : fieldMotion.beginRound(run, report);
   const record=ledgerRecorder(run,report,animate,rows);
-  resolvePatrolExchange(run, report, record, priority);
-  tickPlayerStatusesAfterEnemyTurn(run);
+  const caster = planEnemySkill(run)?.caster;
+  const finished=resolvePatrolExchange(run, report, record, priority, single);
+  lastSteppedReport = single ? report : null;
+  if (finished) {
+    if (run.focusEnemyId) run.focusBasics = false;
+    focusBasics = false;
+    tickPlayerStatusesAfterEnemyTurn(run);
+  }
   syncLeaderHealthFromParty(run.party);
   const outgoingTotal = Object.values(report.outgoing).reduce((total, value) => total + value, 0);
   const incomingTotal = Object.values(report.incoming).reduce((total, value) => total + value, 0);
   const livingEnemies = run.currentEnemies.filter((enemy) => enemy.hp > 0);
   const livingParty = run.party.filter((member) => member.hp > 0);
-  if (run.glassWager === "open" && (livingParty.length < run.party.length ||
+  if (finished && run.glassWager === "open" && (livingParty.length < run.party.length ||
       (run.turn >= 2 && livingEnemies.some(e => e.id === "mirage-adept")))) {
     run.glassWager = "failed";
     report.highlight = "Wager lost · regular rewards only";
   }
   report.summary = `${outgoingTotal} dealt · ${incomingTotal} taken · ${livingEnemies.length} hostile${livingEnemies.length === 1 ? "" : "s"} left`;
-  if (report.skillResult) report.summary += ` · ${report.skillResult}`;
+  if (report.skillResult) report.summary += ` · ${caster ? combatantLabel(caster, run) + " · " : ""}${report.skillResult}`;
   if (report.bossResult) report.summary += ` · ${report.bossResult}`;
   if (report.highlight) report.summary += ` · ${report.highlight}`;
   if (report.focusCount) report.summary += ` · ${report.focusCount} redirected`;
   run.lastCombatReport = report;
+  if (resume) app.state.battleHistory.pop();
   app.state.battleHistory=(app.state.battleHistory||[]).slice(-39);
   app.state.battleHistory.push({turn:run.turn,summary:report.summary,rows});
-  run.turn += 1;
   run.currentEnemy = livingEnemies[0] || null;
-  app.state.log.push(`Combat round ${run.turn - 1}: ${report.summary}`);
+  if (finished) {
+    app.state.log.push(`Combat round ${run.turn}: ${report.summary}`);
+    run.turn += 1;
+  }
   const timeline = fieldMotion.read(run, performance.now());
   if (timeline) gameAudio.sound(timeline);
   if (reduceMotion) fieldMotion.clear();
   const exchange = reduceMotion ? null : timeline;
   const impact = bucket => exchange?.cues?.find(cue => cue.damage && bucket[cue.target])?.at ?? 0;
-  if (outgoingTotal > 0) triggerSceneEffect("enemy-hit", outgoingTotal, impact(report.outgoing));
-  if (incomingTotal > 0) triggerSceneEffect("player-hit", incomingTotal, impact(report.incoming));
+  if (outgoingTotal > dealtBefore) triggerSceneEffect("enemy-hit", outgoingTotal-dealtBefore, impact(report.outgoing));
+  if (incomingTotal > takenBefore) triggerSceneEffect("player-hit", incomingTotal-takenBefore, impact(report.incoming));
 
-  if (livingParty.length === 0) {
-    handlePatrolPartyDeath();
-    return;
-  }
-  if (livingEnemies.length === 0) {
-    winPatrolEncounter(run.currentEnemies);
-    return;
-  }
-  saveAndRender();
+  if (livingParty.length === 0) handlePatrolPartyDeath();
+  else if (livingEnemies.length === 0) winPatrolEncounter(run.currentEnemies);
+  else saveAndRender();
+  highlightRound(run);
 }
 
 function lowestNonManaMeter(party) {
@@ -5703,10 +8621,26 @@ function mostInjuredAlly(party) {
   return party.filter((ally) => ally.hp > 0).sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
 }
 
+function combatWound(hero) {
+  return Math.max(0, Math.min(hero.maxHp, hero.entryHp ?? hero.hp) - hero.hp);
+}
+
+function medicTreatment(party, assist = false) {
+  const ally = mostInjuredAlly(party.filter(hero => {
+    const wound = combatWound(hero);
+    return wound > 0 && (!assist || hero.hp < hero.maxHp * .72 || wound >= hero.maxHp * .15);
+  }));
+  if (!ally) return null;
+  const urgent = ally.hp < ally.maxHp * .72;
+  return { ally, urgent, cost: urgent ? 78 : 100 };
+}
+
 function healAlly(member, ally, ratio, kitBonus = 0, bonusScale = 1) {
+  if (!ally || ally.hp <= 0) return 0;
   const baseHeal = ratio ? ally.maxHp * (ratio + member.healingBonus * bonusScale) + getRunBoonValue("potionHeal") : 0;
   const base = baseHeal + kitBonus;
-  const heal = Math.min(ally.maxHp - ally.hp, Math.max(1, Math.round(base * getRegionalHealingMultiplier())));
+  const room = member.id === "medic" ? combatWound(ally) : ally.maxHp - ally.hp;
+  const heal = Math.min(room, Math.max(1, Math.round(base * getRegionalHealingMultiplier())));
   ally.hp += heal;
   return heal;
 }
@@ -5719,7 +8653,7 @@ function drainEnemyCharge(enemy, amount, member, report) {
   const charged = isPatrolStrikeCharged(enemy);
   enemy.energy = Math.max(0, enemy.energy - amount);
   if (charged && enemy.hp > 0 && !isPatrolStrikeCharged(enemy)) {
-    report.highlight ||= `${member.name} broke ${enemy.name}’s charge`;
+    report.highlight ||= `${member.name} broke ${combatantLabel(enemy)}’s charge`;
   }
 }
 
@@ -5734,20 +8668,20 @@ function resolveCompanionSkill(member, enemies, party, report) {
   const spec = getSpecialization(member.id).id;
   const strike = (target, scale = 1) => {
     const raw = Math.round(rollPatrolMemberAttack(member) * scale);
-    recordPatrolDamage(report.outgoing, target.combatId, applyLayeredDamage(target, raw, false, member.armorPenetration));
+    recordPatrolDamage(report.outgoing, target.combatId, applyLayeredDamage(target, raw, false, member.armorPenetration,member.id));
   };
   const standing = party.filter((ally) => ally.hp > 0);
   let heal = 0;
   let skillLabel = member.skill;
   if (member.id === "warden") {
-    const shieldEnergy = getEquipmentSetBonusValue("braceFocusBonus") * 12;
-    const base = spec === "sentinel" ? 0.75 : spec === "tempest" ? 0.25 : 0.42;
+    const shieldEnergy = getEquipmentSetBonusValue("braceFocusBonus", app.state.player, member.id) * 12;
+    const base = spec === "sentinel" ? 0.75 : spec === "tempest" ? 0.25 : spec==="base" ? 0.34 : 0.42;
     const ratio = base + member.shieldBonus + (member.skillPower - 1) * 0.5 + getRunBoonValue("braceReduction");
     const allies = spec === "sentinel" ? [member] : standing;
     if (spec === "sentinel") {
       const other = standing.filter(hero => hero !== member);
       if (other.length) allies.push(mostInjuredAlly(other));
-      skillLabel = other.length ? "Shield Cover · " + allies[1].name : "Shield Cover";
+      skillLabel = other.length ? "Guard Cover · " + allies[1].name : "Guard Cover";
     }
     allies.forEach((ally) => {
       const shield = Math.max(3, Math.round(ally.maxShield * ratio)) + (combatKit ? 2 : 0);
@@ -5762,16 +8696,16 @@ function resolveCompanionSkill(member, enemies, party, report) {
       const target = marked || strongestPatrolEnemy(enemies);
       const exposed = getStatus(target.statuses, "vulnerable");
       strike(target, power * (exposed ? 2.25 : 1.85));
-      if (exposed) report.highlight = `Ember exploited Exposure on ${target.name}`;
+      if (exposed) report.highlight = `Ember exploited Exposure on ${combatantLabel(target)}`;
     } else if (spec === "frost") {
-      skillLabel = "Frost Ward";
-      for (const hero of standing) restoreCombatShield(hero, Math.max(1, Math.round(hero.maxShield * .25)), report);
+      // Retain the Chain Spark name used in training, orders and Assist.
+      for (const hero of standing) giveBarrier(hero,.25,report);
       enemies.slice(0, 2).forEach((target) => {
         strike(target, power * 0.85);
-        if (target.hp > 0) addEnemyStatus(target, "weakened", 2);
+        if (target.hp > 0) addEnemyStatus(target, "weakened", 2, 1, member.id);
       });
     } else {
-      enemies.slice(0, 3).forEach((target) => strike(target, power * 1.05));
+      enemies.slice(0, spec==="base"?2:3).forEach((target) => strike(target, power * 1.05));
     }
   } else if (member.id === "ranger") {
     const targets = spec === "falconer" ? enemies.slice(0, 2)
@@ -5780,15 +8714,15 @@ function resolveCompanionSkill(member, enemies, party, report) {
     targets.forEach((target) => {
       strike(target, scale * member.skillPower);
       if (target.hp <= 0) return;
-      if (spec === "stalker") addEnemyStatus(target, "bleed", 3, Math.max(2, Math.round(member.attack[1] * 0.22)));
-      else addEnemyStatus(target, "vulnerable", spec === "falconer" ? 2 : 3);
+      if (spec === "stalker") addEnemyStatus(target, "bleed", 3, Math.max(2, Math.round(member.attack[1] * 0.22)), member.id);
+      else addEnemyStatus(target, "vulnerable", ["falconer","base"].includes(spec) ? 2 : 3, 1, member.id);
       if (combatKit) drainEnemyCharge(target, 24, member, report);
     });
   } else if (member.id === "duelist") {
     const targets = spec === "dancer" ? enemies.slice(0, 3)
       : [marked || (spec === "fencer" ? enemies.reduce((a, b) => a.energy >= b.energy ? a : b) : choosePatrolTarget(enemies))];
     targets.forEach((target) => {
-      const scale = spec === "dancer" ? 0.85 : spec === "fencer" ? 1.3 : target.hp <= target.maxHp * 0.5 ? 2.15 : 1.25;
+      const scale = spec === "dancer" ? 0.85 : spec === "fencer" ? 1.3 : target.hp <= target.maxHp * 0.5 ? (spec==="base"?1.75:2.15) : 1.25;
       strike(target, scale * member.skillPower);
       if (spec === "fencer") drainEnemyCharge(target, 45, member, report);
     });
@@ -5797,7 +8731,7 @@ function resolveCompanionSkill(member, enemies, party, report) {
     }
   } else if (member.id === "cantor") {
     const allies = standing.filter((ally) => ally !== member && ally.id !== "arcanist").sort((a, b) => a.energy - b.energy);
-    const charge = spec === "skald" ? 45 : spec === "hymnist" ? 12 : 24;
+    const charge = spec === "skald" ? 45 : spec === "hymnist" ? 12 : spec==="base"?18:24;
     const targets = spec === "skald" ? allies.slice(0, 1) : allies;
     targets.forEach((ally) => {
       const gained = gainPatrolEnergy(ally, charge + (combatKit ? 6 : 0));
@@ -5806,7 +8740,7 @@ function resolveCompanionSkill(member, enemies, party, report) {
       }
     });
     if (spec === "hymnist") {
-      standing.forEach((ally) => { restoreCombatShield(ally, Math.round(ally.maxShield * 0.2), report); });
+      standing.forEach((ally) => { giveBarrier(ally,.2,report); });
     }
     strike(marked || choosePatrolTarget(enemies), spec === "skald" ? 1.55 : 1);
   } else if (member.id === "alchemist") {
@@ -5814,13 +8748,13 @@ function resolveCompanionSkill(member, enemies, party, report) {
     if (spec === "venom") {
       const target = marked || strongestPatrolEnemy(enemies);
       strike(target, 1.1 * member.skillPower);
-      if (target.hp > 0) addEnemyStatus(target, "poison", 3, 2 * potency);
+      if (target.hp > 0) addEnemyStatus(target, "poison", 3, 2 * potency, member.id);
       if (combatKit) heal = healAlly(member, mostInjuredAlly(party), 0, 3);
     } else {
       if (spec === "apothecary") strike(marked || choosePatrolTarget(enemies), 0.9 * member.skillPower);
-      else enemies.slice(0, 2).forEach((target) => {
+      else enemies.slice(0, spec==="base"?1:2).forEach((target) => {
         strike(target, 0.7 * member.skillPower);
-        if (target.hp > 0) addEnemyStatus(target, "poison", 2, potency);
+        if (target.hp > 0) addEnemyStatus(target, "poison", 2, potency, member.id);
       });
       heal = healAlly(member, mostInjuredAlly(party), spec === "apothecary" ? 0.22 : 0.1, combatKit ? 3 : 0);
     }
@@ -5828,27 +8762,110 @@ function resolveCompanionSkill(member, enemies, party, report) {
   report.skills.push({ actorId: member.id, label: heal ? `${member.skill} +${heal}` : skillLabel });
 }
 
-function resolvePatrolPartyAction(member, enemies, party, report, priority = null) {
+// A queued skill replaces this activation. Deduct only when a living actor
+// begins the action. A committed windup releases on its next activation.
+function takeHeroTurn(member,enemies,party,report,priority) {
+  const build=heroBuild(member.id,app.state.player);
+  const releasing=member.casting;
+  const ordered=member.order;
+  const data=availableSkill(member,ordered,app.state.player,party);
+  const resting=member.cooldowns?.basic>0;
+  member.order=null;
+  member.casting=null;
+  for(const key of Object.keys(member.cooldowns || {})) {
+    if(--member.cooldowns[key]<=0) delete member.cooldowns[key];
+  }
+  const strike=(target,scale,pierce=false)=>{
+    const raw=rollPatrolMemberAttack(member)*scale;
+    recordPatrolDamage(report.outgoing,target.combatId,applyLayeredDamage(target,raw,pierce,pierce?100:member.armorPenetration,member.id));
+  };
+  const announce=label=>report.skills.push({actorId:member.id,label});
+  if(releasing==="fire") {
+    const scale=build.passive===0?3:2.6;
+    enemies.forEach(e=>strike(e,scale*member.skillPower));
+    member.cooldowns.fire=techniques.fire[2];
+    member.spellRecovery=true;
+    announce("Fireball");
+    return;
+  }
+  if(data && ordered!=="signature"){
+    const [label,cost,cd]=data;
+    member.energy-=cost;
+    if(ordered==="fire"){
+      member.casting="fire";
+      announce("Fireball · winding up");
+      return;
+    }
+    if(cd) member.cooldowns[ordered]=cd;
+    if(member.id==="arcanist") member.spellRecovery=true;
+    if(member.id==="vanguard"){
+      resolveAutomatedDoctrine(member,abilityDefinitions.find(a=>a.id===ordered),enemies,party,report);
+      if(getSpecialization("vanguard").id==="fury")gainPatrolEnergy(member,10);
+      return;
+    }
+    const allies=party.filter(a=>a.hp>0);
+    const target=markedEnemy(enemies)||choosePatrolTarget(enemies);
+    switch(ordered){
+      case "barrier": allies.forEach(a=>giveBarrier(a,build.passive===1?.55:.4,report));break;
+      case "brace": {
+        const a=allies.reduce((a,b)=>a.shield/a.maxShield<=b.shield/b.maxShield?a:b);
+        restoreCombatShield(a,Math.ceil(.6*a.maxShield),report);
+        break;
+      }
+      case "shelter": allies.forEach(a=>restoreCombatShield(a,Math.ceil(.3*a.maxShield),report));break;
+      case "mend": healAlly(member,member.id==="medic"?medicTreatment(party)?.ally:mostInjuredAlly(party),.14);break;
+      case "rallying": allies.filter(a=>a!==member && a.id!=="arcanist").forEach(a=>gainPatrolEnergy(a,24));break;
+      case "pierce": strike(target,1.5,true);break;
+      case "fan": enemies.slice(0,member.weapon==="bow"?4:3).forEach(e=>strike(e,.9));break;
+      case "drain": {
+        const foe=markedEnemy(enemies)||enemies.reduce((a,b)=>a.energy>=b.energy?a:b);
+        strike(foe,.8);
+        drainEnemyCharge(foe,40,member,report);
+        break;
+      }
+      case "venom": strike(target,.8);if(target.hp>0)addEnemyStatus(target, "poison", 3,Math.ceil(.22*member.attack[1]), member.id);break;
+      case "weaken": strike(target,1);if(target.hp>0)addEnemyStatus(target, "weakened", 2, 1, member.id);break;
+    }
+    announce(label);
+    return;
+  }
+  const assisted=!ordered && build.assist;
+  const signature=member.id==="vanguard"?!build.skills.length || build.skills.some(id=>id!=="whirlwind"):build.skills.includes("signature");
+  const allowSkill=!releasing && signature && (assisted || data && ordered==="signature");
+  resolvePatrolPartyAction(member,enemies,party,report,priority,!!allowSkill,resting,!!releasing,assisted);
+}
+
+
+function basicWeaponMultiplier(weapon, resting) {
+  if (weapon === "maul") return resting ? 0.65 : 2.4;
+  if (weapon === "blade") return 0.92;
+  if (weapon === "shield") return 0.9;
+  if (weapon === "staff") return 0.75;
+  if (weapon === "orb") return 0.85;
+  return 1;
+}
+
+function resolvePatrolPartyAction(member, enemies, party, report, priority = null, allowSkill=true, resting=false, releasing=false, assisted=true) {
   // Mana persists between fights, including the basic action between casts.
   const mage = member.id === "arcanist";
-  if (mage && member.energy >= 25 && !member.spellRecovery) {
+  if (allowSkill && mage && member.energy >= 25 && !member.spellRecovery) {
     member.energy -= 25;
     member.spellRecovery = true;
     resolveCompanionSkill(member, enemies, party, report);
     return;
   }
   if (mage) member.spellRecovery = false;
-  // Sable can spend 78 Care early, or hold a full charge until someone is hurt.
-  if (member.id === "medic" && member.energy >= 78) {
-    const ally = mostInjuredAlly(party);
-    const urgent = ally.hp < ally.maxHp * 0.72;
-    if (urgent || (member.energy >= COMBAT_ENERGY_MAX && ally.hp < ally.maxHp)) {
+  // Assist conserves Care on minor wounds. Manual orders may treat any fresh wound.
+  if (allowSkill && member.id === "medic") {
+    const treatment = medicTreatment(party, assisted);
+    if (treatment && member.energy >= treatment.cost) {
+      const { ally, urgent, cost } = treatment;
       const spec = getSpecialization(member.id).id;
       const ratio = spec === "lifebloom" ? 0.12 : spec === "surgeon" ? 0.21 : urgent ? 0.28 : 0.2;
       const patients = spec === "lifebloom" ? party.filter((hero) => hero.hp > 0 && hero.hp < hero.maxHp) : [ally];
       const heal = patients.reduce((total, hero) => total + healAlly(member, hero, ratio, hasCombatKit(member.id) ? 4 : 0, spec === "lifebloom" ? 0.25 : 1), 0);
       if (urgent && spec === "triage") restoreCombatShield(ally, Math.max(4, Math.round(ally.maxShield * 0.35)), report);
-      member.energy -= urgent ? 78 : COMBAT_ENERGY_MAX;
+      member.energy -= cost;
       if (spec === "surgeon") {
         const recipient = ally.id === "arcanist" ? lowestNonManaMeter(party) : ally;
         gainPatrolEnergy(recipient, 32);
@@ -5856,27 +8873,34 @@ function resolvePatrolPartyAction(member, enemies, party, report, priority = nul
       report.skills.push({ actorId: member.id, label: `${member.skill} +${heal}` });
       return;
     }
-  } else if (!mage && member.energy >= COMBAT_ENERGY_MAX) {
-    member.energy = 0;
-    if (member.id !== "vanguard") {
-      resolveCompanionSkill(member, enemies, party, report);
+  } else if (allowSkill && member.id === "vanguard") {
+    const { run, player } = app.state;
+    const cycle = player.equippedAbilities.filter(id => id !== "whirlwind");
+    const next = cycle[run.doctrineIndex % cycle.length];
+    const ability = abilityDefinitions.find(a => a.id === next);
+    const cost = ability?.furyCost ?? COMBAT_ENERGY_MAX;
+    if (member.energy >= cost && !member.cooldowns?.[next]) {
+      member.energy -= cost;
+      resolveAutomatedDoctrine(member, ability, enemies, party, report);
+      if (getSpecialization("vanguard").id==="fury") gainPatrolEnergy(member,10);
+      if (cycle.length) run.doctrineIndex = (run.doctrineIndex + 1) % cycle.length;
       return;
     }
-    const equipped = app.state.player.equippedAbilities
-      .map((id) => abilityDefinitions.find((entry) => entry.id === id))
-      .filter(Boolean);
-    const { run } = app.state;
-    const ability = equipped[run.doctrineIndex] || null;
-    resolveAutomatedDoctrine(member, ability, enemies, party, report);
-    if (getSpecialization("vanguard").id==="fury") gainPatrolEnergy(member,10);
-    if (equipped.length) {
-      run.doctrineIndex = (run.doctrineIndex + 1) % equipped.length;
-    }
+  } else if (allowSkill && !mage && member.energy >= COMBAT_ENERGY_MAX) {
+    member.energy = 0;
+    resolveCompanionSkill(member, enemies, party, report);
     return;
   }
 
   const stance = member.id === "vanguard" ? getSpecialization(member.id).id : null;
-  const hits = stance === "fury" ? 2 : 1;
+  const weapon=member.weapon;
+  if(weapon==="maul" && !resting && !releasing){
+    member.casting="basic";
+    report.skills.push({actorId:member.id,label:"Great maul · winding up"});
+    return;
+  }
+  if(weapon==="maul" && releasing) member.cooldowns.basic=1;
+  const hits = stance === "fury" && weapon!=="maul" ? 2 : 1;
   const critChance = Math.min(0.65, member.criticalChance + getRunBoonValue("criticalChance"));
   let critical = false;
   let redirected = false;
@@ -5887,17 +8911,22 @@ function resolvePatrolPartyAction(member, enemies, party, report, priority = nul
     if (!target) break;
     redirected ||= target !== ordinary;
     linedUp ||= target.hp === target.maxHp || Boolean(getStatus(target.statuses, "vulnerable"));
-    let raw = rollPatrolMemberAttack(member);
+    const factor = basicWeaponMultiplier(weapon, resting);
+    let raw = rollPatrolMemberAttack(member)*factor;
+    const bonusPen=weapon==="maul" && !resting?45:weapon==="bow"?10:0;
+    const splash=enemies.find(e=>e!==target && e.hp>0);
     const openingStrike = stance === "arms" && target.hp === target.maxHp;
     if (openingStrike) raw *= 1.15;
-    if (stance === "fury") raw *= 0.55;
+    if (hits===2) raw *= 0.55;
     if (stance === "protection") raw *= 0.85;
     if ((previewRoll ? previewRoll() : Math.random()) < critChance) {
       raw *= 1.5;
       critical = true;
+      if(splash && weapon==="greatsword") recordPatrolDamage(report.outgoing,splash.combatId,applyLayeredDamage(splash,raw*.55,false,member.armorPenetration,member.id));
     }
-    const damage = applyLayeredDamage(target, raw, false, member.armorPenetration);
-    if (openingStrike && target.hp > 0) addEnemyStatus(target, "sundered", 2, 3);
+    if (weapon === "orb") giveBarrier(member, .15, report);
+    const damage = applyLayeredDamage(target, raw, false, member.armorPenetration+bonusPen,member.id);
+    if (openingStrike && target.hp > 0) addEnemyStatus(target, "sundered", 2, 3, member.id);
     dealt ||= damage > 0;
     killed ||= target.hp <= 0;
     recordPatrolDamage(report.outgoing, target.combatId, damage);
@@ -5914,7 +8943,10 @@ function resolvePatrolPartyAction(member, enemies, party, report, priority = nul
     case "cantor": baseGain = 12; break;
     case "alchemist": baseGain = enemies.some(e => getStatus(e.statuses, "poison") || getStatus(e.statuses, "bleed")) ? 30 : 18; break;
   }
-  gainPatrolEnergy(member, baseGain - (redirected ? FOCUS_ENERGY_COST : 0));
+  if(weapon==="shield")restoreCombatShield(member,2,report);
+  const passive=heroBuild(member.id,app.state.player).passive;
+  if((["vanguard","alchemist"].includes(member.id) && passive===0 && dealt) || (member.id==="cantor" && passive===1)) baseGain+=6;
+  gainPatrolEnergy(member, baseGain);
   if (redirected) report.focusCount = (report.focusCount || 0) + 1;
 }
 
@@ -5929,7 +8961,7 @@ function resolveAutomatedDoctrine(member, ability, enemies, party, report) {
     return;
   }
   if (tags.has("mitigation") || tags.has("brace") || ability?.kind === "stance") {
-    const shieldEnergy = getEquipmentSetBonusValue("braceFocusBonus") * 12;
+    const shieldEnergy = getEquipmentSetBonusValue("braceFocusBonus", app.state.player, member.id) * 12;
     const oathguard = member.id === "vanguard" && getSpecialization(member.id).id === "protection";
     party.filter((ally) => ally.hp > 0).forEach((ally) => {
       const base = oathguard ? (ally === member ? 0.5 : 0.24) : 0.34;
@@ -5940,9 +8972,9 @@ function resolveAutomatedDoctrine(member, ability, enemies, party, report) {
     return;
   }
   if (tags.has("multi-hit") || ability?.id === "whirlwind") {
-    enemies.filter((enemy) => enemy.hp > 0).slice(0, 3).forEach((target) => {
-      const raw = Math.round(rollPatrolMemberAttack(member) * 1.12);
-      recordPatrolDamage(report.outgoing, target.combatId, applyLayeredDamage(target, raw, false, member.armorPenetration));
+    enemies.filter((enemy) => enemy.hp > 0).forEach((target) => {
+      const raw = rollPatrolMemberAttack(member);
+      recordPatrolDamage(report.outgoing, target.combatId, applyLayeredDamage(target, raw, false, member.armorPenetration,member.id));
     });
     report.skills.push({ actorId: member.id, label });
     return;
@@ -5956,33 +8988,36 @@ function resolveAutomatedDoctrine(member, ability, enemies, party, report) {
     const missingHp = 1 - member.hp / Math.max(1, member.maxHp);
     multiplier += missingHp * 1.15;
   }
-  const raw = Math.round(rollPatrolMemberAttack(member) * multiplier * member.skillPower);
+  const base = rollPatrolMemberAttack(member);
+  const critical = ability?.id === "berserk" && (previewRoll ? previewRoll() : Math.random()) <
+    Math.min(.65, member.criticalChance + getRunBoonValue("criticalChance")) + .25;
+  const raw = Math.round(base * multiplier * member.skillPower * (critical ? 1.5 : 1));
   const piercesGuard = ["shield-bash", "sunder"].includes(ability?.id)
     || ability?.id === "reckoning" && member.hp / Math.max(1, member.maxHp) <= 0.3;
-  recordPatrolDamage(report.outgoing, target.combatId, applyLayeredDamage(target, raw, piercesGuard, member.armorPenetration));
+  recordPatrolDamage(report.outgoing, target.combatId, applyLayeredDamage(target, raw, piercesGuard, member.armorPenetration,member.id));
   if (target.hp > 0 && ["shield-bash", "sunder"].includes(ability?.id)) {
-    addEnemyStatus(target, "vulnerable", 3, 1);
+    addEnemyStatus(target, "vulnerable", 3, 1, member.id);
   }
   if (target.hp > 0 && ability?.id === "rend") {
     const bleed = Math.max(2, Math.round((member.attack[0] + member.attack[1]) * 0.16));
-    addEnemyStatus(target, "bleed", 3, bleed);
+    addEnemyStatus(target, "bleed", 3, bleed, member.id);
   }
   if (ability?.id === "sunder") {
-    if (target.hp > 0) addEnemyStatus(target, "sundered", 3, 3);
+    if (target.hp > 0) addEnemyStatus(target, "sundered", 3, 3, member.id);
   }
   if (ability?.id === "hamstring") {
     drainEnemyCharge(target, 35, member, report);
     if (target.hp > 0) {
-      addEnemyStatus(target, "weakened", 2, 1);
+      addEnemyStatus(target, "weakened", 2, 1, member.id);
     }
   }
   if (ability?.id === "war-cry") {
-    enemies.filter((enemy) => enemy.hp > 0).forEach((enemy) => addEnemyStatus(enemy, "vulnerable", 3, 1));
+    enemies.filter((enemy) => enemy.hp > 0).forEach((enemy) => addEnemyStatus(enemy, "vulnerable", 3, 1, member.id));
     party.filter((ally) => ally.hp > 0).forEach((ally) => {
       gainPatrolEnergy(ally, 12);
     });
   }
-  report.skills.push({ actorId: member.id, label });
+  report.skills.push({ actorId: member.id, label:critical ? label+" · Critical" : label });
 }
 
 function applyPatrolEnemyOngoingEffects(enemies, report) {
@@ -6059,6 +9094,13 @@ function nextSunscarPressure(run) {
 // One planned move in round two. Pick before heroes act and never replace a
 // defeated caster or target. Recomputing from a save consumes no random rolls.
 function planEnemySkill(run) {
+  if (run.turn === 2 && run.partialRound) {
+    const live=[...run.party,...run.currentEnemies];
+    const opening=h=>({...h,...run.partialRound.opening.find(s=>s.key===actorKey(h))});
+    const skill=planEnemySkill({...run,partialRound:null,party:run.party.map(opening),currentEnemies:run.currentEnemies.map(opening)});
+    const restore=h=>live.find(a=>actorKey(a)===actorKey(h));
+    return skill && {...skill,caster:restore(skill.caster),target:restore(skill.target),targets:skill.targets.map(restore)};
+  }
   if (run.turn !== 2 || run.status !== "combat") return null;
   const group = enemyParties[run.regionId]?.[run.floor - 1]?.find(row => row.name === run.enemyParty);
   if (group?.opening === "ambush") return null;
@@ -6075,21 +9117,21 @@ function planEnemySkill(run) {
   const revenants = foes.filter(e => e.id === "blackice-revenant");
   if (seer && revenants.length) {
     const target = mostInjuredAlly(revenants);
-    return plan(seer, "mend", "Rime Mend", target, "Heal 10% of maximum HP", "Finish the Revenant or focus the Seer.");
+    return plan(seer, "mend", "Rime Mend", target, "Heal 10% of maximum HP", "Defeat the Revenant or the Seer before the Seer acts.");
   }
   const adept = find("mirage-adept");
-  if (adept) return plan(adept, "hex", "Glass Hex", vulnerable[0], "Block the next Shield gain in round 3", "Focus the Adept. Healing still works.");
+  if (adept) return plan(adept, "hex", "Glass Hex", vulnerable[0], "Block the first Guard or Barrier gain in round 3", "Defeat the Adept before it acts. HP healing still works.");
   const herald = find("ash-cultist", "devourer-herald", "void-illuminator");
   if (herald) {
     const ally = foes.filter(e => e !== herald).sort((a,b) => b.energy - a.energy)[0];
     return plan(herald, "rally", "Battle Cry", ally, "+24 Energy after enemy attacks", "Drain the ally’s Energy or defeat either foe.");
   }
   const thief = find("crypt-spider", "glass-scorpion", "royal-redactor");
-  if (thief) return plan(thief, "drain", "Energy Siphon", charged, "Lose up to 20 Energy if HP is lost", "Shield the target or focus the attacker.", [charged]);
+  if (thief) return plan(thief, "drain", "Energy Siphon", charged, "Lose up to 20 Energy if HP is lost", "Protect the target’s HP or defeat the attacker before it acts.", [charged]);
   const twin = find("sand-wraith", "theorem-serpent");
   if (twin && party.length >= 2) {
     const pair = vulnerable.slice(-2);
-    return plan(twin, "split", "Twin Strike", pair[0], "Two hits at 65% power, one per target", "Weaken the attacker or replenish both Shields.", pair);
+    return plan(twin, "split", "Twin Strike", pair[0], "Two hits at 65% power, one per target", "Weaken the attacker or restore Guard to both targets.", pair);
   }
   const guard = find("gloom-knight", "whiteout-warden", "catalog-knight");
   if (guard) {
@@ -6103,13 +9145,13 @@ function planEnemySkill(run) {
 
 function enemySkillPreview(skill, run, player) {
   const { caster, target, targets, kind, name, effect, counter } = skill;
-  const label = actor => actor.combatId ? actor.name + " #" + (run.currentEnemies.indexOf(actor) + 1) : actor.name;
+  const label = actor => combatantLabel(actor, run);
   const aim = targets.length ? targets.map(label).join(" + ") : label(target);
   const hits = targets.map(hero => {
     const damage = attack => patrolStrikeDamage(caster, attack, getPatrolArmor(hero, run, player), run, skillScale(skill, run));
     return { id: hero.id, min: damage(caster.attack[0]), max: damage(caster.attack[1]) };
   });
-  return { name, aim, effect, counter, hits, source: label(caster) };
+  return { name, aim, effect, counter, hits, source: label(caster), ...(kind === "hex" ? { hexTarget: target.id } : {}) };
 }
 
 function skillScale(skill, run) {
@@ -6121,9 +9163,9 @@ function skillScale(skill, run) {
 function restoreCombatShield(ally, amount, report) {
   if (amount <= 0 || ally.shield >= ally.maxShield) return;
   // The previous round's report expires when the current round settles.
-  if (!report.hexBlocked && app.state.run.lastCombatReport?.hexTarget === ally.id) {
+  if (!report.hexBlocked && previousHex(app.state.run) === ally.id) {
     report.hexBlocked = true;
-    report.highlight ||= "Glass Hex blocked " + ally.name + "’s Shield";
+    report.highlight ||= "Glass Hex blocked " + ally.name + "’s Guard";
     return;
   }
   ally.shield = Math.min(ally.maxShield, ally.shield + amount);
@@ -6177,7 +9219,8 @@ function getRoundOutlook(run = app.state.run, player = app.state.player) {
     // The squad can trigger a phase before this boss retaliates.
     const ceiling = enemy.boss && enemy.phase && !enemy.phaseTriggered
       ? bossPhaseAttack(high, enemy.phase) : high;
-    const plan = planBossMove(enemy, run.party);
+    if (hasActed(run,enemy)) return {id:actorKey(enemy),name:formatEnemyName(enemy),min:0,max:0,acted:true,charged:false};
+    const plan = currentBossPlan(run,enemy);
     const boss = plan && previewBossMove(plan, ceiling, run, player);
     const skill = planned?.caster === enemy ? enemySkillPreview(planned, run, player) : null;
     const hits = boss?.hits || skill?.hits;
@@ -6216,6 +9259,11 @@ function resolvePatrolEnemyAction(enemy, party, report, plan = null, skill = nul
   }
   for (const target of targets) {
     if (target.hp <= 0) continue;
+    if(!skill && !isPatrolStrikeCharged(enemy) && target.evasion && (previewRoll?previewRoll():Math.random())*100<target.evasion){
+      report.skills.push({actorId:target.id,label:"Evaded"});
+      report.highlight=target.name+" evaded "+combatantLabel(enemy);
+      continue;
+    }
     const raw = patrolStrikeDamage(enemy, attack, getPatrolArmor(target), app.state.run, scale);
     hitPatrolHero(target, party, report, raw);
   }
@@ -6224,13 +9272,14 @@ function resolvePatrolEnemyAction(enemy, party, report, plan = null, skill = nul
 }
 
 function hitPatrolHero(target, party, report, raw) {
-  // Oathguard spends only the Fighter's available Shield. Diverted damage
+  // Oathguard spends only the Fighter's available Guard. Diverted damage
   // counts once in the round report and still breaks a flawless boss clear.
   let diverted = 0;
-  if (target.id !== "vanguard" && getSpecialization("vanguard").id === "protection") {
+  const unprotected = Math.max(0, raw - (target.barrier || 0));
+  if (unprotected && target.id !== "vanguard" && getSpecialization("vanguard").id === "protection") {
     const fighter = party.find((ally) => ally.id === "vanguard" && ally.hp > 0 && ally.shield > 0);
     if (fighter) {
-      diverted = Math.min(fighter.shield, Math.ceil(raw * (target.hp < target.maxHp / 2 ? 0.4 : 0.25)));
+      diverted = Math.min(fighter.shield, Math.ceil(unprotected * (target.hp < target.maxHp / 2 ? 0.4 : 0.25)));
       fighter.shield -= diverted;
       if(diverted)recordingHits?.push({target:fighter,hp:0,shield:diverted,reason:"Intercept"});
       if (diverted) gainPatrolEnergy(fighter, 6);
@@ -6269,7 +9318,7 @@ function applyPatrolRegionalPressure(run, report) {
     const previousCold = clamp(toSafeInteger(run.regionalState?.cold, 0), 0, 4);
     run.regionalState.cold = Math.min(4, previousCold + 1);
     if (run.regionalState.cold > previousCold) {
-      app.state.log.push(`Frostpeak Cold rises to ${run.regionalState.cold}/4; squad healing is ${run.regionalState.cold * 10}% weaker.`);
+      app.state.log.push(`Frostpeak Cold rises to ${run.regionalState.cold}/4. Healing is ${run.regionalState.cold * 10}% weaker.`);
     }
     return;
   }
@@ -6279,7 +9328,7 @@ function applyPatrolRegionalPressure(run, report) {
   const { previousHeat, heat, scorch } = nextSunscarPressure(run);
   run.regionalState.heat = heat;
   if (heat > previousHeat) {
-    app.state.log.push(`Sunscar Heat rises to ${heat}/5; squad damage and hostile gold increase.`);
+    app.state.log.push(`Sunscar Heat rises to ${heat}/5. Your squad hits harder and earns more gold from kills.`);
   }
   if (!scorch) {
     return;
@@ -6305,7 +9354,7 @@ function rollPatrolMemberAttack(member) {
   return randomBetween(member.attack[0], member.attack[1]) + Math.max(0, toSafeInteger(getRunBoonValue("attack"), 0));
 }
 
-function applyLayeredDamage(target, rawDamage, piercesGuard = false, penetration = 0) {
+function applyLayeredDamage(target, rawDamage, piercesGuard = false, penetration = 0, sourceId = null) {
   let damage = Math.max(1, Math.round(rawDamage));
   if (target.combatId) {
     const law = getActiveAstralLaw();
@@ -6315,10 +9364,10 @@ function applyLayeredDamage(target, rawDamage, piercesGuard = false, penetration
     damage = Math.max(1, Math.round(damage * (Number(law?.playerDamageMultiplier) || 1)));
     if (app.state.run.regionId === "sunscar-wastes") {
       const heat = clamp(toSafeInteger(app.state.run.regionalState?.heat, 0), 0, 5);
-      damage = Math.max(1, Math.round(damage * (1 + heatDamageBonus(heat))));
+      damage = Math.max(1, Math.round(damage * (1 + heatDamageBonus(heat, sourceId))));
     }
-    if (target.boss) {
-      damage = Math.max(1, Math.round(damage * (1 + getEquipmentSetBonusValue("bossDamageBonus"))));
+    if (target.boss && sourceId) {
+      damage = Math.max(1, Math.round(damage * (1 + getEquipmentSetBonusValue("bossDamageBonus", app.state.player, sourceId))));
     }
     if (getStatus(target.statuses, "vulnerable")) {
       damage = Math.max(1, Math.round(damage * VULNERABLE_DAMAGE_MULTIPLIER));
@@ -6329,19 +9378,24 @@ function applyLayeredDamage(target, rawDamage, piercesGuard = false, penetration
     damage = damageAfterArmor(damage, armorAfterReduction(target), penetration);
   }
   // Incoming hits were mitigated in patrolStrikeDamage, shared with the forecast.
-  const dealt = absorbDamage(target, damage);
+  const dealt = absorbDamage(target, damage, 0, !target.combatId && piercesGuard);
   if (target.combatId) maybeTriggerBossPhase(target);
   return dealt;
 }
 
 // Environmental hazards skip Armor. Opening moves cannot kill.
-function absorbDamage(target, damage, minimumHp = 0) {
-  const shieldDamage = Math.min(Math.max(0, target.shield || 0), damage);
+function absorbDamage(target, damage, minimumHp = 0, bypassGuard = false) {
+  const barrier=Math.min(target.barrier||0,damage);
+  if(barrier){target.barrier-=barrier;damage-=barrier;}
+  // Enemy Shield is automatic. Only heroes with Guard left roll, once per hit.
+  const canBlock = damage > 0 && !target.combatId && target.shield > 0 && !bypassGuard;
+  const missed = canBlock && (previewRoll ? previewRoll() : Math.random()) * 100 >= (target.blockChance ?? BASE_GUARD_CHANCE);
+  const shieldDamage = missed || bypassGuard ? 0 : Math.min(Math.max(0, target.shield || 0), damage);
   target.shield = Math.max(0, (target.shield || 0) - shieldDamage);
   const hpDamage = Math.min(Math.max(0, target.hp - minimumHp), damage - shieldDamage);
   target.hp = Math.max(0, target.hp - hpDamage);
-  if(hpDamage||shieldDamage)recordingHits?.push({target,hp:hpDamage,shield:shieldDamage});
-  return shieldDamage + hpDamage;
+  if(hpDamage||shieldDamage||barrier)recordingHits?.push({target,hp:hpDamage,shield:shieldDamage,barrier,missed});
+  return barrier + shieldDamage + hpDamage;
 }
 
 function recordPatrolDamage(bucket, actorId, damage) {
@@ -6370,10 +9424,15 @@ function payTablet(gold, kills) {
 
 function bountyFor(enemy, run, scavengerRank) {
   return Math.ceil(
-    randomBetween(enemy.gold[0], enemy.gold[1]) * (enemy.boss ? 1 : 0.62) *
+    randomBetween(enemy.gold[0], enemy.gold[1]) * (enemy.boss ? 1 : 0.62) * (run.scavenging ? 0.35 : 1) *
     (1 + scavengerRank * 0.1) * (Number(enemy.rewardMultiplier) || 1) *
-    getRegionalRewardMultiplier(run) * (1 + trailPace(run).gold / 100)
+    getRegionalRewardMultiplier(run) * (1 + trailPace(run).gold / 100) * bountyFactor(run)
   );
+}
+
+function creditPatrolKill(run, enemy) {
+  progressAchievement("first-blood", 1);
+  updateQuestProgress("kills", 1, true, { regionId: run.regionId, enemyId: enemy.id, boss: Boolean(enemy.boss) });
 }
 
 function payPartialEncounter(run) {
@@ -6381,9 +9440,18 @@ function payPartialEncounter(run) {
   const slain = run.currentEnemies.filter(enemy => enemy.hp <= 0);
   const rank = app.state.player.talents.scavenger || 0;
   payTablet(slain.reduce((sum, enemy) => sum + bountyFor(enemy, run, rank), 0), slain.length);
+  // getPatrolXp counts fallen enemies in unfinished fights separately from run.kills.
+  for (const enemy of slain) {
+    if (!enemy.boss) creditPatrolKill(run, enemy);
+  }
 }
 
 function winPatrolEncounter(defeatedEnemies) {
+  for(const member of app.state.run.party) {
+    member.casting=member.order=null;
+    member.cooldowns={};
+    member.barrier=0;
+  }
   const { run, player, meta } = app.state;
   if (!Array.isArray(defeatedEnemies) || defeatedEnemies.length === 0 || !["encounter", "combat"].includes(run.status)) {
     return;
@@ -6392,6 +9460,8 @@ function winPatrolEncounter(defeatedEnemies) {
   const scavengerRank = player.talents.scavenger || 0;
   let gold = 0;
   let boss = null;
+  const cull = app.state.quests.find(q => q.id === "kill-count");
+  const cullInProgress = cull && !cull.completed;
   defeatedEnemies.forEach((enemy) => {
     gold += bountyFor(enemy, run, scavengerRank);
 
@@ -6400,8 +9470,7 @@ function winPatrolEncounter(defeatedEnemies) {
     });
     run.kills += 1;
     run.depthXp += run.floor - 1;
-    progressAchievement("first-blood", 1);
-    updateQuestProgress("kills", 1, true, { regionId: run.regionId, enemyId: enemy.id, boss: Boolean(enemy.boss) });
+    creditPatrolKill(run, enemy);
     if (enemy.eliteTraitId) {
       meta.elitesDefeated += 1;
       progressAchievement("elite-hunter", meta.elitesDefeated, true);
@@ -6435,13 +9504,21 @@ function winPatrolEncounter(defeatedEnemies) {
   }
   run.huntMaterial = null;
   run.floorVictories += 1;
+  run.patrolWins++;
+  if (run.scavenging) run.floorScavenges++;
+  const foundKit = run.scavenging && !boss && scavengeKit(run, meta);
+  run.scavenging = false;
   const guaranteed = boss || defeatedEnemies.some(enemy => enemy.eliteTraitId) || run.floorVictories % 3 === 0;
   if (guaranteed || rollBonusMaterial(run.floor)) {
     const keys = Object.keys(materials).filter(key => materials[key] > 0);
     const bonus = keys.length ? keys[randomBetween(0, keys.length - 1)] : "iron";
     materials[bonus] += 1;
   }
-  mergeMaterials(run.pendingMaterials, materials);
+  const deepFind = run.floor>=2 && run.patrolWins%(run.floor>=4?3:5)===0 && regionalIngredients[run.regionId];
+  if (deepFind) materials[deepFind]=(materials[deepFind]||0)+1;
+  // Put the find first in the incoming haul. Never displace an earlier reward.
+  const drops = advanceMissions(run, defeatedEnemies, materials);
+  const haul = mergeMaterials(run.pendingMaterials, deepFind ? {[deepFind]:drops[deepFind],...drops} : drops);
 
   if (boss) {
     const region = getRegionDefinition(run.regionId);
@@ -6452,7 +9529,7 @@ function winPatrolEncounter(defeatedEnemies) {
     }
     run.bossDefeated = true;
     run.status = "complete";
-    run.lastOutcome = `${region?.name || "Frontier"} conquered. The tablet has paid the boss bounty.`;
+    run.lastOutcome = `${pendingClearLabel(run.pendingClears + 1)} in ${region.name}. The bounty is safe. You lose the evidence if you run or fall.`;
     if (boss.id === "wyvern-guardian") progressAchievement("guardian-fallen", 1);
     if (boss.id === "rimebound-castellan") progressAchievement("white-siege", 1);
     if (boss.id === "gilded-devourer") progressAchievement("glass-pilgrim", 1);
@@ -6460,15 +9537,27 @@ function winPatrolEncounter(defeatedEnemies) {
     if (run.flawlessBoss) progressAchievement("untouched", 1);
   } else {
     run.status = "loot";
-    run.lastOutcome = `Battle won. The tablet paid ${gold} gold. Packed ${formatRunMaterials(materials)}.`;
+    run.lastOutcome = `Battle won. The tablet paid ${gold} gold. Packed ${formatRunMaterials(haul.packed)}.`;
   }
+  if (deepFind && haul.packed[deepFind] > (run.post?.kind==="haul" && run.patrolWins-run.post.at===3 ? run.post.packed || 0 : 0)) {
+    run.lastOutcome += " Deep find · +1 " + sentenceCase(deepFind) + ".";
+    app.state.log.push("Deep find · +1 " + sentenceCase(deepFind) + " packed.");
+  }
+  if (foundKit) {
+    run.lastOutcome += " Found a supply cache · +1 Supply Kit.";
+    app.state.log.push(`Found a supply cache · +1 Supply Kit · ${run.recoveryKits}/${supplyLimit(meta)}.`);
+  }
+  if (haul.left) run.lastOutcome += ` Pack full · ${haul.left} materials left behind.`;
   payTablet(gold, defeatedEnemies.length);
   if (wagerResult) app.state.log.push(glassWagerReceipt(wagerResult));
   run.lastLoot = {
+    ...(cullInProgress && cull.completed ? { cullComplete: true } : {}),
+    foundKit,
     wagerResult,
     tabletPaid: true,
     gold,
-    materials,
+    materials: haul.packed,
+    leftBehind: haul.left,
     items: [],
     defeatedCount: defeatedEnemies.length,
     enemyNames: defeatedEnemies.map((enemy) => formatEnemyName(enemy)).slice(0, MAX_ENEMIES_PER_FIGHT),
@@ -6477,7 +9566,14 @@ function winPatrolEncounter(defeatedEnemies) {
   run.currentEnemies = [];
   run.currentEnemy = null;
   run.turn = 1;
-  app.state.log.push(`Materials recovered · ${formatRunMaterials(materials)}.`);
+  app.state.log.push(`The squad found ${formatRunMaterials(materials)}.`);
+  if (defeatedEnemies.every(foe => foe.id === caveGoblin.id) && run.eventsResolved.includes("boulder-cave")) {
+    run.status = "event";
+    // Roll only once. Reopening the chest prompt cannot change the lock.
+    run.currentEvent = { id: "boulder-cave", stage: "chest", trapped: Math.random() < 0.5 };
+    run.lastOutcome = "The goblins fall. A copper wire runs under the lock.";
+    app.state.log.push(run.lastOutcome);
+  }
   triggerSceneEffect(boss ? "boss-victory" : "victory", gold, Math.max(0, (fieldMotion.read(run, performance.now())?.end || 0) - 180));
   saveAndRender();
 }
@@ -6497,19 +9593,20 @@ function fieldRestPlan(kind, run = app.state.run) {
   const cleanse = long || has("alchemist");
   const multiplier = run.regionId === "frostpeak-bastion" ? 1 - cold * 0.1 : getRegionalHealingMultiplier(run);
   const player = app.state.player;
-  const ratio = ((long ? 0.75 : 0.15) + (has("medic") ? long ? 0.1 : 0.04 : 0)
-    + (player.talents["field-medicine"] || 0) * 0.03 + calculateDerivedStats(player).intelligence * 0.005) * multiplier;
+  const baseRatio = ((long ? 0.75 : 0.12) + (has("medic") ? long ? 0.1 : 0.02 : 0)
+    + (player.talents["field-medicine"] || 0) * (long ? 0.03 : 0.005));
   const meters = participating.filter(h => h.id !== "arcanist");
   const lowest = [...meters].sort((a,b) => a.energy - b.energy)[0];
   for (const h of participating) {
+    const ratio = (baseRatio + calculateDerivedStats(player, h.id).intelligence * (long ? 0.005 : 0.001)) * multiplier;
     const ceiling = long ? h.maxHp : Math.ceil(h.maxHp * 0.65);
     h.hp = h.hp === 0 && has("alchemist") ? h.maxHp :
       Math.max(h.hp, Math.min(ceiling, h.hp + Math.ceil(h.maxHp * ratio - 1e-9)));
-    const repair = has("warden") ? 0.5 : 0.4;
+    const repair = has("warden") ? 0.19 : 0.16;
     h.shield = long ? h.maxShield : Math.min(h.maxShield, h.shield + Math.ceil(h.maxShield * repair));
     if (h.id === "arcanist") {
       if (long) h.spellRecovery = false;
-      h.energy = long ? h.maxEnergy : Math.min(h.maxEnergy, h.energy + 25);
+      h.energy = long ? h.maxEnergy : Math.min(h.maxEnergy, h.energy + 18);
       continue;
     }
     let gain = long ? 48 : 0;
@@ -6520,9 +9617,12 @@ function fieldRestPlan(kind, run = app.state.run) {
     if (has("duelist") && h === lowest) gain += long ? 35 : 15;
     gainPatrolEnergy(h, gain, run);
   }
-  const changed = party.some((h,i) => ["hp","shield","energy","spellRecovery"].some(key => h[key] !== run.party[i][key]))
+  // A Warden revived by this rest participates, regardless of who prepares the next fight.
+  const watch = long && has("warden");
+  const changed = (watch && run.wellRested < supplyRules.duration)
+    || party.some((h,i) => ["hp","shield","energy","spellRecovery"].some(key => h[key] !== run.party[i][key]))
     || Boolean(cleanse && getStatus(run.playerStatuses, "frail")) || (run.regionId === "frostpeak-bastion" && cold !== run.regionalState.cold);
-  return { party, participating, cold, long, cleanse, cost: restCosts[kind], changed };
+  return { party, participating, cold, long, watch, cleanse, cost: restCosts[kind], changed };
 }
 
 function recoverPatrolParty(kind = "short", role = null) {
@@ -6532,7 +9632,13 @@ function recoverPatrolParty(kind = "short", role = null) {
   const leader = plan.long ? plan.party.find(h => h.id === (role ?? plan.party[0].id)) : null;
   if (plan.long && !leader) return false;
   if (!plan.changed && (!leader || run.preparation?.role === leader.id)) return false;
+  if (plan.long && !(run.recoveryKits >= 1)) return false;
   if (!spendQuestEnergy(plan.cost)) return false;
+  if (plan.long) {
+    run.recoveryKits--;
+    // Keep any paid charges in earlier saves. Only Warden’s Watch can refresh them.
+    if (plan.watch) run.wellRested = supplyRules.duration;
+  }
   run.restSpent = (run.restSpent || 0) + plan.cost;
   if (leader) run.preparation = { kind, role: leader.id };
   let restored = 0;
@@ -6546,12 +9652,28 @@ function recoverPatrolParty(kind = "short", role = null) {
   run.status = "patrol";
   run.lastLoot = null;
   run.lastOutcome = `${plan.long ? "Long" : "Short"} rest · −${plan.cost} Quest Energy · +${restored} HP` +
-    (leader ? ` · ${leader.name} prepared ${campSkills[leader.id].name}.` : "");
+    (leader ? ` · −1 Supply Kit (${run.recoveryKits} left) · ${leader.name} prepared ${campSkills[leader.id].name}.` : "") +
+    (plan.watch ? ` Warden’s Watch · Party Barrier for ${run.wellRested} fights.` : "");
   app.state.log.push(run.lastOutcome);
   if (restored) triggerSceneEffect("heal", restored);
   gameAudio.sound(null, restored ? "heal" : "ward");
   saveAndRender();
   return true;
+}
+
+function restSpellReadiness(mage) {
+  if (mage.hp <= 0) return "Fallen";
+  const player = app.state.player;
+  const equipped = heroBuild(mage.id, player).skills;
+  if (!equipped.length) return "No spells equipped";
+  if (mage.casting) return "Casting";
+  if (mage.spellRecovery) return "Basic attack first or take a long rest to clear spell recovery.";
+  const ready = equipped.map(key => availableSkill(mage, key, player)).filter(Boolean);
+  if (ready.length) return "Ready · " + ready.map(data => data[0]).join(", ");
+  const spells = skillBook(mage.id, player).filter(s => equipped.includes(s.id) && !mage.cooldowns?.[s.id]);
+  if (!spells.length) return "Spells on cooldown";
+  const [name, cost] = spells.reduce((a, b) => a.data[1] <= b.data[1] ? a : b).data;
+  return `${name} needs ${cost - mage.energy} more Mana`;
 }
 
 function openRestMenu() {
@@ -6570,15 +9692,18 @@ function openRestMenu() {
     const spent = trailPace(run).spent;
     const xp = getPatrolXp(run, "exit");
     const mage = party.find(h => h.id === "arcanist");
-    const nextAction = !mage ? "" : mage.hp <= 0 ? "Fallen" : mage.spellRecovery ? "Basic attack first"
-      : mage.energy < 25 ? "Needs 25 Mana" : "Spell ready";
+    const protection = plan.watch
+      ? `Warden’s Watch · Each standing hero starts the next ${supplyRules.duration} fights with extra Barrier equal to ${Math.round(supplyRules.barrier * 100)}% of their maximum Guard, up to the cap. Refreshes without stacking.`
+      : run.wellRested ? `Existing Barrier bonus · ${run.wellRested} ${run.wellRested === 1 ? "fight" : "fights"} left. Only a deployed Warden can refresh it.`
+      : "Deploy a Warden to add party Barrier to long rests.";
     dialog.innerHTML = `
-      <header><h2 id="restTitle">Make camp</h2><span>${balance} Quest Energy</span></header>
-      <div class="rest-tabs">${["short", "long"].map(k => `<button type="button" data-rest="${k}" aria-pressed="${k === kind}">${k === "short" ? "Short" : "Long"} rest · ${restCosts[k]}</button>`).join("")}</div>
-      <p>${long ? "Revive fallen allies. +75% HP, full Shields, +48 to non-Mana meters. Clear Frail and remove 2 Cold." : "Standing heroes gain 15% HP up to 65% and 40% Shield. Long rests revive fallen allies."}</p>
-      <table><thead><tr><th>After rest</th><th>HP</th><th>Shield</th><th>Resource</th></tr></thead>
+      <header><h2 id="restTitle">Make camp</h2><span>${balance} QE · ${run.recoveryKits} ${run.recoveryKits === 1 ? "kit" : "kits"}</span></header>
+      <div class="rest-tabs">${["short", "long"].map(k => `<button type="button" data-rest="${k}" aria-pressed="${k === kind}">${k === "short" ? "Short" : "Long"} rest · ${restCosts[k]} QE${k === "long" ? " + 1 kit" : ""}</button>`).join("")}</div>
+      <p>${long ? "Revive fallen allies. +75% HP, full Guard, +48 to non-Mana meters. Refill Mana, clear spell recovery and Frail, and remove 2 Cold. " + protection : "Standing heroes gain 12% HP up to 65% and 16% Guard. Long rests revive fallen allies." + (mage?.hp > 0 ? " A short rest restores up to 18 Mana but leaves spell recovery in place." : "")}</p>
+      ${long && run.recoveryKits === 1 ? "<p><strong>Last kit.</strong> Rest now or save it for a later revival. Short rests cost no kits.</p>" : ""}
+      <table><thead><tr><th>After rest</th><th>HP</th><th>Guard</th><th>Resource</th></tr></thead>
       <tbody>${party.map((h,i) => `<tr><th>${escapeHtml(h.role)}</th>${["hp","shield","energy"].map(key => `<td>${key === "energy" ? resourceName(h) + " " : ""}${run.party[i][key] === h[key] ? h[key] : `${run.party[i][key]} → <b>${h[key]}</b>`}</td>`).join("")}</tr>`).join("")}</tbody></table>
-      <p>${mage ? `Arcanist · <b>${nextAction}</b><br>` : ""}XP per energy on Exit · ${(xp / spent).toFixed(2)} → <b>${(xp / (spent + cost)).toFixed(2)}</b></p>
+      <p>${mage ? `Arcanist · <b>${escapeHtml(restSpellReadiness(mage))}</b><br>` : ""}XP per energy on Exit · ${(xp / spent).toFixed(2)} → <b>${(xp / (spent + cost)).toFixed(2)}</b></p>
       <h3>Passive bonuses</h3>
       <div class="rest-passives">${plan.participating.map(h => `<div><b>${escapeHtml(h.role)}</b> · ${campSkills[h.id][kind]}</div>`).join("")}</div>
       ${run.regionId === "frostpeak-bastion" ? `<p>Cold ${run.regionalState.cold} → ${plan.cold} before healing</p>` : ""}
@@ -6591,8 +9716,9 @@ function openRestMenu() {
     const role = () => dialog.querySelector("input:checked")?.value ?? null;
     const update = () => {
       const unchanged = !plan.changed && (!long || prior?.role === role());
-      confirm.disabled = unchanged || app.state.meta.questEnergy < cost;
-      confirm.textContent = unchanged ? "No recovery needed" : confirm.disabled ? `Need ${cost} Quest Energy` : `Rest for ${cost} Quest Energy`;
+      const missingKit = long && run.recoveryKits < 1;
+      confirm.disabled = unchanged || missingKit || app.state.meta.questEnergy < cost;
+      confirm.textContent = missingKit ? "Need 1 Supply Kit" : unchanged ? "No recovery needed" : confirm.disabled ? `Need ${cost} Quest Energy` : `Rest for ${cost} Quest Energy${long ? " + 1 kit" : ""}`;
     };
     dialog.querySelectorAll("input").forEach(input => input.onchange = update);
     dialog.querySelectorAll("[data-rest]").forEach(button => button.onclick = () => {
@@ -6607,7 +9733,7 @@ function openRestMenu() {
       } else update();
     };
     dialog.refreshBalance = () => {
-      dialog.querySelector("header span").textContent = app.state.meta.questEnergy + " Quest Energy";
+      dialog.querySelector("header span").textContent = `${app.state.meta.questEnergy} QE · ${run.recoveryKits} ${run.recoveryKits === 1 ? "kit" : "kits"}`;
       update();
     };
     update();
@@ -6617,6 +9743,14 @@ function openRestMenu() {
 }
 
 function applyCampOpening(run) {
+  if (run.wellRested > 0) {
+    run.wellRested--;
+    for (const hero of run.party) {
+      if (hero.hp > 0) hero.barrier = Math.min(hero.maxBarrier, hero.barrier + Math.ceil(hero.maxShield * supplyRules.barrier));
+    }
+    const source = run.party.some(h => h.id === "warden") ? "Warden’s Watch" : "Well rested";
+    run.lastOutcome = [run.lastOutcome, source + " · Party Barrier."].filter(Boolean).join(" ");
+  }
   const prep = run.preparation;
   if (!prep) return;
   const { role } = prep;
@@ -6629,9 +9763,9 @@ function applyCampOpening(run) {
   } else if (role === "vanguard") {
     const target = foes.reduce((a,b) => armorAfterReduction(a) >= armorAfterReduction(b) ? a : b);
     // Sunder and Exposed tick at the start of the heroes' turn.
-    addEnemyStatus(target, "sundered", 4, 3);
+    addEnemyStatus(target, "sundered", 4, 3, prep.role);
   } else if (role === "duelist") {
-    addEnemyStatus(strongestPatrolEnemy(foes), "vulnerable", 4);
+    addEnemyStatus(strongestPatrolEnemy(foes), "vulnerable", 4, 1, prep.role);
   } else if (role === "arcanist") {
     for (const foe of foes) foe.shield -= Math.ceil(foe.shield * 0.6);
   } else if (role === "ranger") {
@@ -6641,7 +9775,7 @@ function applyCampOpening(run) {
   } else if (role === "alchemist") {
     const potency = Math.max(2, Math.round((leader.attack[0] + leader.attack[1]) * 0.11));
     const ranked = [...foes].sort((a,b) => (b.hp + b.shield) - (a.hp + a.shield));
-    for (const foe of ranked.slice(0, 3)) addEnemyStatus(foe, "poison", 2, potency);
+    for (const foe of ranked.slice(0, 3)) addEnemyStatus(foe, "poison", 2, potency, prep.role);
   }
   run.lastOutcome = [run.lastOutcome, campSkills[role].name + " · " + campSkills[role].effect].filter(Boolean).join(" ");
 }
@@ -6655,7 +9789,7 @@ function resolveOpeningAid(run, report) {
   if (prep.role === "warden") {
     for (const h of survivors) restoreCombatShield(h, Math.ceil(h.maxShield * 0.5), report);
   } else {
-    for (const h of survivors) h.hp = Math.min(h.maxHp, h.hp + Math.ceil(h.maxHp * 0.2 * getRegionalHealingMultiplier(run)));
+    for (const h of survivors) h.hp += Math.min(combatWound(h), Math.ceil(h.maxHp * 0.2 * getRegionalHealingMultiplier(run)));
   }
   report.highlight ||= campSkills[prep.role].name;
 }
@@ -6674,11 +9808,12 @@ function getPatrolXp(run, result) {
   const events = run.xpEvents || 0;
   const kills = run.kills + partial.length;
   const secure = kills + 2 * events;
-  const bossDown = run.status === "complete" || partial.some(enemy => enemy.boss);
+  const bossesDown = (run.pendingClears || 0) + Number(run.status === "complete" || partial.some(enemy => enemy.boss));
   // Keep the save counter in whole floor steps. Round once per settlement,
   // including unfinished fights, before applying the retreat penalty.
-  const depth = (run.depthXp || 0) + partial.length * (run.floor - 1) + (bossDown ? BOSS_KILL_XP : 0);
-  const bonus = 4 * (kills + events) + Math.round(depth * (depthXpRates[run.regionId] || 1))
+  const depth = (run.depthXp || 0) + partial.length * (run.floor - 1) + bossesDown * BOSS_KILL_XP;
+  const scaled = (4 * kills + depth * (depthXpRates[run.regionId] || 1)) * powerReward(run.partyPower);
+  const bonus = 4 * events + Math.round(scaled)
     + (run.glassWager === "won" ? GLASS_WAGER_XP : 0);
   return secure + (result === "defeat" ? 0 : result === "retreat" ? Math.floor(bonus / 4) : bonus);
 }
@@ -6688,6 +9823,7 @@ function exitPatrol() {
   if (!["patrol", "loot", "victory", "event"].includes(run.status)) {
     return;
   }
+  if (run.pendingClears) return completeDungeon();
   const floor = run.floor;
   if (hasPatrolProgress(run)) {
     const xp = getPatrolXp(run, "exit");
@@ -6696,16 +9832,17 @@ function exitPatrol() {
     progressAchievement("safe-hands", meta.extractions, true);
     updateQuestProgress("extractions", 1, true, { regionId: run.regionId, floor });
     const progress = grantXp(xp);
-    app.state.campHeadline = `Banked ${describePack(resolution.totals, "no loot")} · +${xp} XP`;
-    app.state.campReport = `Safe exit from Level ${floor}. ${progress} Banked ${formatResolvedLoot(resolution.kept)}.${formatInventoryOverflowSuffix(resolution)}`;
-    app.state.campReport += trailReceipt(run, xp);
+    app.state.campHeadline = `Banked ${describePack(resolution.totals, "no loot")} · +${xp} XP${renownReceipt(run)}`;
+    app.state.campReport = `Safe exit from Level ${floor}${renownReceipt(run)}. ${progress} Banked ${formatResolvedLoot(resolution.kept)}.${formatInventoryOverflowSuffix(resolution)}`;
+    app.state.campReport += trailReceipt(run, xp) + recordPatrol(run,xp,"Exit");
+    returnBoardJob(run);
   } else {
     app.state.campReport = "Patrol cancelled. The squad returned to camp without earning XP or a safe exit." + trailReceipt(run, 0);
     app.state.campHeadline = "Patrol cancelled. No rewards earned.";
   }
   app.state.log.push(app.state.campReport);
   app.state.run = createCampState();
-  player.hp = Math.max(player.hp, Math.ceil(player.maxHp * 0.35));
+  player.hp = player.maxHp;
   saveAndRender();
 }
 
@@ -6720,32 +9857,37 @@ function runFromPatrolCombat() {
   const resolution = bankRunLoot(0.3);
   meta.retreats += 1;
   const progress = earnedXp ? grantXp(earnedXp) + " " : "";
-  app.state.campHeadline = `Retreated · Kept ${describePack(resolution.totals, "no loot")} · +${earnedXp} XP`;
-  app.state.campReport = `Retreated from Level ${floor}. ${progress}Recovered ${formatResolvedLoot(resolution.kept)}.${formatLostGearSuffix(resolution.lostItems)}${formatInventoryOverflowSuffix(resolution)}`;
-  app.state.campReport += trailReceipt(run, earnedXp);
+  app.state.campHeadline = `Retreated · Kept ${describePack(resolution.totals, "no loot")} · +${earnedXp} XP${renownReceipt(run)}`;
+  app.state.campReport = `Retreated from Level ${floor}${renownReceipt(run)}. ${progress}Recovered ${formatResolvedLoot(resolution.kept)}.${formatLostGearSuffix(resolution.lostItems)}${formatInventoryOverflowSuffix(resolution)}`;
+  if (run.pendingClears) app.state.campReport += " Regional evidence lost.";
+  app.state.campReport += trailReceipt(run, earnedXp) + recordPatrol(run,earnedXp,"Run");
   app.state.log.push(app.state.campReport);
   app.state.run = createCampState();
-  player.hp = Math.max(player.hp, Math.ceil(player.maxHp * 0.35));
+  player.hp = player.maxHp;
   saveAndRender();
 }
 
-function handlePatrolPartyDeath() {
+function handlePatrolPartyDeath(eventCause = "") {
   const { run, meta, player } = app.state;
   if (run.status === "dead" || run.status === "camp") return;
   const floor = run.floor;
   const xp = getPatrolXp(run, "defeat");
   if (xp) grantXp(xp);
   payPartialEncounter(run);
+  const before = captureRunLoot();
   const resolution = bankRunLoot(0.1);
+  run.lossRecord = patrolLossRecord(run,before,resolution,xp,eventCause);
   meta.deaths += 1;
   run.status = "dead";
   run.currentEnemies = [];
   run.currentEnemy = null;
   run.lastLoot = null;
-  run.lastOutcome = `Squad lost on Level ${floor}. Recovery crews saved ${formatResolvedLoot(resolution.kept)}. +${xp} XP.${formatInventoryOverflowSuffix(resolution)}`;
-  run.lastOutcome += trailReceipt(run, xp);
+  run.lastOutcome = `Squad lost on Level ${floor}${renownReceipt(run)}. Recovery crews saved ${formatResolvedLoot(resolution.kept)}. +${xp} XP.${formatInventoryOverflowSuffix(resolution)}`;
+  if (run.pendingClears) run.lastOutcome += " Regional evidence lost.";
+  run.pendingClears = 0;
+  run.lastOutcome += trailReceipt(run, xp) + recordPatrol(run,xp,"Defeat");
   app.state.campReport = run.lastOutcome;
-  app.state.campHeadline = `Defeat · Kept ${describePack(resolution.totals, "no loot")} · +${xp} XP`;
+  app.state.campHeadline = `Defeat · Kept ${describePack(resolution.totals, "no loot")} · +${xp} XP${renownReceipt(run)}`;
   app.state.log.push(run.lastOutcome);
   player.hp = 0;
   saveAndRender();
@@ -6776,14 +9918,17 @@ function selectRegion(regionId) {
     app.state.run.status !== "camp" ||
     !region ||
     !isRegionPlayable(region.id) ||
+    !regionEarned(region, app.state.meta) ||
     !app.state.world.unlockedRegionIds.includes(region.id)
   ) {
     return;
   }
   app.state.world.selectedRegionId = region.id;
+  delete app.state.run.courtRecordId;
+  delete app.state.run.courtRecordGroups;
   app.state.campReport = "";
   app.state.campHeadline = "";
-  app.state.log.push(`${region.name} is selected as the next patrol.`);
+  app.state.log.push(`Your next patrol will head to ${region.name}.`);
   saveAndRender();
 }
 
@@ -6796,12 +9941,25 @@ function isRegionPlayable(regionId) {
   return Boolean(getRegionDefinition(regionId)?.playable);
 }
 
+function borderRecords(meta) {
+  return courtRecords.filter(({zone}) => zone !== "astral-archive" && meta.regionClears[zone] > 0).length;
+}
+
+function regionEarned(region, meta) {
+  if (meta.renown < (region.unlockRenown || 0)) return false;
+  return region.id !== "astral-archive" || meta.regionClears[region.id] > 0 || borderRecords(meta) === 3;
+}
+
+function regionRequirement(region, meta) {
+  const renown = region.unlockRenown + " Renown";
+  return region.id === "astral-archive" && !meta.regionClears[region.id]
+    ? renown + " · " + borderRecords(meta) + "/3 border records" : renown;
+}
+
 function refreshWorldUnlocks() {
-  regionDefinitions.forEach((region) => {
-    if (app.state.meta.renown >= (region.unlockRenown || 0) && !app.state.world.unlockedRegionIds.includes(region.id)) {
-      app.state.world.unlockedRegionIds.push(region.id);
-    }
-  });
+  const {world, meta} = app.state;
+  world.unlockedRegionIds = regionDefinitions.filter(zone => regionEarned(zone, meta)).map(zone => zone.id);
+  normalizeWorldSelections(app.state);
 }
 
 function normalizeWorldSelections(state) {
@@ -6827,7 +9985,7 @@ function progressAchievement(achievementId, amount = 1, absolute = false) {
   progress.progress = target;
   progress.completed = true;
   progress.claimed = true;
-  app.state.meta.renown += definition.rewardRenown || 0;
+  awardPatrolRenown(achievementId, definition.rewardRenown);
   refreshWorldUnlocks();
   app.state.log.push(`Chronicle complete: ${definition.name}. Gained ${definition.rewardRenown || 0} Renown.`);
   return true;
@@ -6958,7 +10116,7 @@ function useAbility(abilityId) {
     addEnemyStatus(enemy, "vulnerable", 4, 1);
     gainFocus(1);
     run.lastPlayerAction = ability.id;
-    app.state.log.push("War Cry shatters the enemy's composure and extends Exposed.");
+    app.state.log.push("War Cry keeps the foe Exposed for longer.");
     finishPlayerAction();
     return;
   }
@@ -6976,7 +10134,7 @@ function useAbility(abilityId) {
     run.braceActive = true;
     addPlayerStatus("fortify", 2, 1);
     run.lastPlayerAction = ability.id;
-    app.state.log.push(`Aegis locks shield and stance together. ${player.name} Braces and gains lasting Fortify.`);
+    app.state.log.push(`${player.name} raises Aegis to Brace and gain Fortify.`);
     triggerSceneEffect("brace", 0);
     finishPlayerAction();
     return;
@@ -7044,7 +10202,7 @@ function damageEnemy(rawDamage, options = {}) {
   }
   if (app.state.run.regionId === "sunscar-wastes") {
     const heat = clamp(toSafeInteger(app.state.run.regionalState?.heat, 0), 0, 5);
-    damage = Math.max(1, Math.round(damage * (1 + heatDamageBonus(heat))));
+    damage = Math.max(1, Math.round(damage * (1 + heatDamageBonus(heat, app.state.player.leaderId))));
   }
   if (enemy.boss) {
     damage = Math.max(1, Math.round(damage * (1 + getEquipmentSetBonusValue("bossDamageBonus"))));
@@ -7087,7 +10245,7 @@ function maybeTriggerBossPhase(enemy, silent = false, force = false) {
   enemy.armor = Math.max(0, toSafeInteger(enemy.armor, 0) + Math.max(0, toSafeInteger(phase.armor, 0)));
   if (!silent) {
     enemy.intent = "enrage";
-    app.state.log.push(`${formatEnemyName(enemy)} enters ${phase.name || "a final phase"}. Attack +${Math.round((phase.attackMultiplier - 1) * 100)}%${phase.armor ? ` · Armor +${phase.armor}` : ""}.`);
+    app.state.log.push(`${combatantLabel(enemy)} enters ${phase.name || "a final phase"}. Attack +${Math.round((phase.attackMultiplier - 1) * 100)}%${phase.armor ? ` · Armor +${phase.armor}` : ""}.`);
     if (!enemy.combatId) triggerSceneEffect("boss-victory", 0);
   }
   return true;
@@ -7159,7 +10317,7 @@ function braceForImpact() {
   } else if (result === "enemy-dead") {
     winEncounter();
   } else {
-    run.lastOutcome = "The blow passes. Read the next intent and answer it.";
+    run.lastOutcome = "Check the foe’s next move before you act.";
     saveAndRender();
   }
 }
@@ -7282,7 +10440,7 @@ function resolveSunscarHeatAfterEnemyTurn(run, player, enemy) {
   if (run.braceActive) {
     run.regionalState.heat = Math.max(0, previousHeat - 1);
     if (run.regionalState.heat < previousHeat) {
-      app.state.log.push(`Your brace vents the desert furnace. Heat falls to ${run.regionalState.heat}/5.`);
+      app.state.log.push(`You brace against the heat. Heat falls to ${run.regionalState.heat}/5.`);
     } else {
       app.state.log.push("Your brace keeps the desert Heat from rising.");
     }
@@ -7290,7 +10448,7 @@ function resolveSunscarHeatAfterEnemyTurn(run, player, enemy) {
   }
   run.regionalState.heat = Math.min(5, previousHeat + 1);
   if (run.regionalState.heat > previousHeat) {
-    app.state.log.push(`Sunscar Heat rises to ${run.regionalState.heat}/5. Your attacks and enemy gold grow stronger.`);
+    app.state.log.push(`Sunscar Heat rises to ${run.regionalState.heat}/5. You hit harder and earn more gold from kills.`);
   }
   if (run.regionalState.heat < 3 || player.hp <= 0) {
     return 0;
@@ -7325,12 +10483,12 @@ function getStatus(statuses, id) {
   return Array.isArray(statuses) ? statuses.find((status) => status.id === id && status.turns > 0) : null;
 }
 
-function addEnemyStatus(enemy, id, turns, potency = 1) {
+function addEnemyStatus(enemy, id, turns, potency = 1, sourceId = app.state.player.leaderId) {
   enemy.statuses = normalizeStatuses(enemy.statuses, ENEMY_STATUS_IDS);
   addOrRefreshStatus(
     enemy.statuses,
     id,
-    turns + getAstralStatusDurationBonus() + getEquipmentSetBonusValue("statusDurationBonus"),
+    turns + getAstralStatusDurationBonus() + (sourceId ? getEquipmentSetBonusValue("statusDurationBonus", app.state.player, sourceId) : 0),
     potency
   );
 }
@@ -7503,7 +10661,7 @@ function retreatFromDungeon() {
   );
   app.state.campReport = `Retreated from Level ${floor}. Recovered ${formatResolvedLoot(resolution.kept)}.${formatLostGearSuffix(resolution.lostItems)}${formatInventoryOverflowSuffix(resolution)}`;
   app.state.run = createCampState();
-  player.hp = Math.max(player.hp, Math.ceil(player.maxHp * 0.35));
+  player.hp = player.maxHp;
   saveAndRender();
 }
 
@@ -7523,7 +10681,7 @@ function pushDeeper() {
   run.currentEnemy = null;
   if (run.regionId === "sunscar-wastes" && run.regionalState.heat > 0) {
     run.regionalState.heat -= 1;
-    app.state.log.push(`Night wind over the next ridge cools Heat to ${run.regionalState.heat}/5.`);
+    app.state.log.push(`A cool wind brings Heat down to ${run.regionalState.heat}/5.`);
   }
   if (run.regionId === "astral-archive") {
     rerollAstralLaw(run);
@@ -7552,10 +10710,54 @@ function canUseSpecialist(event, run, player) {
     run.party.some((member) => member.id === role && member.hp > 0));
 }
 
+function fieldForgePrice(player = app.state.player) {
+  return 28 + 6 * (player.level - 1);
+}
+
+function caveChest() {
+  return {
+    id: "boulder-cave", name: "The wired chest",
+    text: "A copper wire runs from the lock into a crack in the lid. Anything you take goes in your pack.",
+    choices: [
+      { id: "pick", label: "Pick the lock", detail: "A Ranger with Lockpicks can safely pack 120 gold and up to 6 Iron.", effects: { lockpicks: true } },
+      { id: "smash", label: "Smash the lock", detail: "There’s a 50% chance of 45 gold and up to 2 Iron. Otherwise the trap costs each standing hero 20% of max HP, down to 1 HP.", effects: {} },
+      { id: "abandon", label: "Leave the chest", detail: "Walk away without risking the trap.", effects: {} }
+    ]
+  };
+}
+
+function finishCave(run, message) {
+  run.currentEvent = null;
+  run.status = "patrol";
+  run.lastOutcome = message;
+  app.state.log.push(message);
+  saveAndRender();
+}
+
+function resolveCaveChest(run, choice) {
+  if (choice === "abandon") return finishCave(run, "The chest stays shut. You follow the cart tracks back to the road.");
+  if (choice === "smash" && run.currentEvent.trapped) {
+    for (const hero of run.party) {
+      if (hero.hp > 0) hero.hp = Math.max(1, hero.hp - Math.ceil(hero.maxHp * 0.2));
+    }
+    syncLeaderHealthFromParty(run.party);
+    return finishCave(run, "The wire snaps. Darts wound the squad. The goblins’ purse falls down a shaft.");
+  }
+  const gold = choice === "pick" ? 120 : 45;
+  const iron = choice === "pick" ? 6 : 2;
+  const before = run.pendingMaterials.iron;
+  run.pendingGold += gold;
+  mergeMaterials(run.pendingMaterials, { iron });
+  finishCave(run, `You packed ${gold} gold and ${run.pendingMaterials.iron - before} Iron from the chest. Choose Exit Patrol to bring it home.`);
+}
+
 function rollExpeditionEvent(run, specialist = false) {
   const eligible = specialist
     ? specialistEventDefinitions.filter((event) => canUseSpecialist(event, run, app.state.player))
-    : expeditionEventDefinitions.filter((event) => !event.specialist && (!event.regionId || event.regionId === run.regionId));
+    : expeditionEventDefinitions.filter((event) => !event.scheduled && !event.specialist &&
+        (!event.regionId || event.regionId === run.regionId) &&
+        (event.id !== "boulder-cave" || (run.party.length && !run.eventsResolved.includes(event.id))) &&
+        event.choices.some(choice => choice.id !== "leave" && canPayForChoice(choice, run)));
   if (eligible.length === 0) return null;
   const unvisited = eligible.filter((event) => !run.eventsResolved.includes(event.id));
   const pool = unvisited.length > 0 ? unvisited : eligible;
@@ -7565,19 +10767,34 @@ function rollExpeditionEvent(run, specialist = false) {
 
 function getCurrentEventDefinition() {
   const { run, player } = app.state;
+  if (run.scavenging && run.currentEvent?.id === "scout-tracks") return scoutingOpportunity(run);
+  if (run.currentEvent?.id === "boulder-cave" && run.currentEvent.stage === "chest") return caveChest();
   const event = expeditionEventDefinitions.find((entry) => entry.id === run.currentEvent?.id);
+  if (event?.scheduled) return nextJobStop(run) === event ? missionDiscovery(event, run) : null;
   if (!event?.specialist) return event || null;
   if (!canUseSpecialist(event, run, player)) return null;
   return { ...event, text: personalizeDiscoveryText(event.text, player) };
 }
 
+// Also passed directly to Array.find and Array.filter by patrol policies.
 function canResolveEventChoice(choice) {
+  return canPayForChoice(choice, app.state.run);
+}
+
+function canPayForChoice(choice, run) {
+  if (choice.fullPack) return false;
   const effects = choice.effects || {};
-  const availableRecovery = app.state.run.party.length > 0 ? app.state.run.recoveryKits : app.state.player.potions;
+  if (effects.healPercent && run.party.length && run.party[0].hp <= 0) return false;
+  if (effects.strength && !run.party.some(h => h.hp > 0 && h.id === "vanguard" && h.attack[1] + getRunBoonValue("attack", run) >= effects.strength)) return false;
+  if (effects.mana && !run.party.some(h => h.hp > 0 && h.id === "arcanist" && h.energy >= effects.mana)) return false;
+  if (effects.lockpicks && !(run.party.some(h => h.id === "ranger" && h.hp > 0) &&
+      app.state.player.level >= 3 && app.state.player.training?.ranger?.charm === "lockpicks")) return false;
+  if (effects.fieldForge && (run.pendingGold < fieldForgePrice() || run.boons.includes(effects.boon))) return false;
+  const availableRecovery = run.party.length > 0 ? run.recoveryKits : app.state.player.potions;
   if ((effects.potion || 0) < 0 && availableRecovery < Math.abs(effects.potion)) {
     return false;
   }
-  if ((effects.pendingGold || 0) < 0 && app.state.run.pendingGold < Math.abs(effects.pendingGold)) {
+  if ((effects.pendingGold || 0) < 0 && run.pendingGold < Math.abs(effects.pendingGold)) {
     return false;
   }
   return true;
@@ -7600,15 +10817,25 @@ function resolveExpeditionEvent(eventId, choiceId, selectedLawId = null) {
   ) {
     return;
   }
+  if (event.id === "boulder-cave") {
+    if (run.currentEvent.stage === "chest") return resolveCaveChest(run, choice.id);
+    if (!patrolPartyActive || run.eventsResolved.includes(event.id)) return;
+  }
+  if ((choice.id === "dress" && [boardTrail.id, "scout-tracks"].includes(event.id)) || (event.id === mercenaryPost.id && choice.id === "pass")) dressFieldWound(run);
+  if (event.id === "scout-tracks") {
+    startScavengeFight(run, choiceId === "ambush");
+    return;
+  }
+  const copy = getPatrolEventChoiceCopy(choice);
   const effects = choice.effects || {};
   if (effects.lawChoice && run.regionId === "astral-archive" && !selectedLawId) {
     run.currentEvent = { id: event.id, choosingLaw: true, pendingChoiceId: choice.id };
-    run.lastOutcome = "The Archive opens six impossible margins. Choose which Law will govern the next encounter.";
+    run.lastOutcome = "Six Laws fill the margins of the page. Choose a different Law for this level.";
     app.state.log.push(run.lastOutcome);
     saveAndRender();
     return;
   }
-  if (effects.healPercent) {
+  if (effects.healPercent && leader.hp > 0) {
     const restored = Math.max(1, Math.round(leader.maxHp * effects.healPercent * getRegionalHealingMultiplier(run)));
     leader.hp = Math.min(leader.maxHp, leader.hp + restored);
   }
@@ -7618,6 +10845,8 @@ function resolveExpeditionEvent(eventId, choiceId, selectedLawId = null) {
   if (effects.damage) {
     absorbDamage(leader, effects.damage);
   }
+  if (effects.mana) run.party.find(h => h.id === "arcanist").energy -= effects.mana;
+  if (effects.fieldForge) run.pendingGold -= fieldForgePrice(player);
   if (effects.pendingGold) {
     const eventGold = getDiscoveryGold(effects.pendingGold, player);
     run.pendingGold = Math.max(0, run.pendingGold + eventGold);
@@ -7675,7 +10904,7 @@ function resolveExpeditionEvent(eventId, choiceId, selectedLawId = null) {
     run.eliteChanceBonus = clamp(run.eliteChanceBonus + effects.eliteChance, 0, 0.5);
   }
   if (effects.renown) {
-    meta.renown += effects.renown;
+    awardPatrolRenown(event.id, effects.renown);
   }
   if (!run.eventsResolved.includes(event.id)) {
     run.eventsResolved.push(event.id);
@@ -7690,12 +10919,17 @@ function resolveExpeditionEvent(eventId, choiceId, selectedLawId = null) {
   meta.eventsResolved += 1;
   progressAchievement("wayfarer", world.discoveredEventIds.length, true);
   updateQuestProgress("events", 1, true, { regionId: run.regionId, eventId: event.id });
-  const copy = getPatrolEventChoiceCopy(choice);
   app.state.log.push(`${event.name}: ${copy.label}. ${copy.detail}`);
   run.currentEvent = null;
+  if (event.scheduled) return startMissionFight(run, event, choice);
+  if (event.id === "boulder-cave") {
+    if (choice.id === "outside") return finishCave(run, "You gather a few coins outside and return to the road. " + copy.detail);
+    spawnPatrolEncounter(run, caveGuard.roster.length, false, { group: caveGuard });
+    return;
+  }
   if (patrolPartyActive) {
     if (run.party.every((member) => member.hp <= 0)) {
-      handlePatrolPartyDeath();
+      handlePatrolPartyDeath(event.name + " claimed the last standing hero when the party chose “" + copy.label + "”.");
       return;
     }
     syncLeaderHealthFromParty(run.party);
@@ -7708,7 +10942,7 @@ function resolveExpeditionEvent(eventId, choiceId, selectedLawId = null) {
     return;
   }
   startFloorEncounter(run);
-  run.lastOutcome = `${event.name} fades behind you. ${formatEnemyName(run.currentEnemy)} waits ahead.`;
+  run.lastOutcome = `Beyond ${event.name}, ${formatEnemyName(run.currentEnemy)} blocks the way.`;
   saveAndRender();
 }
 
@@ -7740,45 +10974,73 @@ function extractLoot() {
   app.state.log.push(`You extract successfully from floor ${floor} with ${formatResolvedLoot(resolution.kept)}.${formatInventoryOverflowSuffix(resolution)}`);
   app.state.campReport = `Patrol exited from Level ${floor}. Banked ${formatResolvedLoot(resolution.kept)}.${formatInventoryOverflowSuffix(resolution)}`;
   app.state.run = createCampState();
-  player.hp = Math.max(player.hp, Math.ceil(player.maxHp * 0.35));
+  player.hp = player.maxHp;
+  saveAndRender();
+}
+
+function pendingClearLabel(count) {
+  return count + (count === 1 ? " boss group defeated" : " boss groups defeated");
+}
+
+function continueAfterBoss() {
+  const { run } = app.state;
+  if (run.status !== "complete" || run.floor !== getRegionDepthCount(run.regionId) || !run.bossRewardGranted) return;
+  run.pendingClears = (run.pendingClears || 0) + 1;
+  run.peakLevel=run.floor;
+  run.bossDefeated = run.bossRewardGranted = false;
+  // Backtrack without generating descent rewards or resetting the patrol budget.
+  run.floor--;
+  run.floorPatrols = run.floorVictories = run.floorScavenges = run.stepsSinceEncounter = 0;
+  run.status = "patrol";
+  run.lastLoot = null;
+  run.enemyParty = null;
+  run.lastOutcome = `Level ${run.floor} · ${pendingClearLabel(run.pendingClears)}. Win here to find the boss again.`;
+  app.state.log.push(run.lastOutcome);
   saveAndRender();
 }
 
 function completeDungeon() {
   const { run, meta, player } = app.state;
-  if (run.status !== "complete") {
-    return;
-  }
-  const floor = run.floor;
+  const immediate = run.status === "complete";
+  if (!immediate && !(run.pendingClears && ["patrol", "loot", "victory", "event"].includes(run.status))) return;
+  const groups = (run.pendingClears || 0) + Number(immediate);
+  const floor = getRegionDepthCount(run.regionId);
   const regionId = run.regionId;
   const xp = getPatrolXp(run, "clear");
   const region = getRegionDefinition(regionId);
   const regionTier = Math.max(1, regionDefinitions.findIndex((entry) => entry.id === regionId) + 1);
   const resolution = bankRunLoot();
   meta.extractions += 1;
-  meta.victories += 1;
-  meta.regionClears[regionId] = (meta.regionClears[regionId] || 0) + 1;
-  const clearRenown = regionTier;
+  const first = !meta.regionClears[regionId];
+  meta.victories += groups;
+  meta.regionClears[regionId] = (meta.regionClears[regionId] || 0) + groups;
+  const clearRenown = regionTier * groups;
   meta.renown += clearRenown;
   refreshWorldUnlocks();
   progressAchievement("safe-hands", meta.extractions, true);
-  updateQuestProgress("clears", 1, true, { regionId, floor });
+  updateQuestProgress("clears", groups, true, { regionId, floor });
   const progress = grantXp(xp);
-  app.state.campHeadline = `Boss defeated · ${describePack(resolution.totals)} · +${xp} XP · +${clearRenown} Renown`;
-  app.state.campReport = `${region?.name || "Dungeon"} conquered. ${progress} Banked ${formatResolvedLoot(resolution.kept)} and gained ${clearRenown} Renown.${formatInventoryOverflowSuffix(resolution)}`;
-  app.state.campReport += trailReceipt(run, xp);
+  const outcome = groups === 1 ? "Boss defeated" : pendingClearLabel(groups);
+  app.state.campHeadline = `${outcome} · ${describePack(resolution.totals)} · +${xp} XP${renownReceipt(run, clearRenown)}`;
+  app.state.campReport = `${region.name} · ${outcome}${renownReceipt(run, clearRenown)}. ${progress} Banked ${formatResolvedLoot(resolution.kept)}.${formatInventoryOverflowSuffix(resolution)}`;
+  app.state.campReport += trailReceipt(run, xp) + recordPatrol(run,xp,"Victory",groups);
+  returnBoardJob(run);
   app.state.log.push(app.state.campReport);
   app.state.run = createCampState();
-  player.hp = Math.max(player.hp, Math.ceil(player.maxHp * 0.35));
+  if (first) {
+    app.state.run.courtRecordId = regionId;
+    app.state.run.courtRecordGroups = groups;
+  }
+  player.hp = player.maxHp;
   saveAndRender();
 }
 
 function recoverAtCamp() {
   const { player } = app.state;
   app.state.run = createCampState();
-  player.hp = Math.ceil(player.maxHp * 0.6);
+  player.hp = player.maxHp;
   player.potions = 2;
-  app.state.log.push("You wake in camp with most of your run gone, but the road is still open.");
+  app.state.log.push("The recovery crew brought your party back to Ridge Camp. Everyone is ready to travel again.");
   saveAndRender();
 }
 
@@ -7820,15 +11082,16 @@ function winEncounter() {
     randomBetween(enemy.gold[0], enemy.gold[1]) *
     (1 + scavengerRank * 0.1) *
     (Number(enemy.rewardMultiplier) || 1) *
-    getRegionalRewardMultiplier(run)
+    getRegionalRewardMultiplier(run) * bountyFactor(run)
   );
   payTablet(goldGain, 1);
   collectMaterials(enemy.materials);
   if (scavengerRank > 0) {
     const bonusKey = ["hide", "iron", "fang", "ember"].find((key) => enemy.materials[key] > 0) || "iron";
-    run.pendingMaterials[bonusKey] += scavengerRank;
+    mergeMaterials(run.pendingMaterials, { [bonusKey]: scavengerRank });
   }
   run.kills += 1;
+  run.depthXp += run.floor - 1;
   progressAchievement("first-blood", 1);
   if (run.regionId === "astral-archive") {
     const lawId = getActiveAstralLaw(run)?.id;
@@ -7894,24 +11157,23 @@ function reportCampAction(message) {
   }
 }
 
-function equipItem(instanceId) {
-  if (app.state.run.status !== "camp") {
-    return;
-  }
-  const { inventory, equipment } = app.state.player;
-  const previousMaxHp = app.state.player.maxHp;
-  const index = inventory.findIndex((item) => item.instanceId === instanceId);
-  if (index === -1) {
-    return;
-  }
-  const item = inventory.splice(index, 1)[0];
+function equipItem(instanceId, heroId = app.state.player.leaderId) {
+  const { player, run } = app.state;
+  if (run.status !== "camp") return false;
+  const index = player.inventory.findIndex(item => item.instanceId === instanceId);
+  if (!canWear(player.inventory[index], heroId, player)) return false;
+  if (!player.equipmentByHero) personalGear(player);
+  const [item] = player.inventory.splice(index, 1);
+  const equipment = equipmentForHero(player, heroId);
   const replaced = equipment[item.slot];
+  item.ownerId = heroId;
   equipment[item.slot] = item;
-  inventory.push(replaced);
+  player.inventory.push(replaced);
   salvageArmedItemId = null;
-  reportCampAction(`Equipped ${item.name}. ${replaced.name} returned to inventory.`);
-  syncDerivedStats({ preserveHealthRatio: true, previousMaxHp });
+  reportCampAction(`Equipped ${item.name} for ${rosterName(heroId, player)}. ${replaced.name} returned to inventory.`);
+  syncDerivedStats({ preserveHealthRatio: true, previousMaxHp: player.maxHp });
   saveAndRender();
+  return true;
 }
 
 function salvageItem(instanceId) {
@@ -7925,7 +11187,7 @@ function salvageItem(instanceId) {
     return;
   }
   if (inventory[index].reforge) {
-    reportCampAction("Choose your pending bonus in Forge before salvaging.");
+    reportCampAction("Finish choosing a bonus in the Forge before you salvage gear.");
     return;
   }
   if (salvageArmedItemId !== instanceId) {
@@ -7942,7 +11204,9 @@ function salvageItem(instanceId) {
   saveAndRender();
 }
 
-function craftItem(recipeId) {
+function craftItem(recipeId, heroId = app.state.player.leaderId) {
+  const { player } = app.state;
+  if (!gearRecipients(player).includes(heroId)) return;
   const recipe = craftingRecipes.find((entry) => entry.id === recipeId);
   if (
     !recipe ||
@@ -7957,16 +11221,20 @@ function craftItem(recipeId) {
   }
   app.state.meta.totalGold -= recipe.costGold;
   spendMaterials(recipe.materials);
+  const goal = app.state.meta.upgradeGoal;
+  if (goal?.kind === "recipe" && goal.id === recipeId && goal.heroId === heroId) delete app.state.meta.upgradeGoal;
   const template = lootTable.find(item => item.id === recipe.createItemId);
   const item = createItem(recipe.createItemId, {
     rollAffixes: rarityOrder.indexOf(template.rarity) >= 2, floor: Math.max(1, rarityOrder.indexOf(template.rarity) * 2),
   });
+  item.ownerId = heroId;
   addInventoryItems([item], "Crafted gear");
   app.state.meta.itemsCrafted += 1;
   progressAchievement("master-smith", app.state.meta.itemsCrafted, true);
-  reportCampAction(`Crafted ${item.name}. Open Squad to equip it.`);
+  reportCampAction(`Crafted ${item.name} for ${rosterName(heroId, player)}. Open Equipment to equip it.`);
   updateQuestProgress("crafts", 1, true, { regionId: recipe.unlockRegionId || "verdant-woods", recipeId: recipe.id, itemId: recipe.createItemId });
   saveAndRender();
+  return item;
 }
 
 function upgradeTalent(talentId) {
@@ -7996,7 +11264,9 @@ function claimQuest(questId) {
     app.state.meta.renown += Math.max(0, toSafeInteger(quest.rewardRenown, 0));
     refreshWorldUnlocks();
   }
-  reportCampAction(`Rewards claimed for ${quest.name}.`);
+  const lesson=questId==="kill-count" && !app.state.meta.upgrades.secondBunk
+    ? ` You have ${app.state.meta.totalGold} gold. Compare gear at the Blacksmith or save ${campImprovements.secondBunk[3]+CONTRACT_PRICE} for a bunk and a hire.` : "";
+  reportCampAction(`Rewards claimed for ${quest.name}.${lesson}`);
   saveAndRender();
 }
 
@@ -8032,7 +11302,7 @@ function updateQuestProgress(type, value, additive = false, context = {}) {
     if (quest.progress >= quest.target) {
       quest.progress = quest.target;
       quest.completed = true;
-      app.state.log.push(`Quest complete: ${quest.name}. Claim the reward from camp.`);
+      app.state.log.push(`Quest complete: ${quest.name}. Open the Journal at camp to claim your reward.`);
     }
   });
 }
@@ -8050,14 +11320,24 @@ function grantXp(amount) {
     player.xp -= levelCost(player);
     player.level += 1;
     player.talentPoints += 1;
-    app.state.log.push(`Level up! ${player.name} reaches level ${player.level} and gains 1 talent point.`);
+    if(player.level===2) {
+      if(player.equippedAbilities.length<4 && !player.equippedAbilities.includes("whirlwind"))player.equippedAbilities.push("whirlwind");
+      for(const [id,school] of Object.entries(skillSchools)){
+        const build=heroBuild(id,player);
+        if(!build.skills.includes(school[0])) build.skills.push(school[0]);
+        player.training[id]=build;
+      }
+      app.state.log.push("New skills equipped. Visit the Training Hall to choose a passive for each hero.");
+    }
+    if(player.level===PATH_LEVEL)app.state.log.push("Class paths unlocked. Visit the Barracks to specialize your heroes.");
+    app.state.log.push(`The Company reached level ${player.level}. You earned 1 talent point.`);
   }
   if (player.level === 99) player.xp = 0;
   const levels = player.level - initialLevel;
   if (levels > 0) {
     syncDerivedStats();
     player.hp = player.maxHp;
-    app.state.log.push("Level growth grants +1 Strength, +1 Vitality, +8 max HP, and a full repair.");
+    app.state.log.push("Each level adds 1 Strength, 1 Vitality and 8 max HP. You return to camp at full HP.");
   }
   return `+${amount} XP.` + (levels > 0 ? ` Reached level ${player.level} and gained ${levels} talent point${levels === 1 ? "" : "s"}.` : "");
 }
@@ -8073,12 +11353,7 @@ function spendMaterials(cost) {
 }
 
 function collectMaterials(materials) {
-  Object.entries(materials).forEach(([key, value]) => {
-    if (!Object.prototype.hasOwnProperty.call(app.state.run.pendingMaterials, key)) {
-      app.state.run.pendingMaterials[key] = 0;
-    }
-    app.state.run.pendingMaterials[key] += Number(value) || 0;
-  });
+  return mergeMaterials(app.state.run.pendingMaterials, materials);
 }
 
 function captureRunLoot() {
@@ -8164,15 +11439,18 @@ function addInventoryItems(items, sourceLabel = "Reward") {
 }
 
 function mergeMaterials(target, source) {
-  Object.entries(source || {}).forEach(([key, value]) => {
-    if (!Object.prototype.hasOwnProperty.call(target, key)) {
-      target[key] = 0;
-    }
-    target[key] += Number(value) || 0;
-  });
+  const inPack = target === app.state.run.pendingMaterials;
+  const packed = inPack ? fitMaterials(source || {}) : source || {};
+  for (const [key, amount] of Object.entries(packed)) {
+    target[key] = (target[key] || 0) + amount;
+  }
+  const left = inPack ? materialLoad(source || {}) - materialLoad(packed) : 0;
+  if (left) app.state.log.push(`Your pack is full. You left ${left} materials behind. Use Exit Patrol to bring the rest home.`);
+  return {packed, left};
 }
 
 function getSalvageReward(item) {
+  if (item.inherited) return { gold: 0, materials: {} };
   const value = salvageValues[item.rarity] || salvageValues.Common;
   const primaryMaterial = {
     weapon: "iron",
@@ -8230,11 +11508,12 @@ function getDerivedStats() {
   };
 }
 
-function calculateDerivedStats(player) {
-  const setBonuses = getEquipmentSetBonuses(player);
+function calculateDerivedStats(player, id = player.leaderId) {
+  const equipment = equipmentForHero(player, id);
+  const setBonuses = getEquipmentSetBonuses(player, id);
   const bonus = equipmentSlots.reduce(
     (acc, slot) => {
-      const item = player.equipment[slot];
+      const item = equipment[slot];
       acc.attack += item.attack;
       acc.vitality += item.vitality;
       acc.agility += item.agility;
@@ -8256,7 +11535,7 @@ function calculateDerivedStats(player) {
     agility,
     intelligence,
     maxHp,
-    armorPenetration: player.equipment.weapon.armorPenetration || 0,
+    armorPenetration: equipment.weapon.armorPenetration || 0,
     armor: Math.floor(vitality / 4) + player.talents.bulwark + (setBonuses.armor || 0),
     criticalChance: Math.min(0.08 + agility * 0.012 + (player.talents.precision || 0) * 0.04 + (setBonuses.criticalChance || 0), 0.5),
     potionHeal: POTION_HEAL + intelligence * 2 + (player.talents["field-medicine"] || 0) * 4 + (setBonuses.potionHeal || 0),
@@ -8271,8 +11550,9 @@ function getEquipmentSetForItem(itemOrId) {
   return equipmentSetDefinitions.find((set) => set.itemIds.includes(itemId)) || null;
 }
 
-function getActiveEquipmentSets(player = app.state.player) {
-  const equippedIds = new Set(equipmentSlots.map((slot) => player.equipment?.[slot]?.id).filter(Boolean));
+function getActiveEquipmentSets(player = app.state.player, id = player.leaderId) {
+  const equipment = equipmentForHero(player, id);
+  const equippedIds = new Set(equipmentSlots.map((slot) => equipment?.[slot]?.id).filter(Boolean));
   return equipmentSetDefinitions.map((set) => {
     const pieces = set.itemIds.reduce((count, itemId) => count + Number(equippedIds.has(itemId)), 0);
     return {
@@ -8283,8 +11563,8 @@ function getActiveEquipmentSets(player = app.state.player) {
   });
 }
 
-function getEquipmentSetBonuses(player = app.state.player) {
-  return getActiveEquipmentSets(player).reduce((totals, set) => {
+function getEquipmentSetBonuses(player = app.state.player, id = player.leaderId) {
+  return getActiveEquipmentSets(player, id).reduce((totals, set) => {
     set.activeBonuses.forEach((bonus) => {
       Object.entries(bonus).forEach(([key, value]) => {
         if (key !== "pieces" && key !== "description" && typeof value === "number") {
@@ -8296,14 +11576,14 @@ function getEquipmentSetBonuses(player = app.state.player) {
   }, {});
 }
 
-function getEquipmentSetBonusValue(key, player = app.state.player) {
-  return Number(getEquipmentSetBonuses(player)[key]) || 0;
+function getEquipmentSetBonusValue(key, player = app.state.player, id = player.leaderId) {
+  return Number(getEquipmentSetBonuses(player, id)[key]) || 0;
 }
 
 function syncPlayerState(state) {
   const derived = calculateDerivedStats(state.player);
   state.player.maxHp = derived.maxHp;
-  state.player.hp = clamp(toSafeInteger(state.player.hp, derived.maxHp), 0, derived.maxHp);
+  state.player.hp = state.run?.status === "camp" ? derived.maxHp : clamp(toSafeInteger(state.player.hp, derived.maxHp), 0, derived.maxHp);
 }
 
 function normalizeItem(item, expectedSlot) {
@@ -8327,6 +11607,11 @@ function normalizeItem(item, expectedSlot) {
     affixIds,
     clamp(toSafeInteger(item.itemLevel, 1), 1, 99)
   );
+  if (item.ownerId != null) {
+    if (!partyRoleById.has(item.ownerId)) throw new Error("Unknown gear owner.");
+    normalized.ownerId = item.ownerId;
+  }
+  if (item.inherited === true) normalized.inherited = true;
   const offer = item.reforge;
   if (reforgeCost(normalized) && affixIds.includes(offer?.original) &&
       Array.isArray(offer.options) && offer.options.length === 2 && new Set(offer.options).size === 2 &&
@@ -8334,6 +11619,66 @@ function normalizeItem(item, expectedSlot) {
     normalized.reforge = { original: offer.original, options: [...offer.options] };
   }
   return normalized;
+}
+
+function validateTraining(errors) {
+  const text = value => typeof value === "string" && value.trim().length > 0;
+  const level = value => Number.isInteger(value) && value >= 1 && value <= 99;
+  const uniqueList = list => Array.isArray(list) && list.length > 0 && new Set(list).size === list.length;
+
+  // Whirlwind uses the Fighter's ability ID and the spin technique's cost.
+  for (const [id, unlock] of [["berserk", 1], ["shield-bash", 1], ["whirlwind", 2]]) {
+    if (!abilityDefinitions.some(a => a.id === id && a.unlockLevel === unlock)) {
+      errors.push(`Fighter needs ${id} at level ${unlock}.`);
+    }
+  }
+  for (const ability of abilityDefinitions) {
+    if (!text(ability.name) || !level(ability.unlockLevel)) errors.push(`Invalid Fighter skill ${ability.id}.`);
+  }
+  if (techniques.spin?.[3] !== 2) errors.push("Whirlwind needs the level 2 spin technique.");
+  for (const [id, entry] of Object.entries(techniques)) {
+    // The save reader supports two subsequent activations of cooldown.
+    const [name, cost, cooldown, unlock, effect] = Array.isArray(entry) ? entry : [];
+    if (!text(name) || !text(effect) || !level(unlock) || !Number.isInteger(cost) || cost < 0 ||
+        cost > COMBAT_ENERGY_MAX || !Number.isInteger(cooldown) || cooldown < 0 || cooldown > 2) {
+      errors.push(`Invalid technique ${id}. Check name, cost, cooldown, unlock and effect.`);
+    }
+  }
+  for (const id of Object.keys(skillSchools)) {
+    if (id === "vanguard" || !partyRoleById.has(id)) errors.push(`Unknown skill school ${id}.`);
+  }
+  for (const {id, skill} of partyRoleTemplates) {
+    if (!text(skill)) errors.push(`Missing signature skill for ${id}.`);
+    if (id !== "vanguard") {
+      const school = skillSchools[id];
+      if (!uniqueList(school) || school.length !== schoolUnlockLevels.length) {
+        errors.push(`Skill school ${id} needs ${schoolUnlockLevels.length} distinct techniques.`);
+      } else {
+        for (const key of school) {
+          if (key === "spin" || !Object.hasOwn(techniques, key)) errors.push(`Skill school ${id} references unknown technique ${key}.`);
+        }
+      }
+    }
+    const training = trainedRoles[id];
+    const [speed, weapons, armor] = Array.isArray(training) ? training : [];
+    if (!Number.isInteger(speed) || speed <= 0 || !uniqueList(weapons) || !uniqueList(armor)) {
+      errors.push(`Invalid initiative or equipment choices for ${id}.`);
+    } else {
+      for (const key of [...weapons, ...armor]) {
+        if (!Object.hasOwn(armaments, key)) errors.push(`Training for ${id} references unknown equipment ${key}.`);
+      }
+    }
+    const passives = passivePairs[id];
+    if (!Array.isArray(passives) || passives.length !== 2 || passives.some(p => !text(p?.[0]) || !text(p?.[1]))) {
+      errors.push(`Invalid passive pair for ${id}.`);
+    }
+  }
+  for (const key of ["clasp", ...accessoryChoices("ranger")]) {
+    if (!Object.hasOwn(armaments, key)) errors.push(`Missing accessory ${key}.`);
+  }
+  for (const [key, item] of Object.entries(armaments)) {
+    if (!text(item?.[0]) || !text(item?.[1]) || !Number.isInteger(item?.[2])) errors.push(`Invalid equipment ${key}.`);
+  }
 }
 
 function validateContentRegistries() {
@@ -8353,6 +11698,8 @@ function validateContentRegistries() {
   };
 
   assertUniqueIds("abilities", abilityDefinitions);
+  assertUniqueIds("roles", partyRoleTemplates);
+  validateTraining(errors);
   assertUniqueIds("affixes", affixDefinitions);
   assertUniqueIds("achievements", achievementDefinitions);
   assertUniqueIds("boons", boonDefinitions);
@@ -8360,7 +11707,12 @@ function validateContentRegistries() {
   assertUniqueIds("events", expeditionEventDefinitions);
   assertUniqueIds("laws", astralLawDefinitions);
   assertUniqueIds("quests", questTemplates);
-  assertUniqueIds("regional enemies", regionalEnemyDefinitions);
+  assertUniqueIds("enemies", allEnemyDefinitions);
+  for (const enemy of allEnemyDefinitions) {
+    if (!Number.isInteger(enemy.initiative) || enemy.initiative <= 0) {
+      errors.push(`Enemy ${enemy.id} needs positive integer initiative.`);
+    }
+  }
   assertUniqueIds("regions", regionDefinitions);
   assertUniqueIds("equipment sets", equipmentSetDefinitions);
   assertUniqueIds("items", lootTable);
@@ -8540,6 +11892,9 @@ function normalizeLootReveal(value) {
     return null;
   }
   return {
+    ...(value.cullComplete === true ? { cullComplete: true } : {}),
+    foundKit: value.foundKit === true,
+    leftBehind: Math.max(0, toSafeInteger(value.leftBehind, 0)),
     wagerResult: ["won", "lost"].includes(value.wagerResult) ? value.wagerResult : null,
     tabletPaid: value.tabletPaid === true,
     gold: Math.max(0, toSafeInteger(value.gold, 0)),
@@ -8572,6 +11927,8 @@ function normalizeCombatReport(value) {
           .map((entry) => ({ actorId: entry.actorId.slice(0, 80), label: entry.label.slice(0, 80) }))
       : [],
     summary: typeof value.summary === "string" ? value.summary.slice(0, 180) : "",
+    ...(typeof value.skillResult === "string" ? {skillResult:value.skillResult.slice(0,120)} : {}),
+    ...(value.hexBlocked === true ? {hexBlocked:true} : {}),
     ...(partyRoleById.has(value.hexTarget) ? { hexTarget: value.hexTarget } : {}),
     ...(typeof value.bossResult === "string" ? { bossResult: value.bossResult.slice(0, 100) } : {}),
     ...(typeof value.highlight === "string" && value.highlight ? { highlight: value.highlight.slice(0, 100) } : {}),
@@ -8579,13 +11936,21 @@ function normalizeCombatReport(value) {
   };
 }
 
-function normalizeExpeditionEvent(value, run, player) {
+function normalizeExpeditionEvent(value, run, player, meta = app.state.meta) {
   if (!value || typeof value !== "object" || typeof value.id !== "string") {
     return null;
   }
+  if (run.scavenging && value.id === "scout-tracks") return { id: value.id };
   const event = expeditionEventDefinitions.find((entry) => entry.id === value.id);
+  if (event?.scheduled) return nextJobStop(run, meta) === event ? {id:event.id} : null;
   if (!event || (event.specialist && !canUseSpecialist(event, run, player))) {
     return null;
+  }
+  if (event.id === "boulder-cave") {
+    if (run.regionId !== event.regionId || !caveGoblin.depths.includes(run.floor)) return null;
+    if (!run.eventsResolved.includes(event.id)) return { id: event.id };
+    if (value.stage !== "chest" || typeof value.trapped !== "boolean") return null;
+    return { id: event.id, stage: "chest", trapped: value.trapped };
   }
   const pendingChoice = event.choices.find((choice) => choice.id === value.pendingChoiceId && choice.effects?.lawChoice);
   return value.choosingLaw && pendingChoice
@@ -8624,8 +11989,8 @@ function escapeHtml(value) {
   });
 }
 
-function formatItemComparison(item) {
-  const difference = compareToEquipped(item);
+function formatItemComparison(item, id) {
+  const difference = compareToEquipped(item, id);
   return difference === 0 ? "Same Gear Score" : `${difference > 0 ? "+" : ""}${difference} Gear Score`;
 }
 
@@ -8640,13 +12005,13 @@ function formatBonuses(item) {
     .join(" | ");
 }
 
-function compareToEquipped(item) {
-  return itemRetentionValue(item) - itemRetentionValue(app.state.player.equipment[item.slot]);
+function compareToEquipped(item, id = item.ownerId || app.state.player.leaderId) {
+  return itemRetentionValue(item) - itemRetentionValue(equipmentForHero(app.state.player, id)[item.slot]);
 }
 
-function gearComparisonMarkup(item, activeSets) {
-  const equipped = app.state.player.equipment[item.slot];
-  const score = compareToEquipped(item);
+function gearComparisonMarkup(item, activeSets, id = item.ownerId || app.state.player.leaderId, recipe = false) {
+  const equipped = equipmentForHero(app.state.player, id)[item.slot];
+  const score = compareToEquipped(item, id);
   const changes = Object.entries(gearStatLabels)
     .filter(([key]) => item[key] !== equipped[key])
     .map(([key, label]) => {
@@ -8666,16 +12031,17 @@ function gearComparisonMarkup(item, activeSets) {
     const effect = normalizeUiCopy(getAutomatedSetBonusDescription(set, changed));
     return `<small class="set-copy ${incoming ? "is-gain" : "is-loss"}">${incoming ? "Gain" : "Lose"} ${escapeHtml(set.name)} ${changed.pieces}-piece · ${escapeHtml(effect)}</small>`;
   }).join("");
-  return `
+  const details = `
     <div class="item-meta">
       <span>${item.rarity} ${sentenceCase(item.slot)}</span>
       <span>${formatBonuses(item)}</span>
     </div>
     <div class="gear-comparison">
-      <div class="gear-score"><span class="${score > 0 ? "is-gain" : score < 0 ? "is-loss" : ""}">${formatItemComparison(item)}</span> vs ${escapeHtml(equipped.name)}</div>
+      <div class="gear-score"><span class="${score > 0 ? "is-gain" : score < 0 ? "is-loss" : ""}">${formatItemComparison(item, id)}</span> vs ${escapeHtml(equipped.name)}</div>
       <div class="gear-deltas">${changes || "Same item stats"}</div>
-      ${setChanges}
+      ${recipe ? "" : setChanges}
     </div>`;
+  return recipe ? setChanges + '<details><summary>Item stats &amp; score</summary>' + details + '</details>' : details;
 }
 
 function buildEncounterText() {
@@ -8684,26 +12050,45 @@ function buildEncounterText() {
     const region = getRegionDefinition(app.state.world.selectedRegionId);
     const boss = region.boss.startsWith("The ") ? region.boss : `the ${region.boss}`;
     if (app.state.campReport) return app.state.campHeadline || app.state.campReport.split(". ")[0];
-    if (!app.state.meta.runs) return "Search for 1 Quest Energy. Go deeper for more XP or Exit to secure your bonus.";
+    if (!app.state.meta.runs) return "The grain road is blocked. Send a patrol into Verdant Woods to clear a path for the wagons.";
     if (region.id === "frostpeak-bastion" && !app.state.meta.regionClears[region.id]) {
-      return "First climb · Check Wyvern Ward recipes under Regions or begin now.";
+      return "Before you climb, check the Blacksmith for Wyvern Ward recipes.";
     }
-    return `Track ${boss} on Level ${getRegionDepthCount(region.id)}. Select a hero to switch paths.`;
+    if (app.state.meta.regionClears[region.id]) return `The road through ${region.name} is open. You can challenge ${boss} again on level ${getRegionDepthCount(region.id)}.`;
+    return `Track ${boss} on Level ${getRegionDepthCount(region.id)}. Open Squad to check equipment.`;
   }
   if (run.status === "patrol") {
     return run.lastOutcome || `The squad is patrolling Dungeon Level ${run.floor}.`;
   }
   if (run.status === "loot") {
     const down = run.party.filter((member) => member.hp <= 0).length;
-    if (down) return `${down} down. Long rest for 10 Quest Energy to revive allies, or Exit to bank your haul.`;
+    if (down) {
+      const energy = app.state.meta.questEnergy;
+      const revive = run.recoveryKits && energy >= restCosts.long;
+      if (revive) return `${down} down. Revive with 10 Quest Energy and 1 kit, or choose Exit Patrol.`;
+      const supply = run.recoveryKits ? "Revival needs 10 QE." : "No kits.";
+      const rest = energy >= restCosts.short && fieldRestPlan("short", run)?.changed ? "Short rest helps survivors. " : "";
+      if (!energy) return `${down} down. ${supply} Choose Exit Patrol or wait for energy.`;
+      const search = !run.recoveryKits && canScavenge(run) ? "Scavenge for a kit or " : "";
+      return `${down} down. ${supply} ${rest}${search}choose Exit Patrol.`;
+    }
+    const upgrade = fieldForgeUpgrade(run);
+    if (run.patrolWins >= 50) return `${run.patrolWins} wins · 50 reached! Keep exploring or choose Exit Patrol to ${upgrade ? "forge " + upgrade : "bank your haul"}.`;
+    if (upgrade) return `${run.patrolWins}${run.party.length>1?"/50":""} wins · Exit Patrol to forge ${upgrade} or keep scavenging for materials and kits.`;
     const chance = Math.round(getPatrolDescentChance(run) * 100);
-    if (getHuntOffer(run)) return `Search · ${chance}% to descend. Hunt · stay here for guaranteed materials on victory. Exit · ${getPatrolXp(run, "exit")} XP.`;
-    return `${chance}% chance to descend. Exit secures ${getPatrolXp(run, "exit")} XP and your pack.`;
+    if (nextJobStop(run)) return "Continue Patrol to visit " + nextJobStop(run).name + " or choose Exit Patrol.";
+    const search = run.floor >= getRegionDepthCount(run.regionId) ? "Track the boss" : chance ? chance + "% chance to descend" : "Search this level";
+    if (getHuntOffer(run)) return `You can hunt here for materials or return with ${getPatrolXp(run, "exit")} XP.`;
+    return `${search}. Exit Patrol secures ${getPatrolXp(run, "exit")} XP and your pack.`;
   }
   if (run.status === "event") {
     const expeditionEvent = getCurrentEventDefinition();
-    if (!expeditionEvent) return "The patrol pauses at an uncertain fork in the road.";
+    if (!expeditionEvent) return "The trail forks here. The patrol waits for orders.";
     const prompt = `${expeditionEvent.name}: ${expeditionEvent.text}`;
+    if (expeditionEvent.scheduled || expeditionEvent.id === "scout-tracks") return prompt;
+    if (expeditionEvent.id === "fallen-gate") return prompt + " Either choice starts a fight. Exit Patrol to leave safely.";
+    if (expeditionEvent.id === "boulder-cave") return prompt;
+    if (expeditionEvent.id === "ember-forge") return `Wandering Forge · ${run.pendingGold} pack gold. “Coin up front,” says the smith. “The work will last until you get home.” Only Exit Patrol avoids a fight.`;
     return run.party.length ? `${prompt} Both choices lead to combat.` : prompt;
   }
   if (run.status === "victory" || run.status === "complete" || run.status === "dead") {
@@ -8711,27 +12096,27 @@ function buildEncounterText() {
   }
   const outlook = getRoundOutlook(run);
   const scorch = outlook.scorch ? ` Scorch may add ${outlook.scorch} per hero.` : "";
-  return `Up to ${outlook.maxIncoming} squad damage if ${outlook.enemies.length === 1 ? "the foe strikes" : "all foes strike"}.${scorch}`;
+  return `Up to ${outlook.maxIncoming} damage if ${outlook.enemies.length === 1 ? "the foe strikes" : "all foes strike"}.${scorch}`;
 }
 
 function buildCanvasLabel() {
   const { run, player } = app.state;
   if (run.status === "camp") {
     const region = getRegionDefinition(app.state.world.selectedRegionId);
-    return `The frontier squad rests at camp, preparing a patrol in ${region?.name || "Verdant Woods"}.`;
+    return `The Company is preparing a patrol in ${region?.name || "Verdant Woods"}.`;
   }
   if (run.status === "patrol") {
     return `The squad patrols Dungeon Level ${run.floor}. Pack: ${describePack(captureRunLoot())}. The tablet has paid ${run.tabletGold} gold.`;
   }
   if (run.status === "event") {
     const expeditionEvent = getCurrentEventDefinition();
-    return `The squad discovers ${expeditionEvent?.name || "an unknown signal"} on Dungeon Level ${run.floor}.`;
+    return `The squad discovers ${expeditionEvent?.name || "something off the trail"} on Dungeon Level ${run.floor}.`;
   }
   if (["encounter", "combat"].includes(run.status)) {
     const enemies = getActiveCombatEnemies(run);
     const livingParty = run.party.filter((member) => member.hp > 0).length;
     const livingEnemies = enemies.filter((enemy) => enemy.hp > 0).length;
-    return `${enemyPartyName(run)} · ${livingParty} squad members face ${livingEnemies} hostile${livingEnemies === 1 ? "" : "s"} on Dungeon Level ${run.floor}. Green bars are shields, yellow bars are HP, and blue bars are energy.`;
+    return `${enemyPartyName(run)} · ${livingParty} squad members face ${livingEnemies} hostile${livingEnemies === 1 ? "" : "s"} on Dungeon Level ${run.floor}. Green shows allied Guard or enemy Shield. Violet shows Barrier, yellow HP and blue resources.`;
   }
   if (run.status === "loot" || run.status === "victory" || run.status === "complete") {
     return `The tablet paid gold and the squad packed materials on Dungeon Level ${run.floor}.`;
@@ -9008,6 +12393,7 @@ function makeId() {
 }
 
 function sentenceCase(text) {
+  if (text === "voidink") return "Void Ink";
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
@@ -9087,7 +12473,8 @@ function getReadyRasterAsset(registry, key) {
         redrawSquadPreviews();
         if (heroArt.anchors[key] || key.startsWith("gear:") || key.startsWith("cuirass:")) refreshHeroPortraits();
       }
-      if (record.status === "ready" && !document.hidden && sceneIsVisible) {
+      if (record.status === "ready" && !document.hidden && loanBattle && !startingParty) drawLoanField();
+      else if (record.status === "ready" && !document.hidden && sceneIsVisible) {
         drawScene();
       }
     };
@@ -9183,11 +12570,13 @@ function drawWornItem(context, layout, id, x, y, size) {
     size * unit, size * unit);
 }
 
-// Bake just the raised blade into a disposable sprite so both the static preview
-// and the articulated hand use the same pixels. No pixel reads (works on file://).
+// Remove the original blade along the hand seam. Atlas replacements fit inside
+// this cached sprite. The longer steel blade follows the same hand outside its bounds.
 function withEquippedBlade(layout, weapon) {
   const socket = bladeSockets[layout.key];
-  if (!socket || !document.createElement || !getReadyRasterAsset(combatantAssets, "gear:weapon")) return layout;
+  if (!socket || !document.createElement) return layout;
+  const plainSteel = weapon === "rustblade" && layout.key.endsWith(":arms");
+  if (!plainSteel && !getReadyRasterAsset(combatantAssets, "gear:weapon")) return layout;
   const key = [layout.key, layout.armorKey, weapon].join(":");
   let image = bladeModels.get(key);
   if (!image) {
@@ -9213,25 +12602,27 @@ function withEquippedBlade(layout, weapon) {
       context.lineTo(51, -1);
       context.closePath();
     };
-    context.save();
-    traceBlade();
-    context.clip();
-    context.translate(x, y);
-    const reach = halberd && layout.key.endsWith(":arms") ? 3 : 0;
-    context.rotate(Math.atan2(ty - y, tx - x + reach));
-    const breadth = layout.key.endsWith(":dancer") ? 0.86 : 0.59;
-    context.scale(1, halberd ? 0.42 : breadth);
-    // Taper at the grip to omit the tile's own crossguard and its outer tips.
-    context.beginPath();
-    for (const side of [-1, 1]) {
-      const points = [[0, .07], [.12, .12], [.28, .5], [1, .5]];
-      for (const [u, v] of side < 0 ? points : points.reverse()) context.lineTo(u * size, side * v * size);
+    if (!plainSteel) {
+      context.save();
+      traceBlade();
+      context.clip();
+      context.translate(x, y);
+      const reach = halberd && layout.key.endsWith(":arms") ? 3 : 0;
+      context.rotate(Math.atan2(ty - y, tx - x + reach));
+      const breadth = layout.key.endsWith(":dancer") ? 0.86 : 0.59;
+      context.scale(1, halberd ? 0.42 : breadth);
+      // Taper at the grip to omit the tile's own crossguard and its outer tips.
+      context.beginPath();
+      for (const side of [-1, 1]) {
+        const points = [[0, .07], [.12, .12], [.28, .5], [1, .5]];
+        for (const [u, v] of side < 0 ? points : points.reverse()) context.lineTo(u * size, side * v * size);
+      }
+      context.closePath();
+      context.clip();
+      context.rotate(3 * Math.PI / 4);
+      drawWornItem(context, { x: -50, y: 0, width: 100, height: 100 }, weapon, -size * .075, -size * .075, size);
+      context.restore();
     }
-    context.closePath();
-    context.clip();
-    context.rotate(3 * Math.PI / 4);
-    drawWornItem(context, { x: -50, y: 0, width: 100, height: 100 }, weapon, -size * .075, -size * .075, size);
-    context.restore();
 
     traceBlade();
     context.rect(-55, -2, 110, 104);
@@ -9241,48 +12632,66 @@ function withEquippedBlade(layout, weapon) {
     if (bladeModels.size >= 5) bladeModels.delete(bladeModels.keys().next().value);
     bladeModels.set(key, image);
   }
-  return { ...layout, image, frame: null, heldWeapon: true };
+  return { ...layout, image, frame: null, plainSteel };
 }
 
 function drawHero(context, layout, id, player, flash = false, pose = null) {
   const anchor = heroArt.anchors[layout.key];
   if (!anchor) return drawRasterCombatant(context, layout, flash);
-  if (player.partyIds[0] === id) {
-    layout = bodyArmor.dress(layout, player.equipment?.armor);
-    layout = withEquippedBlade(layout, player.equipment?.weapon.id ?? "rustblade");
+  if (player.equipmentByHero || player.partyIds[0] === id) {
+    const equipment = equipmentForHero(player, id);
+    layout = bodyArmor.dress(layout, equipment?.armor);
+    layout = withEquippedBlade(layout, equipment?.weapon.id ?? "rustblade");
   }
   if (pose) {
     drawGroundShadow(context, layout.x + layout.width / 2, layout.y + layout.height - 3,
       layout.width * 0.52, layout.height * 0.074);
     return heroMotion.draw(context, layout, id, pose,
-      local => drawBackGear(context, local, id, player, anchor),
+      local => drawGreatsword(context, local),
       local => drawFrontGear(context, local, id, player, anchor));
   }
-  drawBackGear(context, layout, id, player, anchor);
+  drawGreatsword(context, layout);
   if (!drawRasterCombatant(context, layout, flash)) return false;
   drawFrontGear(context, layout, id, player, anchor);
   return true;
 }
 
-function drawBackGear(context, layout, id, player, [sx, sy]) {
-  // Both Oathguard frames already carry a sword and shield.
-  if (player.partyIds[0] !== id || layout.heldWeapon || ["party:vanguard", "alt:vanguard"].includes(layout.key)) return;
-  const weapon = player.equipment?.weapon.id ?? "rustblade";
-  // Leave space for the spell in an Arcanist’s hand.
-  const [x, y, size, degrees] = id === "arcanist" ? [sx - 1, 26, 40, 37]
-    : [sx - 9, Math.max(22, sy - 2), 44, 0];
-  context.save();
-  context.translate(layout.x + layout.width / 2 + layout.height * x / 100, layout.y + layout.height * y / 100);
-  context.rotate(degrees * Math.PI / 180);
-  drawWornItem(context, { x: -layout.width / 2, y: 0, width: layout.width, height: layout.height }, weapon, 0, 0, size);
-  context.restore();
+// Carry the common blade from the same hand socket as the atlas weapons.
+// Drawing past the cropped frame gives the two-handed sword its full reach.
+function drawGreatsword(ctx, layout) {
+  if (!layout.plainSteel) return;
+  const { from: [x, y], to: [tx, ty] } = bladeSockets[layout.key];
+  const tip = layout.key === "alt:arms" ? 55 : 53;
+  const facet = (color, ...points) => {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    for (let i = 0; i < points.length; i += 2) ctx.lineTo(points[i], points[i + 1]);
+    ctx.closePath();
+    ctx.fill();
+  };
+  ctx.save();
+  ctx.translate(layout.x + layout.width / 2, layout.y);
+  ctx.scale(layout.height / 100, layout.height / 100);
+  ctx.translate(x, y);
+  ctx.rotate(Math.atan2(ty - y, tx - x));
+  // Seat the tang behind the existing guard even at full swing.
+  facet("#25242a", -4,-1.9, 1,-3.5, 1,3.5, -4,1.9);
+  facet("#9caeba", -3,-1.4, 1,-2.5, 1,0, -3,0);
+  facet("#101821", -1,-4.5, tip-10,-3.5, tip,0, tip-10,3.5, -1,4.5);
+  facet("#f3faf8", 0,-3.9, tip-10,-2.9, tip-1.5,0, tip-10,2.9, 0,3.9);
+  facet("#abc1d0", 0,-2.9, tip-10,-2.2, tip-2,0, 0,0);
+  facet("#506781", 0,0, tip-2,0, tip-10,2.3, 0,3.2);
+  facet("#364657", 2,-.8, tip-13,-.4, tip-10,0, 2,.4);
+  facet("#d4e4e9", 2,.4, tip-10,0, 3,1);
+  facet("#dbeaf1", 16,-3, 24,-2.7, 19,-.6, 13,-.7);
+  facet("#738da1", 13,.8, 19,.6, 15,2.9, 9,3);
+  ctx.restore();
 }
 
 function drawFrontGear(context, layout, id, player, anchor) {
   const [sx, sy, tx, ty, kx, ky] = anchor;
-  const leader = player.partyIds[0] === id;
-  const gear = player.equipment;
-  if (leader) {
+  const gear = equipmentForHero(player, id);
+  if (player.equipmentByHero || player.partyIds[0] === id) {
     const size = bodyArmor.styles[gear?.armor?.id ?? "brigandine"]?.size ?? 18;
     const shoulderX = sx - (size - 18) * .32;
     drawWornItem(context, layout, gear?.armor.id ?? "brigandine", shoulderX, sy, size);
@@ -9368,7 +12777,7 @@ function initializeSceneAnimationControls() {
 
 function hasVisibleStage() {
   return !document.hidden && (app.elements.appShell.hidden
-    ? startingParty && !app.elements.partyPicker.hidden
+    ? (startingParty || loanBattle) && !app.elements.partyPicker.hidden
     : sceneIsVisible);
 }
 
@@ -9419,12 +12828,12 @@ function triggerSceneEffect(type, value, delay = 0) {
   startSceneAnimation();
 }
 
-function drawScene(timestamp = performance.now()) {
-  const context = app.canvas.getContext("2d");
+function drawScene(timestamp = performance.now(), canvas = app.canvas) {
+  const context = canvas.getContext("2d");
   const { run } = app.state;
   const height = SCENE_LOGICAL_HEIGHT;
-  const scale = app.canvas.height / height;
-  const width = app.canvas.width / scale;
+  const scale = canvas.height / height;
+  const width = canvas.width / scale;
   const inCamp = run.status === "camp";
   const combat = run.status === "combat" || run.status === "encounter";
   sceneEffects = sceneEffects.filter((effect) => timestamp - effect.startedAt <= 720);
@@ -9445,25 +12854,15 @@ function drawScene(timestamp = performance.now()) {
     else drawDungeonFloor(context, width, height, run.floor, timestamp);
   }
 
-  const squad = inCamp ? app.state.player.partyIds.slice(0, app.state.player.partySize).map((id) => partyRoleById.get(id))
-    : run.party?.length ? run.party : [{ id: app.state.player.leaderId }];
+  if (inCamp) { context.restore(); return; }
+  const squad = run.party?.length ? run.party : [{ id: app.state.player.leaderId }];
   const living = squad.filter((member) => member.hp !== 0).slice(0, 5);
   const exchange = reduceMotion ? null : fieldMotion.read(run, timestamp);
   const hostiles = combat ? getActiveCombatEnemies(run).filter((enemy) => enemy.hp > 0) : [];
   const formation = formationSlots(living, hostiles, width, combat);
-  if(inCamp){
-    const step=Math.min(115,width/(living.length+3));
-    for (const slot of formation){
-      const index=living.indexOf(slot.actor);
-      slot.x=width/2+((living.length-1)/2-index)*step;
-      slot.y=index%2?320:342;
-      slot.w=step*0.93;
-      slot.h=index%2?116:128;
-    }
-  }
   const initial = exchange ? formationSlots(exchange.heroes, exchange.foes, width, true) : formation;
   fieldMotion.place(context, initial, formation, exchange, timestamp, reduceMotion, focusTarget);
-  if (!app.elements.lootReveal.hidden) {
+  if (canvas === app.canvas && !app.elements.lootReveal.hidden) {
     app.elements.lootReveal.style.opacity = exchange ? String(clamp(1 - (exchange.end - timestamp + exchange.start) / 175, 0, 1)) : "";
   }
   if (!exchange && ["loot", "victory", "complete"].includes(run.status)) {

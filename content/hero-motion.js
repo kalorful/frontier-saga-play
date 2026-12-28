@@ -82,7 +82,7 @@ const heroMotion = (() => {
 
   // Split only along clothing seams. Overlap the joints slightly so the
   // underlying leg, arm or belt remains covered through the full stride.
-  function draw(ctx, layout, id, pose, back, front) {
+  function draw(ctx, layout, id, pose, blade, front) {
     const style = layout.key.split(":")[1];
     const longCoat = Object.hasOwn(longCoats, layout.key);
     const rig = longCoat ? longCoats[layout.key] : rigs[layout.key];
@@ -157,7 +157,6 @@ const heroMotion = (() => {
     ctx.save();
     ctx.translate(0, -0.92 * breath + wind * 2.1 + hit * 1.65);
     pivot(ctx, 0, hinge, turn);
-    back(local);
     ctx.save();
     ctx.beginPath();
     ctx.rect(-60, -3, 120, 110);
@@ -175,6 +174,7 @@ const heroMotion = (() => {
       ctx.save();
       const swing = pose.swing * (pose.skill ? 1.12 : 1) - 0.23 * wind;
       pivot(ctx, x, y, rig.angle * swing + Math.sin(time * 3.24) * 0.031 - 0.09 * hit);
+      blade(local);
       ctx.beginPath();
       contour(ctx, rig);
       ctx.clip();
