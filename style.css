@@ -363,8 +363,8 @@ body:not([data-game-mode="camp"]) .crest { width: 34px; }
 .primary-button:hover,
 .ghost-button:hover,
 .action-button:hover:not(:disabled) {
+  /* No lift here. A mouse resting on the edge would lose the button and make it shake. */
   filter: brightness(1.1);
-  transform: translateY(-1px);
   box-shadow: inset 0 0 0 1px rgba(255,255,255,0.15), 0 5px 0 rgba(0,0,0,0.46);
 }
 
@@ -3052,7 +3052,7 @@ body:not([data-game-mode="camp"]) .crest { width: 34px; }
 @media (min-width: 1051px) and (max-height: 820px) {
   [data-mode="combat"] :where(.scene-frame) > canvas { height: clamp(174px, 100svh - 548px, 30vw); }
   [data-mode="combat"][data-squad="5"] .scene-frame > canvas { height: clamp(158px, 100svh - 580px, 30vw); }
-  .scene-frame:has(.boss-warning:not([hidden])) > canvas { height: clamp(154px, 100svh - 550px, 30vw); }
+  .scene-panel:has(.boss-warning:not([hidden])) .scene-frame > canvas { height: clamp(154px, 100svh - 550px, 30vw); }
 }
 .boss-warning .boss-phase, .boss-warning b { color: var(--signal); font-weight: 750; }
 .boss-warning b { font-size: 19px; line-height: 1; }
@@ -3078,13 +3078,13 @@ body:not([data-game-mode="camp"]) .crest { width: 34px; }
   .boss-warning b { grid-area: 1 / 4 / 3 / 5; }
 }
 @media (max-width: 680px) {
-  .scene-frame:has(.boss-warning:not([hidden])) > canvas { height: clamp(95px, 100svh - 690px, 48vw); }
-  .scene-frame:has(.boss-warning:not([hidden])) .round-banner { font-size: 11px; line-height: 1.22; gap: 5px; }
+  .scene-panel:has(.boss-warning:not([hidden])) .scene-frame > canvas { height: clamp(95px, 100svh - 690px, 48vw); }
+  .scene-panel:has(.boss-warning:not([hidden])) .scene-frame .round-banner { font-size: 11px; line-height: 1.22; gap: 5px; }
 }
 @media (max-width: 680px) and (max-height: 730px) {
-  .scene-frame:has(.boss-warning:not([hidden])) > canvas { height: clamp(62px, 100svh - 613px, 96px); }
-  .scene-frame:has(.boss-warning:not([hidden])) .unit-resource { line-height: 1.02; }
-  .scene-frame:has(.boss-warning:not([hidden])) .force-heading { margin-bottom: 0; }
+  .scene-panel:has(.boss-warning:not([hidden])) .scene-frame > canvas { height: clamp(62px, 100svh - 613px, 96px); }
+  .scene-panel:has(.boss-warning:not([hidden])) .scene-frame .unit-resource { line-height: 1.02; }
+  .scene-panel:has(.boss-warning:not([hidden])) .scene-frame .force-heading { margin-bottom: 0; }
   .boss-warning { padding-block: 3px; font-size: 12px; }
   .boss-counter { font-size: 11px; }
 }
@@ -3555,7 +3555,7 @@ body:not([data-game-mode="camp"]) .crest { width: 34px; }
 .plan-status::before { content:" · "; }
 @media (min-width:681px) {
   [data-mode="combat"] .scene-frame > #sceneCanvas { height:clamp(96px,100svh - 665px,30vw); }
-  [data-mode="combat"] .scene-frame:has(.boss-warning:not([hidden])) > #sceneCanvas { height:clamp(86px,100svh - 728px,30vw); }
+  [data-mode="combat"] .scene-panel:has(.boss-warning:not([hidden])) .scene-frame > #sceneCanvas { height:clamp(86px,100svh - 728px,30vw); }
 }
 @media (max-width:680px) {
   #partyRoster:has(>:nth-child(3)) .plan-status::before { content:none; }
@@ -4220,7 +4220,7 @@ body:not([data-game-mode="camp"]) .crest { width: 34px; }
     font-size:11px; line-height:1.18; font-weight:bold; background:#233950; color:#d6e5ee;
   }
   #partyCombatDock #partyRoster .meter-state.has-ready { background:#ffda91; color:#24180d; }
-  #partyCombatDock #partyRoster .damage-number { top:-3px; right:1px; left:auto; font-size:12px; }
+  #partyCombatDock #partyRoster .damage-number { top:-3px; bottom:auto; right:1px; left:auto; font-size:12px; }
   #partyCombatDock #partyRoster:not(:has(>:nth-child(4))) .unit-card .unit-heading small {
     display:block; max-width:100%; font-size:11px; min-height:0; line-height:1.15;
     color:#b6d6ef; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
@@ -4408,4 +4408,189 @@ body:not([data-game-mode="camp"]) .crest { width: 34px; }
   #formationPanel .contract-row:has(.goal-toggle) .patrol-member-portrait {grid-row:1/3;}
   #formationPanel .contract-row:has(.goal-toggle) > span:nth-child(2) {grid-column:2/-1;}
   #formationPanel .contract-row:has(.goal-toggle) [data-action=hireHero] {grid-column:2;}
+}
+
+/* On phones, show three or four foes together so players can compare them.
+   Five or more use two scrolling rows. Very short screens keep one row of small cards. */
+@media (max-width:680px) and (min-height:700px) {
+  [data-mode="combat"] #enemyStatusDock #enemyRoster:has(>:nth-child(3)):not(:has(>:nth-child(5))) {
+    display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:3px; overflow:visible;
+  }
+  [data-mode="combat"] #enemyRoster:has(>:nth-child(3)):not(:has(>:nth-child(5))) .unit-card:nth-child(n) { width:auto; height:69px; padding:2px 3px; }
+  [data-mode="combat"] #enemyRoster:has(>:nth-child(3)):not(:has(>:nth-child(5))) .unit-portrait-frame { visibility:hidden; }
+  [data-mode="combat"] #enemyRoster:has(>:nth-child(3)):not(:has(>:nth-child(5))) .hit-word { display:none; }
+}
+@media (max-width:680px) and (min-height:700px) {
+  [data-mode="combat"] #enemyStatusDock #enemyRoster:has(>:nth-child(5)) {
+    display:grid; grid-auto-flow:column; grid-template-columns:none; grid-template-rows:69px 69px; grid-auto-columns:calc(48% - 2px); gap:3px; overflow-x:auto;
+  }
+  [data-mode="combat"] #enemyRoster:has(>:nth-child(5)) .unit-card:nth-child(n) { width:auto; height:69px; padding:2px 3px; }
+  [data-mode="combat"] #enemyRoster:has(>:nth-child(5)) .unit-portrait-frame { visibility:hidden; }
+}
+@media (max-width:680px) and (max-height:699px) {
+  [data-mode="combat"] #enemyRoster .unit-card:nth-child(n) { height:69px; padding:2px 3px; }
+  [data-mode="combat"] #enemyRoster .unit-portrait-frame { visibility:hidden; }
+  /* Foe meters come first. At Risk lists what Run keeps, and Journal keeps the objective. */
+  .run-cargo, [data-mode="combat"] #fieldObjective > :is(span,strong), [data-mode="combat"] #combatTip { display:none; }
+  .boss-cue { display:block; font-size:11px; line-height:1.15; font-weight:600; color:#ffe5b1; }
+}
+@media (min-width:681px), (min-height:700px) { .boss-cue { display:none; } }
+/* In a boss fight the battle picture gives some height to the text below it on wide, short screens. */
+@media (min-width:681px) {
+  [data-mode="combat"] .scene-panel:has(#bossWarning:not([hidden])) > .scene-frame { grid-template-rows:max-content minmax(36px,1fr) max-content; }
+}
+[data-mode="combat"] .scene-panel:has(#bossWarning:not([hidden])) .plan-stack #skillSummary { display:none; }
+.focus-strip { display:none; }
+/* On phones Focus sits beside the orders, where nothing can push it out of view. */
+@media (max-width:680px) {
+  /* The battle picture gives way before the boss rule is cut. */
+  [data-mode="combat"] .scene-panel:has(#bossWarning:not([hidden])) > .scene-frame { grid-template-rows:max-content minmax(0,1fr) max-content; }
+  [data-mode="combat"] .scene-panel:has(#bossWarning:not([hidden])) > .scene-frame .plan-stack { overflow:visible; }
+  .enemy-unit .hit-word { display:none; }
+  .focus-strip { display:flex; align-items:center; justify-content:space-between; gap:8px; min-height:34px; }
+  .focus-strip > span { min-width:0; }
+  .focus-strip b { display:block; color:#ffd68d; font-size:13px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+  .focus-strip small { display:block; font-size:12px; color:#d3dbe6; white-space:nowrap; }
+  .focus-strip button { flex:none; min-height:34px; padding:3px 10px; border:1px solid #c79443; border-radius:5px; background:#533d20; color:#ffe5b1; font-size:13px; }
+  #fieldObjective:has(.focus-strip) > :is(strong,span) { display:none; }
+  .scene-frame:has(.focus-order[aria-pressed="true"]) :is(#renewFocus,#roundSummary,#roundLabel) { display:none; }
+  .scene-frame:has(.focus-order[aria-pressed="true"]):not(:has(#skillWarning:not([hidden]))) .round-banner:not(:has(#skillSummary:not([hidden]))) { display:none; }
+}
+.foe-trait { color:#f0c987; font-weight:650; }
+#bossTip { display:block; font-size:12px; line-height:1.35; color:#e6cf9c; }
+#bossTip[hidden] { display:none; }
+@media (max-width:680px) and (max-height:699px) {
+  [data-mode="combat"] #regionTitle { font-size:17px; line-height:1.2; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+}
+
+/* R9 · The boss rule and a harsh Law sit with the heroes. The battle picture scrolls, this panel never does. */
+#lawNote:not([hidden]) {
+  margin:0 0 3px; padding:2px 7px; border-left:3px solid #ff9f7d; background:#3b1f22; color:#ffe0c9;
+  font-size:13px; font-weight:650; line-height:1.3; overflow:hidden; white-space:nowrap; text-overflow:ellipsis;
+}
+#partyCombatDock:has(#bossWarning:not([hidden])) .force-heading { flex-wrap:wrap; }
+#partyCombatDock:has(#bossWarning:not([hidden])) #partyForceLabel { position:absolute; clip-path:inset(100%); width:1px; height:1px; overflow:hidden; }
+#partyCombatDock:has(#bossWarning:not([hidden])) :is(#readThreat,#threatLook) { flex:1 1 0; max-width:none; }
+#partyCombatDock .boss-warning { flex:1 1 100%; margin:0; min-width:0; letter-spacing:normal; text-transform:none; font-weight:400; }
+@media (min-width:881px) {
+  #partyCombatDock:has(#bossWarning:not([hidden])) .force-heading { flex-wrap:nowrap; align-items:stretch; }
+  #partyCombatDock .boss-warning { flex:1 1 0; min-height:36px; padding-block:3px; }
+  #partyCombatDock:has(#bossWarning:not([hidden])) :is(#readThreat,#threatLook) { flex:none; max-width:240px; margin:0; }
+}
+/* Focus sits beside the orders on wide screens too, where the picture cannot scroll it away. Tablets keep it under the picture, above the fold. */
+@media (min-width:1051px) {
+  [data-mode="combat"] .focus-strip { display:flex; align-items:center; justify-content:space-between; gap:8px; min-height:30px; }
+  [data-mode="combat"] .focus-strip b { color:#ffd68d; font-size:13px; margin-right:6px; }
+  [data-mode="combat"] .focus-strip small { font-size:13px; color:#d3dbe6; }
+  [data-mode="combat"] .focus-strip button { flex:none; min-height:30px; padding:3px 10px; border:1px solid #c79443; border-radius:5px; background:#533d20; color:#ffe5b1; font-size:13px; }
+  [data-mode="combat"] .scene-panel:has(.focus-strip) :is(#fieldObjective > strong, #fieldObjective > span, #combatTip, #renewFocus, #roundSummary, #roundLabel) { display:none; }
+  [data-mode="combat"] .scene-panel:has(.focus-strip) .round-banner:not(:has(#skillWarning:not([hidden]))) { display:none; }
+  [data-mode="combat"] .scene-panel:has(.focus-strip) > .scene-frame { grid-template-rows:max-content minmax(36px,1fr) max-content; }
+}
+/* Very short phones have no room for the full bar. The two buttons carry its move, target and counter. */
+@media (max-width:680px) and (max-height:699px) {
+  #partyCombatDock .boss-warning { display:none; }
+  #lawNote:not([hidden]) { font-size:12px; padding:1px 6px; margin-bottom:2px; }
+  /* With Focus set in a boss fight, foe cards need the space more than text the buttons repeat. */
+  .scene-panel:has(#bossWarning:not([hidden])):has(.focus-strip) #encounterText { display:none; }
+  .scene-panel:has(#bossWarning:not([hidden])):has(.focus-strip) #autoNotice { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+}
+
+/* Pilgrims. Ivory letter tag, used in the line, on the foe card and in the turn row. */
+.pil-tag { display:inline-block; flex:none; min-width:14px; padding:0 3px; border-radius:3px; background:#f4ead2; color:#14202c; font-size:11px; line-height:14px; font-weight:800; font-style:normal; text-align:center; }
+#pilgrimLine { display:flex; align-items:center; gap:8px; width:100%; min-height:36px; margin:4px 0 0; padding:3px 8px; box-sizing:border-box;
+  background:#14202c; border:1px solid #cbbf9f; border-radius:6px; color:#f4ead2; font-size:14px; line-height:1.2; text-align:left; cursor:pointer; white-space:nowrap; }
+#pilgrimLine[hidden] { display:none; }
+#pilgrimLine:focus-visible { outline:3px solid #ffe3a2; outline-offset:1px; }
+#pilgrimLine .pil-bar { flex:1 1000 60px; min-width:12px; max-width:220px; height:8px; border-radius:4px; background:#0a1423; overflow:hidden; }
+#pilgrimLine .pil-bar i { display:block; height:100%; background:#efc35c; position:relative; }
+#pilgrimLine .pil-bar .damage-preview { position:absolute; inset:0 0 0 auto; }
+#pilgrimLine .pil-hit { margin-left:auto; min-width:0; overflow:hidden; text-overflow:ellipsis; color:#ffd9c4; font-weight:650; }
+#pilgrimLine[data-state=danger] { border:2px solid #ff946e; padding:2px 7px; background:#3b1f22; }
+#pilgrimLine[data-state=danger] .pil-hit b { background:#ffb199; color:#2a0f12; border-radius:3px; padding:0 4px; }
+#pilgrimLine[data-state=safe] .pil-hit { color:#bfe8cf; }
+#pilgrimLine[data-state=dead] { border-style:dashed; color:#c9c2b2; cursor:default; }
+#pilgrimLine .short { display:none; }
+.unit-card.hits-pilgrims { outline:2px solid #f4ead2; outline-offset:-2px; }
+.unit-card.hits-pilgrims .unit-heading small { color:#f4ead2; font-weight:650; }
+/* The slowest foe sits last, so its chip sticks to the right edge until the row reaches it. */
+#turnChips > .hits-pilgrims { position:sticky; right:0; z-index:2; outline:2px solid #f4ead2; outline-offset:-2px; box-shadow:-8px 0 8px #0e2034; }
+@media (max-width:1050px) {
+  #turnChips > .hits-pilgrims .pil-tag { font-size:10px; line-height:12px; min-width:11px; padding:0 2px; }
+}
+@media (max-width:680px) {
+  #pilgrimLine { min-height:32px; font-size:13px; gap:6px; padding:2px 6px; margin-top:3px; }
+  #pilgrimLine .long, #pilgrimLine[data-state=danger] > b { display:none; } #pilgrimLine .short { display:inline; }
+  #pilgrimLine[data-state=danger] { padding:1px 5px; }
+  /* Removal order on phones: bar, then Guard. Name, HP, Barrier, foe number, damage and warning stay. */
+  #pilgrimLine:is([data-state=danger],[data-charged],:has(.pil-barrier)) .pil-bar { display:none; }
+  #pilgrimLine:is([data-state=danger],[data-charged]) .pil-guard { display:none; }
+}
+@media (max-width:680px) and (max-height:799px) {
+  .scene-panel:has(#pilgrimLine:not([hidden])) #encounterText { display:none; }
+  .scene-panel:has(#pilgrimLine:not([hidden])) #autoNotice { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+}
+@media (max-width:680px) and (max-height:699px) {
+  #pilgrimLine { min-height:28px; font-size:12px; gap:5px; margin-top:2px; }
+  /* The Auto button keeps the short reason. A strip without Renew basics fits on one line. */
+  .scene-panel:has(#pilgrimLine:not([hidden])):has(.focus-strip) #autoNotice { position:absolute; width:1px; height:1px; clip-path:inset(100%); }
+  #pilgrimLine { gap:4px; }
+  #pilgrimLine[data-state=safe] .pil-guard { display:none; }
+  #pilgrimLine[data-state=danger] { font-size:11px; }
+  .hits-pilgrims .pil-more { display:none; }
+  .scene-panel:has(#pilgrimLine:not([hidden])) .focus-strip:not(:has(button)) .focus-life { display:none; }
+  .scene-panel:has(#pilgrimLine:not([hidden])) .focus-strip:not(:has(button)) { min-height:22px; }
+  .scene-panel:has(#pilgrimLine:not([hidden])) .focus-strip:not(:has(button)) > span { display:flex; gap:8px; align-items:baseline; }
+}
+@media (min-width:681px) and (max-width:1050px) {
+  [data-mode="combat"] .scene-panel:has(#pilgrimLine:not([hidden])) > .scene-frame > #sceneCanvas { height:clamp(36px,100svh - 732px,360px); }
+  [data-mode="combat"] .scene-panel:has(#pilgrimLine:not([hidden])) .mission-controls { padding-top:4px; align-items:start; }
+}
+@media (min-width:1051px) {
+  [data-mode="combat"] .scene-panel:has(#pilgrimLine:not([hidden])) > .scene-frame { grid-template-rows:max-content minmax(36px,1fr) max-content; }
+}
+/* Between fights the same line is plain text, not a button. */
+#patrolPilgrims { display:flex; align-items:center; gap:8px; margin-top:6px; padding:5px 8px; border:1px solid #cbbf9f; border-radius:6px; background:#14202c; color:#f4ead2; font-size:13px; flex-wrap:wrap; }
+#patrolPilgrims .short { display:none; }
+@media (max-width:680px) { #patrolPilgrims .long { display:none; } #patrolPilgrims .short { display:inline; } }
+#patrolPilgrims[hidden] { display:none; }
+#patrolPilgrims .pil-bar { flex:1 1 50px; min-width:40px; max-width:220px; height:8px; border-radius:4px; background:#0a1423; overflow:hidden; }
+#patrolPilgrims .pil-bar i { display:block; height:100%; background:#efc35c; }
+#orderMenu .pil-panel h3 { margin:10px 0 3px; font-size:15px; }
+#orderMenu .pil-panel p { margin:3px 0; }
+#orderMenu .pil-panel .pil-focus { display:flex; align-items:center; justify-content:space-between; gap:8px; min-height:44px; width:100%; margin-top:6px; padding:6px 12px; border:1px solid #c79443; border-radius:6px; background:#533d20; color:#ffe5b1; font-size:14px; text-align:left; cursor:pointer; }
+#orderMenu .pil-panel .pil-focus em { font-style:normal; }
+#orderMenu .pil-panel ul { margin:3px 0; padding-left:18px; font-size:14px; line-height:1.35; }
+/* 04 · Fitted on the build. Three-digit blows at 360 wide, and no half-cut line under the picture. */
+@media (min-width:321px) and (max-width:385px) and (min-height:700px) {
+  #pilgrimLine[data-state=danger] { font-size:12px; gap:5px; }
+}
+@media (max-width:680px) and (min-height:700px) {
+  [data-mode="combat"] .scene-panel:has(#pilgrimLine:not([hidden])) > .scene-frame { grid-template-rows:max-content minmax(0,1fr) max-content; }
+}
+@media (max-width:680px) and (max-height:699px) {
+  #pilgrimLine[data-state=safe] .pil-hit { overflow:visible; }
+}
+
+/* 02 · Review of 065ce95. */
+#orderMenu .order-overview > .pil-tag { width:32px; box-sizing:border-box; padding:0; font-size:22px; line-height:32px; border-radius:5px; }
+@media (min-width:681px) and (max-width:1050px) {
+  .hits-pilgrims .pil-more { display:none; }
+  [data-mode="combat"] .scene-panel:has(#pilgrimLine:not([hidden])) > .scene-frame { grid-template-rows:max-content minmax(36px,1fr) max-content; }
+}
+@media (max-width:680px) and (min-height:700px) and (max-height:799px) {
+  .scene-panel:has(#pilgrimLine:not([hidden])) #roundSummary { display:block; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+}
+/* 04 · With Focus set, the same summary is in #skillSummary. */
+@media (max-width:680px) and (min-height:700px) and (max-height:799px) {
+  .scene-panel:has(#pilgrimLine:not([hidden])) #skillSummary:not([hidden]) { min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+  /* The strip beside the orders already states Focus. */
+  .scene-panel:has(#pilgrimLine:not([hidden])):has(.focus-order[aria-pressed="true"]) #roundSummary { display:none; }
+}
+
+/* On tablets held sideways the smaller battle picture serves every fight, so Focus, the Law and the orders reach the first screen. */
+@media (min-width:681px) and (max-width:1050px) and (max-height:850px) {
+  [data-mode="combat"] .scene-panel > .scene-frame { grid-template-rows:max-content minmax(36px,1fr) max-content; }
+  [data-mode="combat"] .scene-panel > .scene-frame > #sceneCanvas { height:clamp(36px,100svh - 732px,360px); }
+  [data-mode="combat"] .scene-panel .mission-controls { padding-top:4px; align-items:start; }
 }

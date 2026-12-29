@@ -2,9 +2,9 @@
 const scope = self.registration.scope;
 const page = new URL('index.html', scope).href;
 const prefix = 'frontier-wiki:' + scope + ':';
-const digest = '9567f391aae9b493e10baf2052b032dd3f24523186a90a08357ba6974aca7390';
+const digest = '2ae929ee8802c5e455ad97ec11846c9e95db830b0dfd1569cb8aa3002d6b3a01';
 const name = prefix + digest;
-const build = '025e11648076884b792caff5eefbf4ea21106cd509c8d5d1fdb033b7bec17d35';
+const build = 'b6821cfb1f56ac07e8821bf60f7943f01b37ec601f385baca43f81e77674a381';
 
 async function download() {
   const response = await fetch(page + '?edition=' + digest, {cache: 'no-store', redirect: 'error'});

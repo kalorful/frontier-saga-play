@@ -592,6 +592,7 @@
       id: "law-red-ink",
       name: "The Law of Red Ink",
       description: "Your squad deals 18% more damage. Enemies deal 15% more.",
+      note: "Foes deal 15% more damage",
       playerDamageMultiplier: 1.18,
       enemyDamageMultiplier: 1.15,
     },
@@ -600,6 +601,7 @@
       name: "The Law of the Generous Margin",
       description: "Heroes gain 12 extra Energy whenever Energy is earned. Mana is unchanged. Enemies deal 8% more damage.",
       focusGainBonus: 1,
+      note: "Foes deal 8% more damage",
       enemyDamageMultiplier: 1.08,
     },
     {
@@ -613,6 +615,7 @@
       id: "law-censorial-edict",
       name: "The Censorial Edict",
       description: "Foes ignore 85% of Armor. Your party deals 12% more damage.",
+      note: "Foes ignore 85% of Armor",
       armorPenetration: 85,
       playerDamageMultiplier: 1.12,
     },
@@ -1041,7 +1044,8 @@
         formation("Cinder flight", "rush", whelp, whelp, cultist, whelp),
         formation("Oath keepers", "normal", knight, cultist, knight, whelp),
         formation("Webbed roost", "guard", spider, whelp, knight, spider),
-        formation("Royal guard", "wall", knight, whelp, knight, knight),
+        // Beside the first boss this group keeps one elite and one knight per pair. Two of each was won far less often than any other.
+        { ...formation("Royal guard", "wall", knight, whelp, spider, knight), traits: ["armored"] },
         formation("Hatchling swarm", "ambush", whelp, cultist, whelp, knight),
         formation("Sanctum siege", "wall", knight, cultist, whelp, cultist),
       ],

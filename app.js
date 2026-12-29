@@ -15,6 +15,9 @@ const FOUNDING_GOLD = 30;
 const CONTRACT_PRICE = 30;
 const MAX_PARTY_MEMBERS = 5;
 const MAX_ENEMIES_PER_FIGHT = 10;
+// Verdant Woods teaches squads. Two or more heroes meet at most two extra foes,
+// so a prepared pair can win the first boss fight. Fallen heroes still count.
+const VERDANT_EXTRA_FOES = 2;
 const PATROL_RECOVERY_KITS = 2;
 const supplyRules = { chance: 0.28, scouting: 0.25, barrier: 0.3, duration: 4, contact: 0.8 };
 // Class meters use the existing 0–100 save slot. Enemy charge and Quest Energy are separate.
@@ -492,8 +495,9 @@ function trainMember(hero,player,saved) {
     hero.maxShield=Math.ceil(hero.maxShield*1.12);
     hero.shield=saved?clamp(toSafeInteger(saved.shield,0),0,hero.maxShield):hero.maxShield;
   }
-  // Never expand the healable amount on a reload. A legacy fight starts tracking now.
-  hero.entryHp=clamp(toSafeInteger(saved?.entryHp,hero.hp),hero.hp,hero.maxHp);
+  // Never expand the healable amount on a reload. Another healer may have passed the starting health,
+  // so it can be lower than HP. A legacy fight starts tracking now.
+  hero.entryHp=clamp(toSafeInteger(saved?.entryHp,hero.hp),0,hero.maxHp);
   hero.maxBarrier=Math.ceil(hero.maxShield*.6);
   hero.barrier=clamp(toSafeInteger(saved?.barrier,0),0,hero.maxBarrier);
   hero.cooldowns={};
@@ -520,7 +524,7 @@ function actionOrder(run) {
   // Stable ties favor heroes, then formation order. Never sort the live arrays.
   return [...run.party,...run.currentEnemies].filter(h=>h.hp>0 && !hasActed(run,h)).sort((a,b)=>initiativeOf(b)-initiativeOf(a));
 }
-function availableSkill(h,key,player=app.state.player,party=app.state.run.party) {
+function availableSkill(h,key,player=app.state.player,party=patrolAllies(app.state.run)) {
   if(!key || h.hp<=0 || h.casting || h.cooldowns?.[key] || (h.id==="arcanist" && h.spellRecovery)) return null;
   if(!heroBuild(h.id,player).skills.includes(key))return null;
   const data=skillBook(h.id,player).find(s=>s.id===key)?.data;
@@ -584,7 +588,92 @@ const mercenaryPost = {
     { id: "pass", label: "Pass through", detail: "Fight without a contract.", effects: {} }
   ]
 };
-const expeditionEventDefinitions = [...(expansionContent.events || []), ...specialistEventDefinitions, boardTrail, mercenaryPost];
+const pilgrimCamp = {
+  id: "pilgrim-camp", name: "Pilgrim camp", scheduled: true,
+  text: "Six pilgrims share one lantern. The youngest has a splint on her leg and a stick in her fist.",
+  choices: [
+    { id: "shield", label: "Walk them out", detail: "Win two fights and keep the pilgrims alive.", effects: {} },
+    { id: "pass", label: "Point them home", detail: "Fight without a contract.", effects: {} }
+  ]
+};
+const bountyPost = {
+  id: "bounty-post", name: "Bounty post", scheduled: true,
+  text: "The wanted sheet is still wet. Whoever nailed it up left at a run.",
+  choices: [
+    { id: "bounty", label: "Take the bounty", detail: "Fight two elites now.", effects: {} },
+    { id: "pass", label: "Leave the sheet", detail: "Fight without a contract.", effects: {} }
+  ]
+};
+const supplyRelay = {
+  id: "supply-relay", name: "Supply relay", scheduled: true,
+  text: "A mule has gone lame under a load meant for the next camp down.",
+  choices: [
+    { id: "carry", label: "Take the satchel", detail: "Win one fight on a deeper level.", effects: {} },
+    { id: "pass", label: "Leave the load", detail: "Fight without a contract.", effects: {} }
+  ]
+};
+// Road stops take turns, so repeat patrols meet different work. A relay waits
+// until its load is delivered. Every stop can be declined.
+const roadStops = [mercenaryPost, pilgrimCamp, bountyPost, supplyRelay];
+
+// D57. The six pilgrims travel as one unit beside the party. They live in run.post, never in run.party,
+// so party power, group sizes, turn order and every "everyone standing" check keep ignoring them.
+const PILGRIMS = "pilgrims";
+const pilgrimRules = {
+  health: { "verdant-woods": 60, "frostpeak-bastion": 60, "sunscar-wastes": 75, "astral-archive": 75 },
+  guard: 0.25, untreated: 5 / 6, wins: 2, low: 0.35,
+};
+function createPilgrims(run, saved = null, treated = true) {
+  const maxHp = pilgrimRules.health[run.regionId];
+  const maxShield = Math.round(maxHp * pilgrimRules.guard);
+  const maxBarrier = Math.ceil(maxShield * .6);
+  const number = (key, fallback, low, high) => clamp(toSafeInteger(saved?.[key], fallback), low, high);
+  const hp = saved ? number("hp", maxHp, 1, maxHp) : treated ? maxHp : Math.round(maxHp * pilgrimRules.untreated);
+  return { id: PILGRIMS, name: "Pilgrims", hp, maxHp, shield: number("shield", maxShield, 0, maxShield), maxShield,
+    barrier: number("barrier", 0, 0, maxBarrier), maxBarrier, entryHp: number("entryHp", hp, 0, maxHp),
+    armor: 0, energy: 0, maxEnergy: 0, blockChance: BASE_GUARD_CHANCE };
+}
+function pilgrimJobOpen(run) { return run.post?.kind === "shield" && !run.post.done; }
+// They walk with the squad between fights, but wait behind on the boss level and during a Scavenge.
+function pilgrimsHere(run) {
+  const unit = pilgrimJobOpen(run) ? run.post.pilgrims : null;
+  return unit?.hp > 0 && !run.scavenging && run.floor < getRegionDepthCount(run.regionId) ? unit : null;
+}
+// Everyone a hero can protect or treat. Use run.party for anything that means heroes.
+function patrolAllies(run) {
+  const unit = pilgrimsHere(run);
+  return unit ? [...run.party, unit] : run.party;
+}
+// The slowest foe that is not a boss goes for the pilgrims. Read from the state at the start of the round,
+// which a half-finished round already stores, so a reload between moves cannot change it.
+function pilgrimMark(run) {
+  if (!pilgrimsHere(run)) return null;
+  const caster = planEnemySkill(run)?.caster;
+  const began = foe => run.partialRound?.opening.find(entry => entry.key === actorKey(foe))?.hp ?? foe.hp;
+  return run.currentEnemies.filter(foe => !foe.boss && foe !== caster && began(foe) > 0)
+    .reduce((slowest, foe) => !slowest || initiativeOf(foe) <= initiativeOf(slowest) ? foe : slowest, null);
+}
+// The marked foe while its blow is still to come.
+function pilgrimThreat(run) {
+  const mark = pilgrimMark(run);
+  return mark?.hp > 0 && !hasActed(run, mark) ? mark : null;
+}
+const pilgrimHealth = unit => `${unit.hp}/${unit.maxHp}`;
+const pilgrimTag = '<i class="pil-tag" aria-hidden="true">P</i>';
+function squadBoon(ally, key) { return ally.id === PILGRIMS ? 0 : getRunBoonValue(key); }
+// At zero health they die and the job ends unpaid. The fight goes on.
+function settlePilgrims(run) {
+  const { post } = run;
+  if (!pilgrimJobOpen(run) || !post.pilgrims || post.pilgrims.hp > 0) return false;
+  delete post.pilgrims;
+  Object.assign(post, { done: "failed", fallen: true, doneAt: run.patrolWins });
+  // The same step can also bring down the last foe or the last hero.
+  const goesOn = run.party.some(hero => hero.hp > 0) && run.currentEnemies.some(foe => foe.hp > 0);
+  autoNotice = "The pilgrims have died." + (goesOn ? " The fight goes on." : "");
+  app.state.log.push(autoNotice);
+  return true;
+}
+const expeditionEventDefinitions = [...(expansionContent.events || []), ...specialistEventDefinitions, boardTrail, ...roadStops];
 const astralLawDefinitions = expansionContent.laws || [];
 const regionalQuestDefinitions = expansionContent.quests || [];
 const regionalEnemyDefinitions = expansionContent.enemies || [];
@@ -919,6 +1008,9 @@ function bountyFactor(run) {
 
 // These reference parties match a starter squad and typical early regional gear.
 // Sublinear scaling leaves most of each upgrade with the player.
+// Director, 29 December 2026: late regions hit harder from level 3, bosses included.
+const LATE_ATTACK = { regions: ["sunscar-wastes", "astral-archive"], floor: 3, scale: 1.15 };
+const MAX_TEMPER = 10;
 const regionPower = { "verdant-woods": 68, "frostpeak-bastion": 115, "sunscar-wastes": 165, "astral-archive": 225 };
 function enemyStrength({ regionId, partyPower: power }) {
   const reference = regionPower[regionId] || regionPower["verdant-woods"];
@@ -931,18 +1023,25 @@ function enemyStrength({ regionId, partyPower: power }) {
 
 function enemyStrengthText(regionId, power) {
   const stats = enemyStrength({ regionId, partyPower: power });
-  return `Party power ${power} · Foes at ${Math.round(stats.hp * 100)}% base HP and ${Math.round(stats.attack * 100)}% Attack · Kill and depth bonuses, bounties ×${powerReward(power).toFixed(2)}`;
+  return `Party power ${power} · Foes at ${Math.round(stats.hp * 100)}% base HP and ${Math.round(stats.attack * 100)}% Attack${LATE_ATTACK.regions.includes(regionId) ? `, +${Math.round((LATE_ATTACK.scale - 1) * 100)}% from Level ${LATE_ATTACK.floor}` : ""} · Kill and depth bonuses, bounties ×${powerReward(power).toFixed(2)}`;
 }
 
 function elitePairChance(floor) {
   return clamp((floor - 1) * 12, 0, 60);
 }
 
+// Some elite groups name their own traits and can hold a single elite, such as Royal guard.
+function eliteGroupLabel(regionId, floor) {
+  const fixed = enemyParties[regionId]?.[floor - 1]?.some(group => group.elite && group.traits?.length === 1);
+  return fixed ? "elite group (one or two elites)" : "elite pair";
+}
+
 const formationTactics = {
   normal: () => "Watch the enemy Energy bars.",
   guard: blockingAdvice,
   rush: lead => `${lead.name} starts one strike from full charge.`,
-  wall: () => "Ironbound guards. Watch the Brutal attacker.",
+  wall: (lead, run) => run.currentEnemies.some(foe => foe.eliteTraitId === "brutal")
+    ? "Ironbound guards. Watch the Brutal attacker." : `${lead.name} is Ironbound. It has extra HP and Armor.`,
   ambush: () => "Brutal and Cunning start one hit from full charge.",
 };
 
@@ -977,13 +1076,15 @@ function blockingAdvice(lead, run, player) {
 
 function encounterTactic(run, player = app.state.player) {
   const group = enemyParties[run.regionId]?.[run.floor - 1]?.find(row => row.name === run.enemyParty);
-  const title = (group?.elite ? "Elite pair · " : "") + enemyPartyName(run);
-  if (run.huntMaterial) return title + (run.enemyParty === glassHunt.name ? " · Glass Hex in round 2." : "") + " · All foes start charged.";
+  const title = (group?.elite && !group.traits ? "Elite pair · " : "") + enemyPartyName(run);
+  // The law's name alone does not say that foes now hit harder.
+  const law = run.turn === 1 && getActiveAstralLaw(run)?.note;
+  const lawNote = law ? ` · ${law}` : "";
+  if (run.huntMaterial) return title + lawNote + (run.enemyParty === glassHunt.name ? " · Glass Hex in round 2." : "") + " · All foes start charged.";
   if (!group || run.turn > 1) return title;
   const lead = getActiveCombatEnemies(run).find(foe => !foe.boss && foe.hp > 0);
-  if (!lead) return title;
-  if (group.opening === "guard" && getEnemyIntent(lead).tone !== "guard") return title;
-  return title + " · " + formationTactics[group.opening](lead, run, player);
+  if (!lead || (group.opening === "guard" && getEnemyIntent(lead).tone !== "guard")) return title + lawNote;
+  return title + lawNote + " · " + formationTactics[group.opening](lead, run, player);
 }
 
 function lineupKey(ids) {
@@ -1024,8 +1125,8 @@ function rollEnemyParty(run, count, bossFight, fixedGroup = null) {
   run.enemyParty = group?.name || null;
   const foes = bossFight ? [rollEnemy(run.floor, run)] : [];
   if (!group) return foes;
-  const traits = group.opening === "wall" ? ["armored", "brutal"]
-    : group.opening === "ambush" ? ["brutal", "cunning"] : [];
+  const traits = group.traits || (group.opening === "wall" ? ["armored", "brutal"]
+    : group.opening === "ambush" ? ["brutal", "cunning"] : []);
   // A guaranteed pair already satisfies a one-fight elite omen.
   if (group.elite) run.eliteChanceBonus = 0;
   for (const [i, id] of formationMembers(group, slots).entries()) {
@@ -1201,6 +1302,16 @@ const questTemplates = [
     rewardGold: 30,
     rewardMaterials: { hide: 0, iron: 1, fang: 1, ember: 0 },
   },
+  {
+    id: "verdant-guardian",
+    name: "Open the Grain Road",
+    description: "Defeat the Wyvern Guardian and its escorts in Verdant Woods, then return victorious.",
+    type: "clears",
+    target: 1,
+    regionId: "verdant-woods",
+    rewardGold: 45,
+    rewardMaterials: { hide: 0, iron: 3, fang: 1, ember: 0 },
+  },
   ...regionalQuestDefinitions,
 ];
 
@@ -1228,6 +1339,8 @@ let salvageArmedItemId = null;
 let inventorySlotFilter = "all";
 let gearTarget = null;
 let forgeList = null;
+// Benching or swapping by hand means the player chose to patrol alone. Not saved.
+let soloByChoice = false;
 let formationSlot = 0;
 // The drill lives outside the saved Company. Keep the controls available while the player reads.
 const combatLessons = [
@@ -1330,15 +1443,18 @@ let hudEncounter = null;
 let patrolHintAnchor = null;
 let autoBattle = null;
 let autoNotice = ""; // Transient feedback, never stored as an order or included in saves.
-let reforgeSelection = null;
+let reforgeSelection = null; // The item picked in Improve gear, kept only while the same hero is chosen.
+let reforgeWearer = null;
+let improveNotice = false;
 let pinnedEnemy = null;
+let foesStanding = 0;
 
 // Barracks improvements belong to the camp. No individual hero owns these upgrades.
 const campImprovements = {
   secondBunk: ["Second bunk", "Hire heroes for 30 gold each and take two on patrol.", 0, 60, null, 0],
   thirdBunk: ["Third bunk", "Take up to three hired heroes on patrol.", 0, 1500, null, 0],
   fourthBunk: ["Fourth bunk", "Take up to four hired heroes on patrol.", 2, 20000, "iron", 3],
-  company: ["Fifth bunk", "Take up to five heroes on patrol. Enemy strength depends on the squad you send.", 18, 130000, "sunshard", 25],
+  company: ["Fifth bunk", "Take up to five heroes on patrol. Enemy strength depends on the squad you send.", 18, 350000, "sunshard", 25],
   supplies: ["Pack frames", "Carry 3 Supply Kits instead of 2 and 50% more crafting materials in every region.", 2, 140, "hide", 6],
   reserve: ["Reserve cistern", "Raise the Quest Energy limit from 1,000 to 1,100.", 4, 450, "ember", 8],
   relay: ["Signal relay", "Recover 225 Quest Energy per hour instead of 200.", 10, 1000, "rime", 12],
@@ -1376,14 +1492,17 @@ function contractRequirement(id, meta) {
   return needs.join(" + ");
 }
 
-function hireHero(id) {
+// With join set, a new hire takes an open bunk in the squad straight away.
+function hireHero(id, join = false) {
   const { player, meta, run } = app.state;
   if (run.status !== "camp" || contractRequirement(id, meta) || !partyRoleById.has(id) ||
       player.ownedHeroIds.includes(id) || !(meta.totalGold >= CONTRACT_PRICE)) return false;
   meta.totalGold -= CONTRACT_PRICE;
   player.ownedHeroIds.push(id);
   if (meta.upgradeGoal?.kind === "hire" && meta.upgradeGoal.id === id) delete meta.upgradeGoal;
-  reportCampAction(heroClassName(id) + " hired for " + CONTRACT_PRICE + " gold. Open Formation to add them to your squad.");
+  const joins = join && player.partyIds.length < partyCapacity(meta);
+  reportCampAction(heroClassName(id) + " hired for " + CONTRACT_PRICE + " gold. " + (joins ? "They joined your squad. You can bench them at any time." : player.partyIds.length < partyCapacity(meta) ? "Choose Deploy to add them to your squad." : "Choose Swap to add them to your squad."));
+  if (joins) return setPatrolParty([...player.partyIds, id]);
   saveAndRender();
   return true;
 }
@@ -1561,7 +1680,7 @@ function renderImprovements() {
       const owned=meta.upgrades[key];
       const previous = bunkOrder[bunkOrder.indexOf(key) - 1];
       const prerequisite = previous && !meta.upgrades[previous] ? campImprovements[previous][0] : "";
-      const price = [prerequisite && "Requires " + prerequisite, rank && rank+" Renown", gold+" gold",
+      const price = [prerequisite && "Requires " + prerequisite, rank && rank+" Renown", (owned || gold < 1000 ? gold : `${meta.totalGold.toLocaleString("en-US")}/${gold.toLocaleString("en-US")}`)+" gold",
         item && sentenceCase(item)+" "+player.stashMaterials[item]+"/"+n].filter(Boolean).join(" · ");
       return `<article class="improvement"><strong>${name}</strong><p>${desc}</p>
         ${owned?"":`<small>${price}</small>`}
@@ -1642,12 +1761,19 @@ function renderTown() {
   document.getElementById("selectedPatrol").textContent = `Selected patrol · ${selected.name} · ${localGoal}`;
   const tracked = upgradeGoalProgress();
   document.getElementById("campObjective").textContent = tracked ? "Pinned · " + tracked.text : campaignObjective(app.state);
+  // Brief the squad once a patrol has come within a level of an unbeaten boss.
+  const bossTip = document.getElementById("bossTip");
+  bossTip.hidden = Boolean(meta.regionClears[selected.id]) || (meta.regionBestDepths[selected.id] || 0) < getRegionDepthCount(selected.id) - 1;
+  bossTip.textContent = bossTip.hidden ? "" : bossBriefing(selected, player);
+  bossTip.hidden ||= !bossTip.textContent;
+  // The briefing names the same boss, so it stands in for the plain objective.
+  document.getElementById("campObjective").hidden = !bossTip.hidden && !tracked && campaignObjective(app.state).endsWith("Defeat " + selected.boss);
   const zones=document.getElementById("zoneChoices");
   zones.innerHTML=regionDefinitions.map(zone=>{
     const available=world.unlockedRegionIds.includes(zone.id)&&isRegionPlayable(zone.id);
     const selected=zone.id===world.selectedRegionId;
     return `<button type="button" data-zone="${zone.id}" aria-pressed="${selected}" ${available?"":"disabled"}>
-      <strong>${zone.name}</strong><small>${available?(selected?"✓ ":"")+entrySummary(zone.id):regionRequirement(zone, meta)}</small></button>`;
+      <strong>${zone.name}</strong><small>${available&&meta.newRegions?.includes(zone.id)?"New · ":""}${available?(selected?"✓ ":"")+entrySummary(zone.id):regionRequirement(zone, meta)}</small></button>`;
   }).join("");
   zones.querySelectorAll("[data-zone]").forEach(b=>b.onclick=()=>{
     selectRegion(b.dataset.zone);
@@ -1929,6 +2055,11 @@ app.elements.campNext.addEventListener("click", () => {
   const next = getCampOpportunity();
   if (!next) return;
   if (next.choice) return openTrainingChoice(next.choice, app.elements.campNext);
+  if (next.opened) {
+    selectRegion(next.opened);
+    app.elements.actionButtons.querySelector('[data-action="descend"]')?.focus();
+    return;
+  }
   if (next.heroId) gearTarget = next.heroId;
   if (next.tab === "forge") {
     document.getElementById("recipeSlot").value = "all";
@@ -1955,6 +2086,7 @@ document.querySelectorAll("[data-jump]").forEach(button=>button.addEventListener
   group.scrollIntoView({block:"start"});
 }));
 document.querySelectorAll("[data-building]").forEach(b=>b.addEventListener("click",()=>enterBuilding(b)));
+document.getElementById("improveGear")?.addEventListener("click",()=>openGearUpgrade());
 for (const id of ["recipeSlot", "readyRecipes"]) document.getElementById(id).addEventListener("change", () => {
   forgeList = null;
   renderCrafting();
@@ -2767,6 +2899,9 @@ function hydrateState(state, sourceVersion = SAVE_SCHEMA_VERSION) {
         return validRegionIds.has(id) && regionEarned(region, state.meta);
       })
     : [...fallback.world.unlockedRegionIds];
+  const freshRegions = Array.isArray(state.meta.newRegions) ? state.meta.newRegions.filter(id => state.world.unlockedRegionIds.includes(id)) : [];
+  if (freshRegions.length) state.meta.newRegions = [...new Set(freshRegions)];
+  else delete state.meta.newRegions;
   if (!state.world.unlockedRegionIds.includes("verdant-woods")) {
     state.world.unlockedRegionIds.unshift("verdant-woods");
   }
@@ -2840,7 +2975,8 @@ function hydrateState(state, sourceVersion = SAVE_SCHEMA_VERSION) {
     const record = state.run.lossRecord;
     state.run.lossRecord = Object.fromEntries([
       ...["cause","saved","lost"].map(key=>[key,typeof record[key]==="string" ? record[key].slice(0,600) : "Unknown"]),
-      ...["xp","slain","fights","bonus","evidence"].map(key=>[key,Math.max(0,toSafeInteger(record[key],0))])
+      ...["xp","slain","fights","bonus","evidence"].map(key=>[key,Math.max(0,toSafeInteger(record[key],0))]),
+      ...(typeof record.pilgrims==="string" ? [["pilgrims",record.pilgrims.slice(0,60)]] : [])
     ]);
   } else delete state.run.lossRecord;
   state.run.wellRested = clamp(toSafeInteger(state.run.wellRested, 0), 0, supplyRules.duration);
@@ -2971,7 +3107,8 @@ function hydrateState(state, sourceVersion = SAVE_SCHEMA_VERSION) {
     const oldId = { "bastion-clears": "veteran-campaign", "archive-clears": "mythic-campaign" }[quest.id];
     const savedQuest = savedQuests.find(entry => entry?.id === quest.id)
       || (oldId && savedQuests.find(entry => entry?.id === oldId)) || {};
-    const lifetimeProgress = quest.id === "elite-contract" ? state.meta.elitesDefeated : 0;
+    const lifetimeProgress = quest.id === "elite-contract" ? state.meta.elitesDefeated
+      : quest.id === "verdant-guardian" ? toSafeInteger(state.meta.regionClears?.["verdant-woods"], 0) : 0;
     const progress = clamp(Math.max(toSafeInteger(savedQuest.progress, 0), lifetimeProgress), 0, quest.target);
     const completed = Boolean(savedQuest.completed) || Boolean(savedQuest.claimed) || progress >= quest.target;
     return {
@@ -2988,7 +3125,7 @@ function hydrateState(state, sourceVersion = SAVE_SCHEMA_VERSION) {
   const goal = validUpgradeGoal(state.meta.upgradeGoal, state);
   if (goal) state.meta.upgradeGoal = goal;
   else delete state.meta.upgradeGoal;
-  state.campHeadline = typeof state.campHeadline === "string" ? state.campHeadline.slice(0, 170) : "";
+  state.campHeadline = typeof state.campHeadline === "string" ? state.campHeadline.slice(0, 220) : "";
   if (!firstClearRecord(state)) {
     delete state.run.courtRecordId;
     delete state.run.courtRecordGroups;
@@ -4272,6 +4409,11 @@ function describePack(loot, emptyLabel = "Empty") {
   return parts.join(" · ") || emptyLabel;
 }
 
+// Kill bounties go straight to camp, so the pack alone understates a patrol.
+function bountyReceipt(run) {
+  return run.tabletGold ? ` · +${run.tabletGold.toLocaleString("en-US")} bounty gold` : "";
+}
+
 function setDockCount(tab, count, description) {
   const button = document.getElementById(`tab-${tab}`);
   button.setAttribute("aria-label", sidebarPanelTitles[tab] + (count ? `, ${count} ${description}` : ""));
@@ -4310,6 +4452,33 @@ function forgeOpportunity(pending = {}) {
   return null;
 }
 
+// Skills that apply an effect the first boss is weak to. Read by the camp briefing.
+function bossAnswers(player) {
+  const answers = { vanguard: ["shield-bash", "war-cry", "sunder", "hamstring"] };
+  return player.partyIds.flatMap(id => {
+    const ids = [...(answers[id] || []), "weaken",
+      ...(id === "ranger" && getSpecialization(id, player).id !== "stalker" ? ["signature"] : [])];
+    const equipped = heroBuild(id, player).skills;
+    return skillBook(id, player).filter(skill => ids.includes(skill.id) && skill.data[3] <= player.level)
+      .map(skill => ({ hero: rosterName(id, player), skill: skill.data[0], ready: equipped.includes(skill.id) }));
+  });
+}
+
+function bossBriefing(region, player) {
+  const pattern = bossPatterns[region.boss.toLowerCase().replace(/^the /, "").replaceAll(" ", "-")];
+  if (!pattern) return "";
+  const text = `${region.boss} · ${pattern.counter}.`;
+  if (region.id !== "verdant-woods") return text;
+  const answers = bossAnswers(player);
+  const ready = answers.filter(answer => answer.ready);
+  if (ready.length) return `${text} Ready: ${ready.map(a => a.hero + "’s " + a.skill).join(", ")}.`;
+  if (answers.length) return `${text} Equip ${answers[0].hero}’s ${answers[0].skill} in the Training Hall.`;
+  const ranger = contractRequirement("ranger", app.state.meta);
+  return `${text} You can win without it, but hits land in full. A Vanguard’s Shield Bash or a Ranger’s mark${ranger ? " (" + ranger + ")" : ""} can Expose it.`;
+}
+
+function winText(count) { return `${count} ${count === 1 ? "win" : "wins"}`; }
+
 function getCampOpportunity() {
   const { player, run, quests, meta } = app.state;
   if (run.status !== "camp") return null;
@@ -4317,6 +4486,15 @@ function getCampOpportunity() {
   if (cull?.completed && !cull.claimed) {
     return { tab: "quests", group: "questGroup", label: `Journal · ${cull.name} · Claim ${cull.rewardGold}g`,
       target: '[data-action="claimQuest"][data-quest-id="kill-count"]' };
+  }
+  const opened = meta.newRegions?.at(-1);
+  if (opened) return { tab: "forge", group: "patrolSetup", label: `New region · Select ${getRegionDefinition(opened).name}`, opened,
+    target: `[data-action="selectRegion"][data-region-id="${opened}"]` };
+  // A founder alone beside an open bunk usually means the new hire was overlooked.
+  const reserve = player.ownedHeroIds.find(id => !player.partyIds.includes(id));
+  if (reserve && !soloByChoice && player.partyIds.length === 1 && partyCapacity(meta) > 1) {
+    return { tab: "fighter", group: "formationGroup", label: `Deploy ${rosterName(reserve, player)} · Bunk open`,
+      target: `[data-action="deployHero"][data-choice-id="${reserve}"]` };
   }
   if (meta.boardJob?.ready) {
     return { tab: "quests", group: "questGroup", label: "Journal · Claim " + boardTerms(meta.boardJob).name,
@@ -4393,6 +4571,7 @@ function applyFocusOrder(target, fromForecast, renew = false) {
   persistProgress();
   if (fromForecast) closeSidebarDrawer(false);
   const preview = renderCombatHud();
+  updateFieldObjective(run);
   if (sidebarOpen && activeSidebarPanel === "patrol") renderRoundDetails(preview);
   drawScene();
   const buttons = app.elements.enemyRoster.querySelectorAll("[data-focus-foe]");
@@ -4470,6 +4649,7 @@ function renderRoundDetails(preview) {
     const link = foe.skill ? 'data-caster' : foe.boss ? 'data-boss-detail' : '';
     return `<li><div class="forecast-foe" ${link} tabindex="-1" data-inspect="${escapeHtml(foe.id)}">${foe.skill ? "<b>Caster · </b>" : ""}${escapeHtml(label)}${foe.skill ? " · " + foe.skill.name : ""}${foe.charged ? " · Charged" : ""}
       ${foe.skill ? `<small>→ ${escapeHtml(foe.skill.aim)} · ${escapeHtml(foe.skill.effect)}</small>` : ""}
+      ${foe.pilgrims ? `<small>${pilgrimTag} Marked strike → Pilgrims ${foe.min}–${foe.max} before protection. Defeat or weaken this foe before it acts. Guard, Barrier and healing protect the pilgrims.</small>` : ""}
       <small>${initiativeOf(actor)} Init · ${actor.energy} Energy</small>
       <div class="forecast-bars">${combatLifeBars(actor, label, losses.get(actor))}</div>
       ${guarding ? "<small>Blocking · ordinary hits halved</small>" : ""}
@@ -4742,7 +4922,7 @@ function archiveRace(run) {
 function journalPatrolMarkup() {
   const {meta,run}=app.state, last=meta.lastPatrol;
   const receipt=last ? `<h4>Last patrol · ${getRegionDefinition(last.regionId).name}</h4>
-    <p>${last.result} · ${last.size} ${last.size===1?"hero":"heroes"} · ${last.wins} wins · deepest level ${last.depth}
+    <p>${last.result} · ${last.size} ${last.size===1?"hero":"heroes"} · ${winText(last.wins)} · deepest level ${last.depth}
     <br>${last.xp} EXP for ${last.spent} Quest Energy</p>` : "";
   const challenge=meta.testimonyRead ? `<h4>Archive hunt · ${archiveBudget} Quest Energy</h4>
     <p>Take one patrol into the Astral Archive. Return safely with as many boss groups defeated as you can. More patrol EXP breaks a tie. Entry, searches and rests count. You can keep going over budget for ordinary rewards.</p>
@@ -4755,7 +4935,7 @@ function recordPatrol(run, xp, result, groups=0) {
   const {spent}=trailPace(run);
   const depth=Math.max(run.floor,run.peakLevel||1);
   meta.lastPatrol={regionId:run.regionId,result,wins:run.patrolWins,depth,size:run.party.length,spent,xp};
-  let note=` ${run.patrolWins} wins · deepest level ${depth}.`;
+  let note=` ${winText(run.patrolWins)} · deepest level ${depth}.`;
   if (!run.archiveAttempt || !meta.testimonyRead || run.regionId!=="astral-archive") return note;
   const score={groups,xp,spent}, best=meta.archiveBest;
   if (spent>archiveBudget) return note+" Archive hunt over budget.";
@@ -4880,12 +5060,16 @@ function renderPatrolHud() {
   app.elements.descentChanceLabel.textContent = nextJobStop(run)?.name || (run.floor >= getRegionDepthCount(run.regionId)
     ? "Boss level"
     : chance ? `${Math.round(chance * 100)}% descent chance` : "Win to descend");
-  const progress = run.party.length < 2 ? `${run.patrolWins} wins` :
-    run.patrolWins < 50 ? `${run.patrolWins}/50 wins` : `${run.patrolWins} wins ✓`;
+  const progress = run.party.length < 2 ? winText(run.patrolWins) :
+    run.patrolWins < 50 ? `${winText(run.patrolWins)} · goal 50` : `${run.patrolWins} wins ✓`;
   app.elements.patrolWinsLabel.textContent = `${progress} · ${run.recoveryKits}/${supplyLimit(app.state.meta)} kits`;
   app.elements.recoveryLabel.textContent = run.wellRested ? `Barrier ×${run.wellRested}` : "";
-  document.getElementById("descentWarning").hidden = !(run.floor === 1 && chance > 0 &&
-    run.status !== "event" && app.state.meta.runs <= 5);
+  const nextFoes = nextLevelFoes(run);
+  const descentWarning = document.getElementById("descentWarning");
+  descentWarning.hidden = !(chance > 0 && run.status !== "event" && (nextFoes.boss || run.floor === 1 && app.state.meta.runs <= 5));
+  descentWarning.textContent = nextFoes.boss
+    ? `Continue may lead to the boss level. You can still rest or leave there before facing up to ${nextFoes.most} foes.${pilgrimJobOpen(run) ? " The pilgrims will wait behind." : ""}`
+    : `Continue may take you deeper, against up to ${nextFoes.most} foes. Check your heroes’ health first.`;
   app.elements.patrolPartyStrip.innerHTML = run.party.map((member) => {
     const health = Math.round(member.hp / Math.max(1, member.maxHp) * 100);
     const shield = Math.round(member.shield / Math.max(1, member.maxShield) * 100);
@@ -4899,6 +5083,11 @@ function renderPatrolHud() {
       </span>`;
   }).join("");
   drawHeroPortraits(app.elements.patrolPartyStrip);
+  const line = document.getElementById("patrolPilgrims"), unit = pilgrimJobOpen(run) ? run.post.pilgrims : null;
+  line.hidden = !unit;
+  line.innerHTML = unit ? `${pilgrimTag}<strong>Pilgrims</strong><span class="pil-bar" aria-hidden="true"><i style="width:${unit.hp / unit.maxHp * 100}%"></i></span>
+    <span>${pilgrimHealth(unit)} HP</span><span class="long">Guard ${unit.shield}</span><span class="short">G${unit.shield}</span><span class="long">${run.post.wins}/${run.post.need} wins</span>` : "";
+  if (unit) line.setAttribute("aria-label", `Pilgrims, ${unit.shield} of ${unit.maxShield} Guard, ${unit.hp} of ${unit.maxHp} HP, ${run.post.wins} of ${run.post.need} wins`);
 }
 
 // A prepared later Company can join the same comparison with ?orderTip=on.
@@ -4914,6 +5103,7 @@ function showOrderTip(state, search = globalThis.location?.search || "") {
 // The full initiative forecast is separate from each portrait action.
 // Loan battles reuse the artwork but keep their own tutorial controls.
 function initiativeChips(order, run, interactive = false) {
+  const mark = interactive ? pilgrimThreat(run) : null;
   return order.map(actor => {
     const foe = !!actor.combatId;
     const name = escapeHtml(combatantLabel(actor, run));
@@ -4921,9 +5111,10 @@ function initiativeChips(order, run, interactive = false) {
     const portrait = foe ? src ? '<img alt="" src="'+escapeHtml(src)+'">' : "◆" : portraitCanvas(actor.id);
     const key = escapeHtml(actorKey(actor));
     const slot = foe ? run.currentEnemies.indexOf(actor) + 1 : 0;
-    const label = name + ", " + initiativeOf(actor) + " initiative";
-    return `<span class="${foe ? "foe-turn" : "ally-turn"}" data-source="${key}" title="${label}">
-      ${portrait}<b>${name}</b>${slot && interactive ? `<em>#${slot}</em>` : ""}<small>${initiativeOf(actor)}</small>
+    const marked = interactive && actor === mark;
+    const label = name + ", " + initiativeOf(actor) + " initiative" + (marked ? ", attacks the pilgrims" : "");
+    return `<span class="${foe ? "foe-turn" : "ally-turn"}${marked ? " hits-pilgrims" : ""}" data-source="${key}" title="${label}">
+      ${portrait}<b>${name}${marked ? " " + pilgrimTag : ""}</b>${slot && interactive ? `<em>#${slot}${marked ? " " + pilgrimTag : ""}</em>` : ""}<small>${initiativeOf(actor)}</small>
       ${interactive ? `<button type="button" data-inspect-turn="${key}" aria-label="${foe ? "Reveal" : "Inspect orders for"} ${label}" ${foe ? 'aria-controls="roundDetails"' : 'aria-haspopup="dialog"'}></button>` : ""}</span>`;
   }).join("");
 }
@@ -4976,7 +5167,8 @@ function showThreatChoices(outlook, party) {
   const panel = document.getElementById("threatDetail");
   const toggle = document.getElementById("readThreat");
   const link = app.elements.threatLook;
-  const entries = outlook.enemies.filter(foe => foe.boss || foe.skill || foe.charged);
+  // The pilgrim line already gives the marked foe's number, damage and response.
+  const entries = outlook.enemies.filter(foe => !foe.pilgrims && (foe.boss || foe.skill || foe.charged));
   const queue = actionOrder(run);
   const index = foe => queue.findIndex(actor => actorKey(actor) === foe.id);
   entries.sort((a,b) => index(a) - index(b));
@@ -4988,8 +5180,9 @@ function showThreatChoices(outlook, party) {
     toggle.setAttribute("aria-expanded","false");
     return;
   }
-  let selected = entries.find(foe => foe.id === panel.dataset.selected) ||
-    entries.find(foe => foe.boss || foe.skill?.hits.length || foe.skill?.hexTarget) || entries[0];
+  // The boss rule must be readable at once. Next leads on to the other threats.
+  let selected = entries.find(foe => foe.id === panel.dataset.selected) || entries.find(foe => foe.boss) ||
+    entries.find(foe => foe.skill?.hits.length || foe.skill?.hexTarget) || entries[0];
   function choose(foe) {
     selected = foe;
     const { boss, skill } = foe;
@@ -5009,6 +5202,9 @@ function showThreatChoices(outlook, party) {
     const damage = targets.length ? targets.map(hit => hit.hero.name + " " + hit.min + "–" + hit.max).join(" · ")
       : (skill ? aim + " · " : "") + "Random strike " + spread;
     toggle.textContent = (panel.hidden ? "▸ " : "▾ ") + move + (first ? "" : " · " + spread);
+    // The full counter can sit below the fold on very short phones, so the button repeats it there.
+    const cue = boss?.cue;
+    if (cue) toggle.insertAdjacentHTML?.("beforeend", `<small class="boss-cue">${escapeHtml(cue)}</small>`);
     toggle.setAttribute("aria-label", move + " · " + source + ". " + damage + (panel.hidden ? ". Show response" : ". Close response"));
     toggle.setAttribute("aria-expanded", String(!panel.hidden));
     link.hidden = !first;
@@ -5051,6 +5247,7 @@ function meterStatus(hero, skills) {
   if (hasActed(app.state.run, hero)) return "Acted";
   if (hero.casting) return "Casting";
   if (hero.order) return "Ordered";
+  if (hero.spellRecovery) return "Basic first";
   const ready = skills.filter(skill => !skill.why).length;
   return skills.length ? ready + " ready" : "Basic";
 }
@@ -5083,6 +5280,7 @@ function renderCombatHud() {
     app.elements.combatTip.textContent = "";
     hudEncounter = null;
     document.getElementById("threatDetail").hidden = true;
+    document.getElementById("pilgrimLine").hidden = true;
     return;
   }
   // Only a new encounter starts at the first card. A step, order or log refresh
@@ -5096,6 +5294,9 @@ function renderCombatHud() {
   }
   const livingParty = party.filter((member) => member.hp > 0).length;
   const livingEnemies = enemies.filter((enemy) => enemy.hp > 0).length;
+  // When a foe falls the cards reorder, so return to the most urgent living one.
+  if (livingEnemies < foesStanding) app.elements.enemyRoster.scrollLeft = 0;
+  foesStanding = livingEnemies;
   app.elements.partyCountLabel.textContent = `${livingParty} of ${party.length} standing`;
   const outlook = getRoundOutlook(run);
   app.elements.enemyCountLabel.textContent = `${livingEnemies} of ${enemies.length}` + (outlook.charged ? ` · ${outlook.charged} charged` : " active");
@@ -5134,19 +5335,25 @@ function renderCombatHud() {
     || Number(b.enemy === pinnedEnemy) - Number(a.enemy === pinnedEnemy)
     || Number(!!b.hit?.boss) - Number(!!a.hit?.boss) || Number(!!b.hit?.skill) - Number(!!a.hit?.skill)
     || Number(!!b.hit?.charged) - Number(!!a.hit?.charged) || (b.hit?.max || 0) - (a.hit?.max || 0));
+  // The foe going for the pilgrims stays among the two cards a narrow screen shows.
+  const mark = pilgrimThreat(run);
+  const markIndex = threats.findIndex(({ enemy }) => enemy === mark);
+  if (markIndex > 0) threats.splice(pinnedEnemy?.hp > 0 && pinnedEnemy !== mark ? 1 : 0, 0, ...threats.splice(markIndex, 1));
   // The narrowest HUD shows two cards. Keep the pinned or most dangerous
   // target first, but never push the fastest standing foe off the row.
   const fastest = order.find(actor => actor.combatId);
   const fastIndex = threats.findIndex(({ enemy }) => enemy === fastest);
-  if (fastIndex > 1) {
+  const seat = mark && pinnedEnemy?.hp > 0 && pinnedEnemy !== mark && fastest !== mark ? 2 : 1;
+  if (fastIndex > seat) {
     const [fastThreat] = threats.splice(fastIndex, 1);
-    threats.splice(1, 0, fastThreat);
+    threats.splice(seat, 0, fastThreat);
   }
   const scanned = app.elements.enemyRoster.scrollLeft;
   app.elements.enemyRoster.innerHTML = threats.map(({ enemy, hit }) =>
     combatantCardMarkup(enemy, "enemy", run.lastCombatReport, hit, livingEnemies > 1, null, losses.get(enemy))).join("");
   app.elements.enemyRoster.scrollLeft = scanned;
   bindFocusOrders(app.elements.enemyRoster);
+  renderPilgrimLine(run, outlook, losses);
   const partyName = enemyPartyName(run);
   app.elements.enemyForceLabel.textContent = `${partyName} ›`;
   app.elements.enemyForceLabel.setAttribute("aria-label", `${partyName} · Enemy forecast for ${livingEnemies} standing ${livingEnemies === 1 ? "foe" : "foes"}`);
@@ -5164,10 +5371,16 @@ function renderCombatHud() {
   const warningText = move ? `${move.source} → ${move.aim} · ${move.effect}` : "";
   app.elements.skillSummary.hidden = !(move && focusTarget);
   app.elements.skillSummary.textContent = focusTarget ? warningText : "";
-  const contact = run.turn === 1 && typeof run.lastOutcome === "string" ? run.lastOutcome.slice(0, 180) : "";
+  // A law that strengthens foes has its own line beside the heroes, where no warning or short screen can cover it.
+  const law = run.turn === 1 ? getActiveAstralLaw(run) : null;
+  const lawNote = document.getElementById("lawNote");
+  lawNote.hidden = !law?.note;
+  lawNote.textContent = law?.note ? `${law.note} · ${law.name}` : "";
+  const opening = run.turn === 1 && typeof run.lastOutcome === "string" ? run.lastOutcome.slice(0, 180) : "";
+  const contact = law?.note ? opening.replace(` · ${law.note}`, "") : opening;
   app.elements.renewFocus.hidden = !focusTarget || focusBasics;
   app.elements.roundSummary.textContent = focusTarget
-    ? `${combatantLabel(focusTarget, run)} · ${focusTarget.shield} Shield + ${focusTarget.hp} HP · ${focusBasics ? "Skills + basics · Free" : "Skills only"} · Tap to cancel.`
+    ? `${combatantLabel(focusTarget, run)} · ${focusTarget.shield} Shield + ${focusTarget.hp} HP · ${focusBasics ? "Skills, plus basics this round" : "Skills only now · Renew to add basics"} · Tap to cancel.`
     : move ? warningText
     : run.partialRound || (report && report===lastSteppedReport) ? moveReceipt(app.state.battleHistory.at(-1).rows)
     : report?.summary || contact || (livingEnemies > 1 ? "Tap a foe to focus skills and this round’s basics." : "Tap a hero to see initiative and plan an action.");
@@ -5186,7 +5399,9 @@ function combatantCardMarkup(actor, side, report, forecast = null, canFocus = fa
   const skill = report?.skills?.find((entry) => entry.actorId === actorId);
   const title = combatantLabel(actor);
   const slot = side === "enemy" ? app.state.run.currentEnemies.indexOf(actor) + 1 : 0;
-  const heading = slot ? `<span>${escapeHtml(formatEnemyName(actor))}</span> #${slot}` : escapeHtml(title);
+  // The elite trait leads the second line, so long names keep their identity on phones.
+  const trait = side === "enemy" && getEliteTrait(actor);
+  const heading = slot ? `<span>${escapeHtml(actor.name)}</span> #${slot}` : escapeHtml(title);
   const baseSubtitle = side === "enemy" ? (actor.boss ? "Boss" : actor.eliteTraitId ? "Elite" : "Hostile") : actor.role;
   const conditions = side === "enemy"
     ? [getEnemyIntent(actor).tone === "guard" ? "Blocking" : "", getStatus(actor.statuses, "vulnerable") ? "Exposed" : "", getStatus(actor.statuses, "bleed") ? "Bleed" : "",
@@ -5198,12 +5413,14 @@ function combatantCardMarkup(actor, side, report, forecast = null, canFocus = fa
     : forecast ? `${forecast.charged ? "Charged" : "Hit"} ${forecast.min}–${forecast.max}` : "";
   const subtitle = actor.hp <= 0 ? "Down" : [strike, ...conditions].filter(Boolean).join(" · ") || baseSubtitle;
   const command = side === "party" && actor.hp > 0 ? heroCommand(actor) : null;
-  const detail = hasActed(app.state.run,actor) && actor.hp>0 ? "Acted" : command
+  const detail = actor.hp <= 0 ? "Down" : hasActed(app.state.run,actor) ? "Acted" : command
     ? [...(command.state === "manual" ? [command.label, command.action] : [command.action, command.label]), strike, ...conditions].filter(Boolean).join(" · ")
     : strike ? subtitle : skill?.label || subtitle;
-  const summary = !hasActed(app.state.run,actor) && command?.action && command.state !== "manual"
+  const summary = forecast?.pilgrims
+    ? `${pilgrimTag} Pilgrims ${forecast.min}–${forecast.max}<span class="pil-more">${[forecast.charged ? "Charged" : "", trait?.name, ...conditions].filter(Boolean).map(s => " · " + escapeHtml(s)).join("")}</span>`
+    : !hasActed(app.state.run,actor) && command?.action && command.state !== "manual"
     ? `<span class="planned-skill">${escapeHtml(command.action)}</span><span class="plan-status">${command.label}</span>${escapeHtml([strike, ...conditions].filter(Boolean).map(s => " · " + s).join(""))}`
-    : escapeHtml(detail) + (command ? " ›" : "");
+    : (trait ? `<b class="foe-trait">${escapeHtml(trait.name)}</b> · ` : "") + (side === "enemy" ? escapeHtml(detail).replace(/^Hit /, '<span class="hit-word">Hit </span>') : escapeHtml(detail)) + (command ? " ›" : "");
   const skills = command ? orderSkills(actor, app.state.run) : [];
   const readiness = skills.map(s => s.name + " · " + s.cost + " " + resourceName(actor) + " · " + (s.why || "Ready")).join(". ");
   const last = side === "party" && report && app.state.battleHistory?.at(-1);
@@ -5215,7 +5432,7 @@ function combatantCardMarkup(actor, side, report, forecast = null, canFocus = fa
     : `<span class="unit-glyph">${actor.boss ? "◆" : "◇"}</span>
       ${portraitSource ? `<img class="unit-portrait-image" src="${escapeHtml(portraitSource)}" alt="" decoding="async" onerror="this.hidden=true">` : ""}`;
   return `
-    <article class="unit-card ${side}-unit ${actor.hp <= 0 ? "is-downed" : threat || alert ? "is-marked" : forecast?.charged ? "is-charged" : ""}" data-member="${escapeHtml(actorId)}" data-look="${side === "party" && isAlternateLook(actorId) ? "alt" : "original"}" aria-label="${escapeHtml(title)}, initiative ${initiativeOf(actor)}, ${actor.barrier||0} Barrier, ${Math.max(0, actor.shield || 0)} ${side==="party"?"Guard":"Shield"}, ${Math.max(0, actor.hp)} HP, ${Math.max(0, actor.energy || 0)} ${resourceName(actor)}${threat ? `, boss target, ${threat.min} to ${threat.max} incoming` : strike ? ", " + strike : ""}">
+    <article class="unit-card ${side}-unit ${actor.hp <= 0 ? "is-downed" : threat || alert ? "is-marked" : forecast?.pilgrims ? "hits-pilgrims" : forecast?.charged ? "is-charged" : ""}" data-member="${escapeHtml(actorId)}" data-look="${side === "party" && isAlternateLook(actorId) ? "alt" : "original"}" aria-label="${escapeHtml(title)}, initiative ${initiativeOf(actor)}, ${actor.barrier||0} Barrier, ${Math.max(0, actor.shield || 0)} ${side==="party"?"Guard":"Shield"}, ${Math.max(0, actor.hp)} HP, ${Math.max(0, actor.energy || 0)} ${resourceName(actor)}${threat ? `, boss target, ${threat.min} to ${threat.max} incoming` : forecast?.pilgrims ? `. Marked. This foe attacks the pilgrims this round, ${forecast.min} to ${forecast.max}` : strike ? ", " + strike : ""}">
       ${command ? `<button type="button" data-actor="${actor.id}" class="give-order" aria-haspopup="dialog" aria-label="${actor.casting || hasActed(app.state.run,actor) ? "Inspect" : "Choose"} action for ${escapeHtml(title)}. ${alert ? escapeHtml(alert) + " target. " : ""}${escapeHtml(detail)}. Initiative ${initiativeOf(actor)}. ${escapeHtml(readiness)}" title="${escapeHtml(detail)} · Initiative ${initiativeOf(actor)}. ${escapeHtml(readiness)}"></button>` : ""}
       <span class="speed-tag" title="Initiative">${initiativeOf(actor)}</span>
       ${canFocus && actor.combatId && actor.hp > 0 ? `<button type="button" class="focus-order" aria-pressed="${actor === focusTarget}"
@@ -5245,7 +5462,7 @@ function getCombatantPortraitSource(actor, side) {
 
 function combatLifeBars(actor, title, loss) {
   return (actor.barrier ? combatResourceBarMarkup("Barrier",actor.barrier,actor.maxBarrier,"barrier",title,loss?.barrier) : "")
-    + combatResourceBarMarkup(partyRoleById.has(actor.id)?"Guard":"Shield", actor.shield || 0, actor.maxShield, "shield", title, loss?.shield)
+    + combatResourceBarMarkup(partyRoleById.has(actor.id) || actor.id === PILGRIMS ? "Guard" : "Shield", actor.shield || 0, actor.maxShield, "shield", title, loss?.shield)
     + combatResourceBarMarkup("HP", actor.hp, actor.maxHp, "hp", title, loss?.hp);
 }
 
@@ -5355,7 +5572,7 @@ function renderFormation() {
           <button type="button" data-action="deployHero" data-choice-id="${hero.id}" aria-label="Deploy ${escapeHtml(rosterName(hero.id,player))}" ${party.length >= capacity ? "disabled" : ""}>Deploy</button>
         </div>`).join("")}` : ""}
       ${unsigned.length ? `<h4>Contracts · ${app.state.meta.totalGold} gold</h4>
-        <p class="formation-hint">${capacity === 1 ? "Build the second bunk to unlock hiring." : "Hire a reserve, then choose whether to deploy them."}</p>
+        <p class="formation-hint">${capacity === 1 ? "Build the second bunk to unlock hiring." : "New hires join your squad when a bunk is open. You can bench them at any time."}</p>
         ${unsigned.map(hero => {
           const need = contractRequirement(hero.id, app.state.meta);
           return `<div class="contract-row">
@@ -5446,11 +5663,17 @@ function handleFormationAction({ action, choiceId, slot }) {
     saveAndRender();
     return;
   }
-  if (action === "hireHero") return hireHero(choiceId);
-  if (action === "deployHero") return setPatrolParty([...party, choiceId]);
-  if (action === "benchHero" && party.includes(choiceId)) return setPatrolParty(party.filter(id => id !== choiceId));
+  if (action === "hireHero") return hireHero(choiceId, !soloByChoice);
+  // Only a squad deliberately left with one hero keeps later hires in reserve.
+  const arrange = ids => {
+    const before = soloByChoice;
+    soloByChoice = action !== "deployHero" && ids.length === 1;
+    return setPatrolParty(ids) || (soloByChoice = before, false);
+  };
+  if (action === "deployHero") return arrange([...party, choiceId]);
+  if (action === "benchHero" && party.includes(choiceId)) return arrange(party.filter(id => id !== choiceId));
   if (action === "swapHero" && !party.includes(choiceId)) {
-    return setPatrolParty(party.map((id,i) => i === formationSlot ? choiceId : id));
+    return arrange(party.map((id,i) => i === formationSlot ? choiceId : id));
   } else if (action === "moveHero" && Math.abs(Number(slot)) === 1) {
     const next = formationSlot + Number(slot);
     if (next < 0 || next >= party.length) return;
@@ -5648,6 +5871,7 @@ function renderEquipment() {
   const name = rosterName(leaderId, player);
   const activeSets = getActiveEquipmentSets(player, leaderId);
   const setProgress = activeSets.filter((set) => set.pieces > 0);
+  const improvable = reforgeItems();
   const setOverview = `
     <div class="list-item set-overview">
       <div class="item-meta ability-heading"><strong>Equipment Sets</strong><span>${setProgress.filter((set) => set.activeBonuses.length > 0).length} active</span></div>
@@ -5678,6 +5902,7 @@ function renderEquipment() {
             <span>${formatBonuses(item)}</span>
           </div>
           ${itemSet ? `<small class="set-copy">${itemSet.name} &middot; ${setState.pieces}/${itemSet.itemIds.length} equipped</small>` : ""}
+          ${app.state.run.status === "camp" && improvable.includes(item) ? `<button type="button" class="ghost-button" data-action="improveGear" data-item-id="${escapeHtml(item.instanceId)}" aria-label="Improve ${escapeHtml(item.name)}">Improve ›</button>` : ""}
           </div>
         </div>
       `;
@@ -5873,7 +6098,7 @@ function orderSkills(hero, run) {
   return heroBuild(hero.id, player).skills.map(key => {
     const [name, nominal, cd, , text] = book.find(s => s.id === key).data;
     const healing = hero.id === "medic" && (key === "signature" || key === "mend");
-    const treatment = healing && medicTreatment(run.party);
+    const treatment = healing && medicTreatment(patrolAllies(run));
     const cost = key === "signature" && treatment ? treatment.cost : nominal;
     const why = hero.casting ? "Committed" : hero.cooldowns[key] ? "Ready in " + hero.cooldowns[key] + " round(s)"
       : hero.spellRecovery ? "Basic needed" : healing && !treatment ? "No wounds this fight" : hero.energy < cost ? "Need " + (cost - hero.energy) + " " + resourceName(hero)
@@ -5916,6 +6141,87 @@ function selectCombatOrder(player,hero,key) {
     hero.order=null;
   } else hero.order=key || null;
 }
+// One row under the heroes. 02's order of removal lives in the stylesheet.
+function renderPilgrimLine(run, outlook, losses) {
+  const line = document.getElementById("pilgrimLine");
+  const unit = pilgrimsHere(run);
+  const died = run.post?.fallen && run.post.doneAt === run.patrolWins;
+  line.hidden = !unit && !died;
+  if (line.hidden) return;
+  line.disabled = !unit;
+  if (!unit) {
+    line.dataset.state = "dead";
+    delete line.dataset.charged;
+    line.innerHTML = `${pilgrimTag}<span>The pilgrims have died.</span>`;
+    line.setAttribute("aria-label", "The pilgrims have died.");
+    return;
+  }
+  const mark = pilgrimThreat(run), aimed = mark && outlook.enemies.find(foe => foe.pilgrims);
+  const danger = Boolean(aimed) && aimed.max >= unit.hp + unit.barrier;
+  const foe = mark ? combatantLabel(mark, run) : "";
+  const loss = clamp(losses?.get(unit)?.hp || 0, 0, unit.hp);
+  line.dataset.state = danger ? "danger" : aimed ? "" : "safe";
+  if (aimed?.charged) line.dataset.charged = ""; else delete line.dataset.charged;
+  const blow = aimed && `${aimed.min}–${aimed.max}`;
+  line.innerHTML = `${pilgrimTag}<strong>Pilgrims</strong><span class="pil-bar" aria-hidden="true"><i style="width:${unit.hp / unit.maxHp * 100}%">${loss ? `<span class="damage-preview" style="width:${(100 * loss / unit.hp).toFixed(1)}%"></span>` : ""}</i></span>
+    <span>${pilgrimHealth(unit)}<span class="long"> HP</span></span><span class="pil-guard"><span class="long">Guard ${unit.shield}</span><span class="short">G${unit.shield}</span></span>
+    ${unit.barrier ? `<span class="pil-barrier"><span class="long">Barrier ${unit.barrier}</span><span class="short">B${unit.barrier}</span></span>` : ""}
+    <span class="pil-hit">${!aimed ? "Safe this round" : `<span class="long">${escapeHtml(foe)} attacks them · ${aimed.charged ? "Charged " : ""}${blow}</span><span class="short">#${run.currentEnemies.indexOf(mark) + 1} · ${aimed.charged && !danger ? "Charged " : ""}${blow}</span>${danger ? " <b>Could die</b>" : ""}`}</span><b aria-hidden="true">›</b>`;
+  line.setAttribute("aria-label", `Pilgrims. ${unit.hp} of ${unit.maxHp} HP. Guard ${unit.shield}.${unit.barrier ? ` Barrier ${unit.barrier}.` : ""} ${
+    aimed ? `${foe} will attack them for ${aimed.min} to ${aimed.max}.${aimed.charged ? " Charged." : ""}${danger ? " They could die this round." : ""}` : "Safe this round."} Open details.`);
+  line.onclick = showPilgrims;
+}
+
+// What the squad has ready that reaches the pilgrims. Only equipped skills of standing heroes.
+function pilgrimHelp(run) {
+  const player = app.state.player, help = { guard: [], barrier: [], heal: [], weaken: false };
+  for (const hero of run.party.filter(h => h.hp > 0)) {
+    const path = getSpecialization(hero.id, player).id;
+    for (const key of heroBuild(hero.id, player).skills) {
+      const name = `${heroClassName(hero.id)} · ${skillBook(hero.id, player).find(s => s.id === key).data[0]}`;
+      const ability = hero.id === "vanguard" ? abilityDefinitions.find(a => a.id === key) : null, tags = ability?.tags || [];
+      const own = key === "signature" ? `${hero.id}:${path}` : key;
+      const heals = tags.includes("heal") || ability?.kind === "support" && tags.includes("fortify");
+      if (["brace", "shelter"].includes(own) || own.startsWith("warden:") || ability && !heals && (tags.includes("mitigation") || tags.includes("brace") || ability.kind === "stance")) help.guard.push(name);
+      if (own === "barrier" || ["arcanist:frost", "cantor:hymnist"].includes(own)) help.barrier.push(name);
+      if (heals || own === "mend" || own.startsWith("medic:") || ["alchemist:base", "alchemist:botanist", "alchemist:apothecary"].includes(own)) help.heal.push(name);
+      help.weaken ||= ["weaken", "hamstring", "arcanist:frost"].includes(own);
+    }
+  }
+  return help;
+}
+
+function showPilgrims() {
+  const { run } = app.state;
+  const unit = pilgrimsHere(run);
+  if (!unit || !["combat", "encounter"].includes(run.status)) return;
+  stopAutoBattle(true, "Auto paused · Pilgrims opened");
+  const menu = document.getElementById("orderMenu"), line = document.getElementById("pilgrimLine");
+  const mark = pilgrimThreat(run), aimed = mark && getRoundOutlook(run).enemies.find(foe => foe.pilgrims);
+  const foe = mark ? escapeHtml(combatantLabel(mark, run)) : "";
+  const order = actionOrder(run), first = order.slice(0, Math.max(0, order.indexOf(mark))).filter(h => !h.combatId && !h.casting).length;
+  const help = pilgrimHelp(run), pay = postPay(run, "shield"), left = run.post.need - run.post.wins;
+  const focused = mark === focusTarget;
+  const canFocus = mark && run.currentEnemies.filter(enemy => enemy.hp > 0).length > 1;
+  menu.innerHTML = `<div class="order-head"><div><small>ROUND ${run.turn} · ${run.post.wins}/${run.post.need} WINS</small><h2 id="ordersTitle">Pilgrims</h2></div><button type="button" data-close>Close</button></div>
+    <div class="pil-panel"><div class="order-overview"><span class="pil-tag" aria-hidden="true">P</span><div>${combatLifeBars(unit, "Pilgrims", estimateRoundDamage(run.party, getActiveCombatEnemies(run)).get(unit))}</div><strong>${pilgrimHealth(unit)} HP</strong></div>
+    <h3>This round</h3><p>${aimed ? `<b>${foe}</b> attacks the pilgrims for ${aimed.min}–${aimed.max}. Barrier absorbs it first. Guard then has an ${unit.blockChance}% chance to block.` : "No foe will attack the pilgrims for the rest of this round."}</p>
+    ${canFocus ? `<button type="button" class="pil-focus" data-pilgrim-focus><b>◎ ${focused ? "Cancel focus on" : "Focus"} ${foe}</b><em>Free</em></button>` : ""}
+    <h3>What helps</h3><ul>
+      ${mark ? `<li>${first ? `Defeat it before it acts. ${first} ${first === 1 ? "hero acts" : "heroes act"} first.` : "No free turn before this hit."}</li>` : ""}
+      ${mark && help.weaken ? "<li>Weaken it to make the hit smaller.</li>" : ""}
+      ${help.guard.map(name => `<li>${escapeHtml(name)} restores their Guard.</li>`).join("")}
+      ${help.barrier.map(name => `<li>${escapeHtml(name)} gives them Barrier.</li>`).join("")}
+      ${help.heal.map(name => `<li>${escapeHtml(name)} can heal ${name.startsWith(heroClassName("medic")) ? "HP lost in this fight" : "them"}.</li>`).join("")}
+    </ul>
+    <h3>The job</h3><p>Win ${left} more ${left === 1 ? "fight" : "fights"} with the pilgrims alive to earn ${run.recoveryKits >= supplyLimit(app.state.meta) ? pay.gold + "g" : pay.label}. Fallen heroes do not matter. The pilgrims do not attack and take no orders.</p></div>`;
+  const close = () => { menu.close(); line.focus?.({ preventScroll: true }); };
+  menu.querySelector("[data-close]").onclick = close;
+  const focus = menu.querySelector("[data-pilgrim-focus]");
+  if (focus) focus.onclick = () => { if (run === app.state.run && mark.hp > 0) applyFocusOrder(mark, false); close(); };
+  menu.showModal();
+}
+
 function orderOverview(hero) {
   return `<div class="order-overview">${portraitCanvas(hero.id)}
     <div>${combatLifeBars(hero, hero.name)}${combatResourceBarMarkup(resourceName(hero), hero.energy, hero.maxEnergy, "energy", hero.name)}</div>
@@ -5937,8 +6243,8 @@ function showOrders(hero, trial = null){
     const description = key === "shield-bash" ? "Bypass block and Expose a surviving foe."
       : key === "fire"
       ? `Wind up now. Hit all foes for ${b.passive === 0 ? 300 : 260}% spell damage in round ${run.turn + 1}. If combat ends early, the Mana is spent.`
-      : key === "barrier" ? text + ` Right now, ${starVeilText(starVeilPreview(run.party, b.passive === 1, previousHex(run)))}. Earlier hits can change this.` : text;
-    return button(key,name+" · "+cost+" "+resourceName(hero),description+(healing?" Cannot heal past the start of this fight.":"")+(cd?" Cooldown "+cd+" rounds.":""),why);
+      : key === "barrier" ? text + ` Right now, ${starVeilText(starVeilPreview(patrolAllies(run), b.passive === 1, previousHex(run)))}. Earlier hits can change this.` : text;
+    return button(key,name+" · "+cost+" "+resourceName(hero),description+(healing?" Cannot heal past the start of this fight.":"")+(cd?" Cooldown "+cd+(cd===1?" round.":" rounds."):""),why);
   }).join("");
   menu.innerHTML='<div class="order-head"><div><small>ROUND '+run.turn+' · '+hero.energy+' '+resourceName(hero)+' · '+command.label+'</small><h2 id="ordersTitle">'+escapeHtml(hero.name)+'</h2></div><button type="button" data-close>Close</button></div>'+
     (trial ? "" : orderOverview(hero) + '<details class="order-timing"><summary>Initiative &amp; Guard · ' + hero.blockChance + '% block</summary>') +
@@ -6053,7 +6359,7 @@ function renderInventory() {
                   Equip for ${owner}
                 </button>
                 <button class="action-button ${salvageArmed ? "alert" : "secondary"}" data-action="salvage" data-item-id="${item.instanceId}" aria-label="${salvageArmed ? "Confirm Salvage" : "Salvage"} ${escapeHtml(item.name)}" ${inCamp ? "" : "disabled"}>
-                  ${salvageArmed ? "Confirm Salvage" : "Salvage"}
+                  ${salvageArmed ? `Confirm Salvage${item.temper ? ` · Lose +${item.temper}` : ""}` : "Salvage"}
                 </button>
               </div>
             </div>
@@ -6101,30 +6407,104 @@ function reforgeCost(item) {
   return { key, gold: epic ? 240 : 120, amount: epic ? 12 : 6 };
 }
 
+// Tempering is the repeatable late purchase. Each level adds one point and costs 60% more than the last.
+function temperStat(item) {
+  return item.slot === "weapon" ? "attack" : "vitality";
+}
+
+function temperCost(item) {
+  if (!item || !["Rare", "Epic"].includes(item.rarity) || (item.temper || 0) >= MAX_TEMPER) return null;
+  const level = item.temper || 0;
+  const epic = item.rarity === "Epic";
+  return { key: regionalIngredients[item.regionId || "verdant-woods"],
+    gold: Math.round((epic ? 1000 : 300) * 1.6 ** level / 10) * 10, amount: (epic ? 6 : 3) + 2 * level };
+}
+
+function temperItem({ itemId }) {
+  if (app.state.run.status !== "camp") return;
+  if (!app.state.player.equipmentByHero) personalGear(app.state.player);
+  const { meta, player } = app.state;
+  const item = reforgeItems().find(entry => entry.instanceId === itemId);
+  const cost = temperCost(item);
+  if (!cost || item.reforge || meta.totalGold < cost.gold || !(player.stashMaterials[cost.key] >= cost.amount)) return;
+  meta.totalGold -= cost.gold;
+  player.stashMaterials[cost.key] -= cost.amount;
+  const template = lootTable.find(entry => entry.id === item.id);
+  Object.assign(item, buildItemInstance(template, item.instanceId, item.affixIds, item.itemLevel, (item.temper || 0) + 1));
+  syncDerivedStats({ preserveHealthRatio: true });
+  reportCampAction(`Tempered ${item.name}. ${gearStatLabels[temperStat(item)]} +1 for ${cost.gold} gold and ${formatRunMaterials({ [cost.key]: cost.amount })}.`);
+  selectReforge(itemId);
+  saveAndRender();
+}
+
+function selectReforge(itemId) {
+  reforgeSelection = itemId || null;
+  reforgeWearer = selectedWearer(app.state.player);
+}
+
 function reforgeItems() {
   const player = app.state.player;
   const worn = player.equipmentByHero ? [...partyRoleById.keys()].flatMap(id =>
     Object.values(equipmentForHero(player, id))) : Object.values(player.equipment);
-  return [...worn, ...player.inventory].filter(item => reforgeCost(item));
+  return [...worn, ...player.inventory].filter(item => reforgeCost(item) || temperCost(item) || item.temper);
 }
 
 function eligibleReforgeTraits(item) {
   return affixDefinitions.filter(trait=>!item.affixIds.includes(trait.id));
 }
 
+// Equipment and Forge both lead here, so players need not scroll past every recipe.
+function openGearUpgrade(itemId) {
+  if (app.state.run.status !== "camp") return;
+  selectReforge(itemId);
+  improveNotice = !reforgeItems().length;
+  renderReforge();
+  const panel = app.elements.reforgePanel;
+  const launcher = document.querySelector('[data-building="smith"]');
+  if (itemId && launcher) enterBuilding(launcher);
+  panel.scrollIntoView?.({ block: "start" });
+  panel.querySelector("select")?.focus({ preventScroll: true });
+}
+
+// What one more level does for the hero wearing the item. Empty for gear in the bag.
+function temperPreview(item) {
+  const { player } = app.state;
+  const id = player.ownedHeroIds.find(hero => Object.values(equipmentForHero(player, hero)).includes(item));
+  if (!id) return "";
+  const template = lootTable.find(entry => entry.id === item.id);
+  const next = { ...item, ...buildItemInstance(template, item.instanceId, item.affixIds, item.itemLevel, (item.temper || 0) + 1) };
+  const change = changedStats(trainingStats(id, player), trainingStats(id, withGear(player, id, next)));
+  return change ? `${rosterName(id, player)} · ${change}` : "";
+}
+
 function renderReforge() {
   const panel = app.elements.reforgePanel;
   const items = reforgeItems();
-  panel.hidden = !items.length || app.state.run.status !== "camp";
+  const camp = app.state.run.status === "camp";
+  if (items.length || !camp) improveNotice = false;
+  panel.hidden = !camp || !items.length && !improveNotice;
   if (panel.hidden) {
     panel.innerHTML = "";
     return;
   }
+  if (!items.length) {
+    panel.innerHTML = `<div class="list-item reforge-card" role="status"><strong>Improve gear</strong>
+      <p>Your squad has no Rare or Epic gear yet. Craft or find a Rare item, then improve it here.</p></div>`;
+    return;
+  }
   const { player, meta } = app.state;
+  const wearer = selectedWearer(player);
+  if (reforgeWearer !== wearer) selectReforge(null);
+  // A paid choice comes first. Otherwise open on what the chosen hero wears, then on spare gear.
+  const worn = equipmentForHero(player, wearer) || {};
+  const own = equipmentSlots.map(slot => worn[slot]).find(entry => items.includes(entry));
   const item = items.find(entry => entry.instanceId === reforgeSelection)
-    || items.find(entry => entry.reforge) || items[0];
-  reforgeSelection = item.instanceId;
-  const { key, gold, amount } = reforgeCost(item);
+    || items.find(entry => entry.reforge) || own
+    || items.find(entry => player.inventory.includes(entry)) || items[0];
+  const noneWorn = !own && !item.reforge && !reforgeSelection;
+  const reroll = reforgeCost(item);
+  const key = regionalIngredients[item.regionId || "verdant-woods"];
+  const { gold, amount } = reroll || { gold: 0, amount: 0 };
   const owned = player.stashMaterials[key];
   const canPay = meta.totalGold >= gold && owned >= amount;
   const offer = item.reforge;
@@ -6141,14 +6521,26 @@ function renderReforge() {
       <span>${label} ${trait.name}</span><small>${formatBonuses(trait.stats)}</small></button>`;
   };
   const material = key === "voidink" ? "Void Ink" : sentenceCase(key);
+  const temper = temperCost(item);
+  const short = temper && [meta.totalGold < temper.gold ? `${temper.gold - meta.totalGold} more gold` : "",
+    owned < temper.amount ? `${temper.amount - owned} more ${material}` : ""].filter(Boolean).join(" and ");
+  const stat = gearStatLabels[temperStat(item)];
   panel.innerHTML = `<div class="list-item reforge-card">
-    <strong>Reforge a bonus</strong>
-    <select aria-label="Gear to reforge">${options}</select>
+    <strong>Improve gear</strong>
+    ${noneWorn ? `<p><b>${escapeHtml(rosterName(wearer, player))} wears no Rare or Epic gear.</b></p>` : ""}
+    <select aria-label="Gear to improve">${options}</select>
     <small>${escapeHtml(item.name)} · ${formatBonuses(item)}</small>
+    <small>Owned · ${meta.totalGold} gold · ${owned} ${material}</small>
+    ${offer ? "" : `<strong>Temper · ${item.temper || 0}/${MAX_TEMPER}</strong>
+      <p>${temper ? `Add ${stat} +1 to this item. Each level costs more, and stronger gear also draws stronger foes. The bonus stays with this item. New gear starts at +0.` : "This item is fully tempered."}</p>
+      ${temper && temperPreview(item) ? `<p><b>${escapeHtml(temperPreview(item))}</b></p>` : temper ? "<p><b>In your bag. No hero is wearing it.</b></p>" : ""}
+      ${temper ? `<button type="button" class="action-button secondary" data-action="temper" data-item-id="${escapeHtml(item.instanceId)}" ${short ? "disabled" : ""}>
+        <span>Temper to +${(item.temper || 0) + 1}</span><small>${temper.gold} gold · ${temper.amount} ${material}</small></button>
+        ${short ? `<small>Need ${short}.</small>` : ""}` : ""}`}
+    ${reroll || offer ? "<strong>Reforge a bonus</strong>" : ""}
     ${offer ? `<p>You’ve paid the smith. Choose a new bonus or keep the original. The fee is nonrefundable.</p>
       ${traitButton(offer.original, true)}${offer.options.map(id => traitButton(id)).join("")}`
-      : `<p>Pay ${gold} gold and ${amount} ${material} to reroll one bonus. Pick one of two offers or keep your current bonus.</p>
-        <small>Owned · ${meta.totalGold} gold · ${owned} ${material}</small>
+      : !reroll ? "" : `<p>Pay ${gold} gold and ${amount} ${material} to reroll one bonus. Pick one of two offers or keep your current bonus.</p>
         <details class="stat-dossier"><summary>Possible bonuses</summary>
           <p>The smith offers two bonuses from this list. Only the bonus you select can change.</p>
           ${eligibleReforgeTraits(item).map(trait=>`<p><b>${trait.name}</b> · ${formatBonuses(trait.stats)}</p>`).join("")}
@@ -6157,7 +6549,7 @@ function renderReforge() {
     </div>`;
   const select = panel.querySelector("select");
   select?.addEventListener("change", () => {
-    reforgeSelection = items[Number(select.value)]?.instanceId;
+    selectReforge(items[Number(select.value)]?.instanceId);
     renderReforge();
     panel.querySelector("select")?.focus();
   });
@@ -6186,12 +6578,12 @@ function reforgeTrait({ action, itemId, choiceId }) {
     if (!offer || (choiceId !== offer.original && !offer.options.includes(choiceId))) return;
     const ids = item.affixIds.map(id => id === offer.original ? choiceId : id);
     const template = lootTable.find(entry => entry.id === item.id);
-    Object.assign(item, buildItemInstance(template, item.instanceId, ids, item.itemLevel));
+    Object.assign(item, buildItemInstance(template, item.instanceId, ids, item.itemLevel, item.temper));
     delete item.reforge;
     syncDerivedStats({ preserveHealthRatio: true });
     reportCampAction(`${choiceId === offer.original ? "Kept" : "Reforged"} ${item.name}.`);
   } else return;
-  reforgeSelection = itemId;
+  selectReforge(itemId);
   saveAndRender();
 }
 
@@ -6241,6 +6633,8 @@ function renderCrafting() {
           return `<span${owned < required ? ' class="is-short"' : ""}>${sentenceCase(key)} ${owned}/${required}</span>`;
         })
         .join(" · ");
+      const spare = inCamp && player.inventory.find(gear => gear.id === item.id && canWear(gear, wearer, player) && compareToEquipped(gear, wearer) > 0);
+      const wears = !spare && canWear({ ...item, ownerId: wearer }, wearer, player) && compareToEquipped(item, wearer) > 0;
       const availability = [missing.length ? "Need " + missing.join(" · ") : "",
         !inventoryHasRoom ? "Inventory full. Salvage gear first." : "", !inCamp ? "Craft at camp." : ""]
         .filter(Boolean).join(" · ") || "Ready to craft.";
@@ -6255,8 +6649,9 @@ function renderCrafting() {
           </div>
           <strong class="recipe-status${canCraft ? " is-gain" : ""}">${availability}</strong>
           <div class="recipe-costs"><small>Owned / required</small> ${costs}</div>
-          <button class="action-button ${canCraft ? "primary" : "secondary"}" data-action="craft" data-recipe-id="${recipe.id}" data-wearer="${wearer}" aria-label="Craft ${escapeHtml(item.name)} for ${owner}" ${canCraft ? "" : "disabled"}>
-            Craft for ${owner}
+          ${spare ? `<button class="action-button safe" data-action="equip" data-card="${recipe.id}" data-item-id="${spare.instanceId}" data-wearer="${wearer}" aria-label="Equip ${escapeHtml(spare.name)} for ${owner}">Equip for ${owner}</button>` : ""}
+          <button class="action-button ${canCraft && !spare ? "primary" : "secondary"}" data-action="craft" data-recipe-id="${recipe.id}" data-wearer="${wearer}" ${wears ? 'data-wear="yes"' : ""} aria-label="Craft ${wears ? "and equip " : ""}${escapeHtml(item.name)} for ${owner}" ${canCraft ? "" : "disabled"}>
+            ${spare ? "Craft another" : wears ? "Craft & equip" : "Craft"} for ${owner}
           </button>
         </div>
       `;
@@ -6390,7 +6785,7 @@ function patrolTrailMarkup(run, hint) {
   const reserve = `<span data-quest-points>${pace.remaining}</span>/${pace.capacity} · <span data-quest-clock>${questCountdown(app.state.meta)}</span>`;
   const pressure = patrolPressureText(run);
   const hunt = getHuntOffer(run);
-  const depthText = `Level ${run.floor} · ${elitePairChance(run.floor)}% chance of an elite pair`;
+  const depthText = `Level ${run.floor} · ${elitePairChance(run.floor)}% chance of an ${eliteGroupLabel(run.regionId, run.floor)}`;
   const prize = hunt && `<p><b>Hunt · ${escapeHtml(hunt.name)}</b>
     <br>Fight ${hunt.count} charged foes for 1 Quest Energy. Win to pack the extra materials.${hunt.group
       ? "<br>Glass Vow · Defeat the Mirage Adept before it acts in round 2 to interrupt Glass Hex. It blocks one Guard or Barrier gain in round 3. Choose Hunt to see the optional wager." : ""}</p>`;
@@ -6401,7 +6796,7 @@ function patrolTrailMarkup(run, hint) {
     <summary>Quest Energy · ${reserve}</summary>
     <p>${escapeHtml(route.filter(Boolean).join(" · "))}</p>
     <p>${escapeHtml(descent)} · ${escapeHtml(run.kills)} defeated</p>
-    <p>${depthText} · ${run.patrolWins} wins · deepest level ${Math.max(run.floor,run.peakLevel||1)}</p>
+    <p>${depthText} · ${winText(run.patrolWins)} · deepest level ${Math.max(run.floor,run.peakLevel||1)}</p>
     ${run.archiveAttempt?`<p>${archiveRace(run)}<br>${huntStanding(app.state.meta)}</p>`:""}
     <p>Deep finds · From level 2, every fifth patrol win yields an extra regional ingredient. From level 4, every third win does. Leave room in the pack.</p>
     <p>${regionalRewards(run.regionId)}</p>
@@ -6510,7 +6905,7 @@ function renderQuestBoard() {
         data-action="${action}" data-choice-id="${row.id}" data-region-id="${zone}">${button}</button>` : ""}
     </article>`;
   }).join("") + `<p class="micro-copy">Take one contract at camp. If you leave early, run or fall, try again from the start next patrol.</p>
-    <p class="micro-copy">${postProgress(run) || "On patrol, use Continue Patrol after four wins to find a mercenary post before the boss level. Look again six wins after each visit."}</p>`;
+    <p class="micro-copy">${postProgress(run) || "On patrol, use Continue Patrol after four wins to find paid work before the boss level. Look again six wins after each stop."}</p>`;
   bindActionButtons(panel);
 }
 
@@ -6545,26 +6940,70 @@ function returnBoardJob(run) {
   app.state.campReport += ` ${job.name} complete. Claim ${job.pay} at the Quest Board in the Journal.`;
 }
 
-function postPay(run, kind) {
+// Gold for the three-win post follows the level where it was accepted: 18, 30 or 45 per region tier.
+function postPay(run, kind, level = run.post?.floor || 1) {
   const tier = regionDefinitions.findIndex(zone => zone.id === run.regionId) + 1;
-  const amount = kind === "watch" ? 18 * tier : 2 + tier;
   const material = regionalIngredients[run.regionId];
-  return { amount, material, label: kind === "watch" ? amount + "g" : amount + " " + sentenceCase(material) };
+  if (kind === "shield") return { gold: 18 * tier, label: "1 Supply Kit" };
+  const amount = kind === "watch" ? [18, 30, 45][clamp(level, 1, 3) - 1] * tier : kind === "bounty" ? 24 * tier : (kind === "crate" ? 3 : 2) + tier;
+  return { amount, material, label: ["watch", "bounty"].includes(kind) ? amount + "g" : amount + " " + sentenceCase(material) };
+}
+
+function postStop(post) { return roadStops.find(stop => stop.id === post?.stop) || mercenaryPost; }
+
+function standingHero(run, ...ids) { return run.party.find(hero => ids.includes(hero.id) && hero.hp > 0); }
+
+// The next stop follows from saved progress, so a reload keeps the same offer.
+function nextRoadStop(run, meta) {
+  const post = run.post;
+  if (["carry", "crate", "shield"].includes(post?.kind) && !post.done) return null;
+  if (run.patrolWins < (post ? post.at + 6 : 4)) return null;
+  const first = post ? roadStops.indexOf(postStop(post)) + 1 : Math.max(0, (meta.runs || 1) - 1);
+  const relayFits = run.floor + 1 < getRegionDepthCount(run.regionId);
+  for (let i = 0; i < roadStops.length; i++) {
+    const stop = roadStops[(first + i) % roadStops.length];
+    // The elite pair patrols from Level 2. A relay needs a deeper level before the boss.
+    if (stop === bountyPost ? run.floor > 1 && bountyGroup(run) : stop !== supplyRelay || relayFits) return stop;
+  }
 }
 
 function postProgress(run) {
   const post = run.post;
   if (!post || post.kind === "pass" || run.status === "dead") return "";
-  const wins = run.patrolWins - post.at;
+  const wins = post.wins ?? run.patrolWins - post.at;
+  if (["shield", "bounty", "carry", "crate"].includes(post.kind)) {
+    // The pilgrims can fall before the fight is won, so their news lasts until the end of it.
+    if (post.fallen) return run.patrolWins - post.doneAt > Number(run.status !== "combat") ? ""
+      : run.status === "combat" ? "The pilgrims have died. The fight goes on." : postReceipt(run);
+    if (post.done) return post.doneAt === run.patrolWins && ["loot","complete","event"].includes(run.status) ? postReceipt(run) : "";
+    const { label: pay, gold } = postPay(run, post.kind);
+    if (post.kind === "bounty") return `Bounty · Defeat both elites for ${pay}.`;
+    if (post.kind === "shield") return `Pilgrims · ${wins}/${post.need} wins · ${post.pilgrims ? pilgrimHealth(post.pilgrims) + " HP · " : ""}${
+      run.recoveryKits >= supplyLimit(app.state.meta) ? gold + "g" : pay}.`;
+    return `Relay · Use Continue Patrol to win a fight on Level ${post.floor + 1} or deeper for ${pay}.`;
+  }
   if (wins < 3) return `Post · ${wins}/3 wins for ${postPay(run, post.kind).label} this patrol.`;
   return wins === 3 && ["loot","complete","event"].includes(run.status) ? postReceipt(run) : "";
 }
 
+// How an unfinished job ends when the squad leaves the road.
+function pilgrimFarewell(run, safe) {
+  if (run.post?.fallen && run.post.doneAt === run.patrolWins && ["combat", "encounter"].includes(run.status)) return " The pilgrims died in this fight. The job is unpaid.";
+  if (!pilgrimJobOpen(run)) return "";
+  return safe ? " You part from the pilgrims on the road. The job is unpaid." : " The pilgrims get away. The job is unpaid.";
+}
+// The same news for the one-line result at camp.
+function pilgrimUnpaid(run) { return pilgrimFarewell(run, true) ? " · Pilgrim job unpaid" : ""; }
+
 function nextJobStop(run, meta = app.state.meta) {
   if (!run.party?.length || run.floor >= getRegionDepthCount(run.regionId)) return null;
   if (run.floor === 2 && currentBoardJob(run, meta) && !run.eventsResolved.includes(boardTrail.id)) return boardTrail;
-  if (run.patrolWins >= (run.post ? run.post.at + 6 : 4)) return mercenaryPost;
-  return null;
+  return nextRoadStop(run, meta);
+}
+
+// Use this level's own elite pair. Enemies from another level may not appear here.
+function bountyGroup(run) {
+  return enemyParties[run.regionId][run.floor - 1]?.find(group => group.elite);
 }
 
 function rescueGroup(job, zone) {
@@ -6595,13 +7034,35 @@ function missionDiscovery(event, run) {
         detail: "Hit all foes for 15% HP and drain Energy.", effects: {potion: ranger ? 0 : -1} },
         ...(care ? [{ ...dress, ...care }] : [])] };
   }
+  if (roadStops.includes(event) && event !== mercenaryPost) {
+    const [job, pass] = event.choices;
+    const decline = care ? { ...pass, ...care, label: "Decline · " + care.label } : pass;
+    let offer = job;
+    if (event === pilgrimCamp) {
+      const medic = standingHero(run, "medic");
+      const pay = postPay(run, "shield");
+      offer = { ...job, label: medic ? "Medic · Treat and escort" : job.label,
+        detail: `${medic ? "The Medic treats the splint. " : ""}They join you at ${pilgrimHealth(createPilgrims(run, null, Boolean(medic)))} HP. Keep them alive for ${pilgrimRules.wins} wins. One marked foe attacks them each round. Scavenge does not count. Earn ${pay.label}, or ${pay.gold}g if yours are full.` };
+    } else if (event === bountyPost) {
+      const ranger = standingHero(run, "ranger");
+      offer = { ...job, label: ranger ? "Ranger · Ambush the pair" : job.label,
+        detail: `${ranger ? "Hit both elites for 15% HP and drain Energy." : "Fight two elites now."} Win for ${postPay(run, "bounty").label}.` };
+    } else {
+      const strong = standingHero(run, "vanguard", "warden");
+      const pay = postPay(run, strong ? "crate" : "carry");
+      const room = Math.max(0, materialCapacity() - materialLoad(run.pendingMaterials));
+      offer = { ...job, label: strong ? heroClassName(strong.id) + " · Take the heavy crate" : job.label,
+        detail: `Use Continue Patrol to win a fight on Level ${run.floor + 1} or deeper for up to ${pay.label}. Hunt and Scavenge do not count. ${room} spaces free now.`, fullPack: room === 0 };
+    }
+    return { ...event, text: event.text + " You fight now, even if you decline.", choices: [offer, decline] };
+  }
   if (event === mercenaryPost) {
     const [watch, haul, pass] = event.choices;
     const pay = postPay(run, "haul");
     const room = Math.max(0, materialCapacity() - materialLoad(run.pendingMaterials));
     return { ...event, text: "“Cover three fights this patrol and I can send my crew home.” You fight now, even if you decline.",
       choices: [
-        { ...watch, detail: "Pack " + postPay(run, "watch").label + " after 3 wins." },
+        { ...watch, detail: "Pack " + postPay(run, "watch", run.floor).label + " after 3 wins." },
         { ...haul, detail: `Up to ${pay.label} after 3 wins. ${room} spaces free now.`, fullPack: room === 0 },
         care ? { ...pass, ...care, label: "Decline · " + care.label } : pass
       ] };
@@ -6623,12 +7084,24 @@ function startMissionFight(run, event, choice) {
     const trap = choice.effects.potion === -1;
     spawnPatrolEncounter(run, job.foes, false, choice.id === "trap" ? { group, role:"ranger", trap } : { group });
   } else {
-    run.post = {at:run.patrolWins, kind:choice.id};
-    spawnPatrolEncounter(run);
+    const kind = choice.id === "carry" && standingHero(run, "vanguard", "warden") ? "crate" : choice.id;
+    run.post = {at:run.patrolWins, kind};
+    if (event.id !== mercenaryPost.id) run.post.stop = event.id;
+    if (kind === "shield") {
+      const medic = Boolean(standingHero(run, "medic")), pilgrims = createPilgrims(run, null, medic);
+      Object.assign(run.post, { need: pilgrimRules.wins, wins: 0, pilgrims });
+      app.state.log.push(`${medic ? "The Medic treats the splint. The" : "The"} pilgrims join you at ${pilgrimHealth(pilgrims)} HP. Keep them alive for ${pilgrimRules.wins} wins.`);
+    }
+    if (["carry", "crate", "watch"].includes(kind)) run.post.floor = run.floor;
+    if (kind === "bounty") {
+      const group = bountyGroup(run);
+      spawnPatrolEncounter(run, 2, false, standingHero(run, "ranger") ? { group, role:"ranger", trap:false } : { group });
+    } else spawnPatrolEncounter(run);
   }
 }
 
-function advanceMissions(run, defeated, materials) {
+// sideFight is "hunt" or "scavenge". Every other fight on a patrol starts from Continue Patrol.
+function advanceMissions(run, defeated, materials, sideFight = "") {
   const job = currentBoardJob(run);
   if (job && run.floor === 2 && run.rescueWin == null && run.eventsResolved.includes(boardTrail.id) &&
       run.enemyParty === rescueGroup(job, run.regionId).name && defeated.length === job.foes &&
@@ -6638,6 +7111,7 @@ function advanceMissions(run, defeated, materials) {
   }
   // Only the third new group win pays. Contract cargo shares the pack limit.
   const post = run.post;
+  if (["shield", "bounty", "carry", "crate"].includes(post?.kind)) return advanceRoadJob(run, materials, sideFight);
   if (!post || post.kind === "pass" || run.patrolWins !== post.at + 3) return materials;
   const {amount, material} = postPay(run, post.kind);
   if (post.kind === "watch") {
@@ -6652,10 +7126,72 @@ function advanceMissions(run, defeated, materials) {
   return materials;
 }
 
+function advanceRoadJob(run, materials, sideFight = "") {
+  const post = run.post;
+  if (post.done) return materials;
+  const pay = postPay(run, post.kind);
+  if (post.kind === "shield") {
+    // D57. Living pilgrims mean full pay, whatever happened to the heroes.
+    if (sideFight === "scavenge") return materials;
+    post.wins = (post.wins || 0) + 1;
+    if (post.wins < post.need) return materials;
+    delete post.pilgrims;
+    if (run.recoveryKits < supplyLimit(app.state.meta)) { run.recoveryKits++; post.done = "kit"; }
+    else { run.pendingGold += pay.gold; post.done = "gold"; }
+  } else if (post.kind === "bounty") {
+    run.pendingGold += pay.amount;
+    post.done = "gold";
+  } else {
+    // Director, 29 December 2026: only a win reached through Continue Patrol delivers the load.
+    if (run.floor <= post.floor || sideFight) return materials;
+    post.packed = fitMaterials({[pay.material]:pay.amount}, run)[pay.material];
+    // Reserve space for the promised share before ordinary drops.
+    materials = { [pay.material]:0, ...materials };
+    materials[pay.material] += pay.amount;
+    post.done = "cargo";
+  }
+  post.doneAt = run.patrolWins;
+  app.state.log.push(postReceipt(run));
+  return materials;
+}
+
 function postReceipt(run) {
+  if (run.post.done) {
+    const {post} = run, pay = postPay(run, post.kind), name = postStop(post).name;
+    if (post.fallen) return "You bury all six pilgrims beside the road. The job is unpaid.";
+    if (post.kind === "shield" && post.done === "kit") return `All six pilgrims are safe · +1 Supply Kit · ${run.recoveryKits}/${supplyLimit(app.state.meta)}.`;
+    if (post.kind === "shield" && post.done === "gold") return `All six pilgrims are safe · Packed ${pay.gold}g.`;
+    if (post.done === "failed") return "The pilgrims turned back when a hero fell. No pay this time.";
+    if (post.done === "kit") return `${name} · +1 Supply Kit · ${run.recoveryKits}/${supplyLimit(app.state.meta)}.`;
+    if (post.done === "gold") return `${name} paid ${pay.gold || pay.amount}g into your pack.`;
+    return `${name} · Packed ${post.packed}/${pay.amount} ${sentenceCase(pay.material)}.`;
+  }
   const {amount, material} = postPay(run, run.post.kind);
   if (run.post.kind === "watch") return `Mercenary post paid ${amount}g into your pack.`;
   return `Mercenary post · Packed ${run.post.packed}/${amount} ${sentenceCase(material)}.`;
+}
+
+function restoreRoadJob(run) {
+  const {at, kind, stop, need, floor, done, doneAt, packed, wins, pilgrims, fallen} = run.post;
+  const kinds = { "pilgrim-camp": ["shield"], "bounty-post": ["bounty"], "supply-relay": ["carry", "crate"] }[stop];
+  const whole = (value, low, high) => Number.isSafeInteger(value) && value >= low && value <= high;
+  delete run.post;
+  if (!kinds || !run.eventsResolved.includes(stop) || ![...kinds, "pass"].includes(kind) || !whole(at, 4, run.patrolWins)) return;
+  const post = {at, kind, stop};
+  if (kind === "shield") {
+    if (!whole(need, 1, 2)) return;
+    // Older saves counted every win since the camp. Keep the number they promised.
+    Object.assign(post, { need, wins: clamp(toSafeInteger(wins, run.patrolWins - at), 0, need - 1) });
+    if (!done && Number.isSafeInteger(pilgrims?.hp) && pilgrims.hp > 0) post.pilgrims = createPilgrims(run, pilgrims);
+  }
+  if (["carry", "crate"].includes(kind)) { if (!whole(floor, 1, getRegionDepthCount(run.regionId) - 1)) return; post.floor = floor; }
+  const ends = { shield: ["failed", "kit", "gold"], bounty: ["gold"], carry: ["cargo"], crate: ["cargo"], pass: [] }[kind];
+  const lost = done === "failed" && fallen === true;
+  if (ends.includes(done) && whole(doneAt, at + Number(!lost), run.patrolWins)) {
+    Object.assign(post, {done, doneAt}, lost ? {fallen} : {});
+    if (done === "cargo") post.packed = clamp(toSafeInteger(packed, 0), 0, postPay(run, kind).amount);
+  }
+  run.post = post;
 }
 
 function restoreMissions(state) {
@@ -6668,9 +7204,11 @@ function restoreMissions(state) {
   if (!(active && currentBoardJob(run, meta) && run.floor >= 2 && run.eventsResolved.includes(boardTrail.id) &&
         Number.isSafeInteger(run.rescueWin) && run.rescueWin > 0 && run.rescueWin <= run.patrolWins)) delete run.rescueWin;
   const post = run.post;
-  if (active && run.eventsResolved.includes(mercenaryPost.id) && Number.isSafeInteger(post?.at) &&
+  if (active && post?.stop && post.stop !== mercenaryPost.id) restoreRoadJob(run);
+  else if (active && run.eventsResolved.includes(mercenaryPost.id) && Number.isSafeInteger(post?.at) &&
       post.at >= 4 && post.at <= run.patrolWins && mercenaryPost.choices.some(c => c.id === post.kind)) {
     run.post = {at:post.at, kind:post.kind};
+    if (post.kind === "watch" && Number.isSafeInteger(post.floor) && post.floor >= 1 && post.floor < getRegionDepthCount(run.regionId)) run.post.floor = post.floor;
     if (post.kind === "haul" && run.patrolWins >= post.at + 3) {
       run.post.packed = clamp(toSafeInteger(post.packed, 0), 0, postPay(run, post.kind).amount);
     }
@@ -6813,8 +7351,9 @@ function renderWorld() {
           <small>${enemyStrengthText(region.id, power)}</small>
           <small>${regionalRewards(region.id)}</small>
           ${inCamp && unlocked && region.id === "frostpeak-bastion" && !meta.regionClears[region.id] ? frostpeakReadiness() : ""}
-          <small>Elite pairs · 0% at entry → ${elitePairChance(region.floors)}% on the boss floor</small>
+          <small>${eliteGroupLabel(region.id, region.floors) === "elite pair" ? "Elite pairs" : "Elite groups"} · 0% at entry → ${elitePairChance(region.floors)}% on the boss floor</small>
           <div class="item-meta"><span>${region.floors} levels</span><span>Boss: ${region.boss}</span></div>
+          ${unlocked ? `<small class="boss-briefing">${escapeHtml(bossBriefing(region, app.state.player))}</small>` : ""}
           <button class="action-button ${selected ? "safe" : canSelect ? "primary" : "secondary"}" data-action="selectRegion" data-region-id="${region.id}" ${canSelect ? "" : "disabled"}>${stateText}</button>
         </div>
       `;
@@ -6949,7 +7488,7 @@ function renderRunBoons() {
   let regionalEffect = "";
   if (app.state.run.status !== "camp" && app.state.run.regionId === "frostpeak-bastion") {
     const cold = app.state.run.regionalState.cold;
-    regionalEffect = `<span class="effect-chip regional-effect" title="Healing reduced by ${cold * 10}%.">Cold ${cold} of 4</span>`;
+    regionalEffect = `<span class="effect-chip regional-effect" title="Healing reduced by ${cold * 10}%.">Cold ${cold} of 4${cold ? ` · Healing −${cold * 10}%` : ""}</span>`;
   } else if (app.state.run.status !== "camp" && app.state.run.regionId === "sunscar-wastes") {
     const heat = app.state.run.regionalState.heat;
     const scorch = heat >= 3 ? ` Scorch ${heat - 2}.` : "";
@@ -7004,8 +7543,13 @@ function autoBattleThreat(run) {
   const hitsOf = foe => foe.boss?.hits || foe.skill?.hits || [];
   // A fixed attack cannot switch to a different hero if its only target falls or evades.
   const threatened = foe => hitsOf(foe).filter(hit => hit.counter !== "evade" && standing.some(hero => hero.id === hit.id));
-  const attacks = outlook.enemies.filter(foe => !foe.acted && (!hitsOf(foe).length || threatened(foe).length));
-  const charged = attacks.find(foe => foe.charged && hitsOf(foe).length) || attacks.find(foe => foe.charged);
+  // The blow aimed at the pilgrims cannot reach a hero, so it never locks Auto.
+  const attacks = outlook.enemies.filter(foe => !foe.acted && !foe.pilgrims && (!hitsOf(foe).length || threatened(foe).length));
+  const pilgrims = pilgrimsHere(run), aimed = outlook.enemies.find(foe => foe.pilgrims);
+  // A charged hit that costs any hero an eighth of their full HP or less is not worth stopping for.
+  const small = hit => hit.max * 8 <= (standing.find(hero => hero.id === hit.id)?.maxHp || 0);
+  const trivial = foe => !foe.boss && (!hitsOf(foe).length || foe.skill?.kind === "split" && hitsOf(foe).every(small)) && standing.every(hero => foe.max * 8 <= hero.maxHp && hero.hp - foe.max > hero.maxHp * 0.35);
+  const charged = attacks.find(foe => foe.charged && hitsOf(foe).length && !trivial(foe)) || attacks.find(foe => foe.charged && !trivial(foe));
   if (charged) {
     const foe = run.currentEnemies.find(enemy => actorKey(enemy) === charged.id);
     const hits = threatened(charged);
@@ -7036,7 +7580,17 @@ function autoBattleThreat(run) {
       warning = `${hit ? boss.move.name : skill.name} → ${hero.name} · Risk of low HP`;
     }
   }
-  if (!warning && skill) warning = `${skill.name} → ${skill.aim}`;
+  if (pilgrims && aimed && aimed.max >= pilgrims.hp + pilgrims.barrier) {
+    warning = "Lethal risk · The pilgrims could die this round";
+  }
+  // Twin Strike only deals damage, so small hits follow the same rule as a charged basic.
+  const slight = skill?.kind === "split" && skill.hits.every(small);
+  // Battle Cry matters when it fills an ally. A charged ally then gets its own warning.
+  const idle = skill?.kind === "rally" && !skill.fills;
+  // A drain needs lost HP. Skip it when the target's Barrier covers everything that could land this round.
+  const covered = skill?.kind === "drain" && skill.hits.every(hit =>
+    (standing.find(hero => hero.id === hit.id)?.barrier || 0) >= strikes + hit.max + outlook.scorch);
+  if (!warning && skill && !slight && !covered && !idle && !skill.lost) warning = `${skill.name} → ${skill.aim}`;
   return { block: "", detail: warning };
 }
 
@@ -7048,6 +7602,11 @@ function autoBattleInterruption(run, session) {
   const threat = autoBattleThreat(run);
   if (threat.block) return threat.detail;
   if (run.currentEnemies.some(foe => foe.boss && foe.phaseTriggered) !== session.phase) return "Boss phase changed";
+  const pilgrims = pilgrimsHere(run);
+  if (session.pilgrimsSteady && pilgrims && pilgrims.hp <= pilgrims.maxHp * pilgrimRules.low) {
+    session.pilgrimsSteady = false;
+    return `Low HP · Pilgrims ${pilgrimHealth(pilgrims)}`;
+  }
   // A deliberate restart acknowledges this round's forecast only.
   return run.turn !== session.startedOn ? threat.detail : "";
 }
@@ -7065,7 +7624,8 @@ function toggleAutoBattle() {
   const { run } = app.state;
   if (run.status !== "combat" || document.hidden || sidebarOpen || autoBattleRisk(run)) return;
   const enemies = run.currentEnemies;
-  const session = { run, enemies, startedOn: run.turn, phase: enemies.some(foe => foe.boss && foe.phaseTriggered) };
+  const session = { run, enemies, startedOn: run.turn, phase: enemies.some(foe => foe.boss && foe.phaseTriggered),
+    pilgrimsSteady: Boolean(pilgrimsHere(run)) && pilgrimsHere(run).hp > pilgrimsHere(run).maxHp * pilgrimRules.low };
   autoNotice = "";
   autoBattle = session;
   function advance() {
@@ -7085,10 +7645,11 @@ function fieldForgeUpgrade(run) {
 }
 
 function safeExitButton(run) {
-  if (run.pendingClears) return buttonMarkup("exitPatrol", "Exit Patrol", "Victory · " + pendingClearLabel(run.pendingClears) + " · " + getPatrolXp(run, "exit") + " XP", "safe");
+  if (run.pendingClears) return buttonMarkup("exitPatrol", "Exit Patrol", "Victory · " + pendingClearLabel(run.pendingClears) + (pilgrimJobOpen(run) ? " · No pilgrim pay" : "") + " · " + getPatrolXp(run, "exit") + " XP", "safe");
   if (!hasPatrolProgress(run)) return buttonMarkup("exitPatrol", "Exit Patrol", "Entry fee spent · 0 XP", "safe");
   const { meta } = app.state;
   const xp = getPatrolXp(run, "exit");
+  if (pilgrimJobOpen(run)) return buttonMarkup("exitPatrol", "Exit Patrol", "No pilgrim pay · " + xp + " XP", "safe");
   if (meta.upgradeGoal) return buttonMarkup("exitPatrol", "Exit Patrol", "Bank pack · " + xp + " XP", "safe");
   // Tablet gold is paid immediately. Only offer the reminder at a safe exit.
   const { player } = app.state;
@@ -7143,7 +7704,8 @@ function patrolHint(action, run, choice) {
         (run.recoveryKits === 1 ? " You have one kit left for a long rest or revival." : "");
     case "exitPatrol":
       return !hasPatrolProgress(run) ? "Return to Ridge Camp. The entry fee has already been spent. You earn no XP or safe exit credit." :
-        `Bring your pack back to Ridge Camp and secure ${getPatrolXp(run,"exit")} XP. You keep the gold already paid to camp.` + (run.pendingClears ? " Your Company will receive credit for the victory." : "");
+        `Bring your pack back to Ridge Camp and secure ${getPatrolXp(run,"exit")} XP. You keep the gold already paid to camp.` + (run.pendingClears ? " Your Company will receive credit for the victory." : "") +
+        (pilgrimJobOpen(run) ? " The pilgrim job is unfinished, so it will not pay." : "");
     case "eventChoice": {
       if (run.currentEvent?.id !== "fallen-gate") return "";
       const {fury: gain, iron: room} = gatePreview(run);
@@ -7200,7 +7762,8 @@ function installPatrolHints(run) {
       patrolHintAnchor = info;
       positionPatrolHint();
     };
-    info.addEventListener("pointerenter", e=>{ if(e.pointerType !== "touch") show(); });
+    // Closing a menu can leave a resting mouse over this button. Wait until the player moves it.
+    info.addEventListener("pointermove", e=>{ if(e.pointerType !== "touch" && patrolHintAnchor !== info) show(); });
     info.addEventListener("pointerleave", e=>{ if(e.pointerType !== "touch" && !info.matches(":focus-visible")) hidePatrolHint(); });
     info.addEventListener("focus", () => { if(info.matches(":focus-visible")) show(); });
     info.addEventListener("blur", hidePatrolHint);
@@ -7268,7 +7831,7 @@ function updateFieldObjective(run) {
     // Keep victory, evidence and the first paid kill milestone in view.
     if (!run.pendingClears && run.status !== "complete" && !run.lastLoot?.cullComplete && (guide || stop)) {
       mission = job?.name || stop.name;
-      goal = guide || "Use Continue Patrol to visit the post.";
+      goal = guide || "Use Continue Patrol to visit. You can decline the work.";
     } else if (guide) {
       goal += " " + guide;
     }
@@ -7278,7 +7841,12 @@ function updateFieldObjective(run) {
       !contract?.completed && !app.state.meta.upgrades.secondBunk && run.patrolWins===1 && !job) {
     goal = `Exit Patrol banks loot. Journal pays ${contract?.rewardGold||35}g at 6 kills. Bunk + hire · ${app.state.meta.totalGold}/${campImprovements.secondBunk[3]+CONTRACT_PRICE}g.`;
   }
-  objective.innerHTML = `<strong>${escapeHtml(mission)}</strong> <span>${escapeHtml(goal)}</span>`;
+  // Phones cannot always fit the Focus line above the squad, so it takes the goal's place there.
+  const strip = fighting && focusTarget?.hp > 0 && run.currentEnemies.filter(foe => foe.hp > 0).length > 1
+    ? `<div class="focus-strip"><span><b>◎ ${escapeHtml(focusTarget.name)} #${run.currentEnemies.indexOf(focusTarget) + 1}</b> <small><span class="focus-life">${focusTarget.shield ? focusTarget.shield + " Shield + " : ""}${focusTarget.hp} HP · </span>${focusBasics ? "Skills and basics" : "Skills only"}</small></span>${focusBasics ? "" : '<button type="button" data-renew-basics aria-label="Renew basics for one round at no Energy cost.">Renew basics</button>'}</div>` : "";
+  objective.innerHTML = `${strip}<strong>${escapeHtml(mission)}</strong> <span>${escapeHtml(goal)}</span>`;
+  const renew = strip && objective.querySelector?.("[data-renew-basics]");
+  if (renew) renew.onclick = () => app.elements.renewFocus.click();
 }
 
 function patrolLossRecord(run, before, resolution, xp, eventCause) {
@@ -7293,7 +7861,8 @@ function patrolLossRecord(run, before, resolution, xp, eventCause) {
   const lost = formatResolvedLoot({materials, gold:before.gold-resolution.kept.gold, items:resolution.lostItems});
   return {cause, lost, saved:formatResolvedLoot(resolution.totals), xp,
     slain:run.kills + run.currentEnemies.filter(e=>e.hp<=0).length, fights:run.patrolWins + Number(["combat","encounter"].includes(run.status)),
-    evidence:run.pendingClears || 0, bonus:Math.max(0,getPatrolXp(run,"exit") - xp)};
+    evidence:run.pendingClears || 0, bonus:Math.max(0,getPatrolXp(run,"exit") - xp),
+    ...(pilgrimUnpaid(run) ? {pilgrims:run.post.fallen ? "They died. Job unpaid." : "They got away. Job unpaid."} : {})};
 }
 function renderLossRecord(run) {
   const overlay = document.getElementById("lossReport");
@@ -7313,7 +7882,10 @@ function renderLossRecord(run) {
     ["Battles", `${record?.fights ?? run.patrolWins + 1} fought, ${run.patrolWins} won`],
     ["Monsters slain", String(record?.slain ?? run.kills)],
     ...(record ? [["Lost", record.lost + (record.bonus ? ` and ${record.bonus} bonus XP` : "") + (record.evidence ? " and regional evidence" : "")],
-      ["Brought back",record.saved], ["Kept at camp",`${record.xp} XP and ${run.tabletGold || 0} gold from kills`]] : [])
+      ["Brought back",record.saved], ["Kept at camp",`${record.xp} XP and ${run.tabletGold || 0} gold from kills`]] : []),
+    ...(record?.pilgrims ? [["Pilgrims", record.pilgrims]] : []),
+    ...(renownReceipt(run) ? [["Renown earned", renownReceipt(run).slice(4)]] : []),
+    ...(newRegionText() ? [["New region", newRegionText()]] : [])
   ];
   document.getElementById("lastBlow").textContent = record?.cause || run.lastOutcome;
   document.getElementById("lossDetails").innerHTML = rows.map(([k,v])=>`<div><dt>${k}</dt><dd>${escapeHtml(v)}</dd></div>`).join("");
@@ -7341,7 +7913,7 @@ function renderActions() {
   } else if (run.status === "patrol" || run.status === "loot" || run.status === "victory") {
     const huntBoss = run.floor >= getRegionDepthCount(run.regionId);
     const patrolFloors = Math.min(getRegionDepthCount(run.regionId) - 1, run.party.length <= 2 ? run.party.length : Infinity);
-    const stay = canScavenge(run) && run.patrolWins < Math.min(50, Math.ceil(50 * run.floor / patrolFloors));
+    const stay = canScavenge(run) && run.recoveryKits < supplyLimit(meta) && run.patrolWins < Math.min(50, Math.ceil(50 * run.floor / patrolFloors));
     const hunt = getHuntOffer(run);
     const atRisk = run.party.some(hero => hero.hp <= hero.maxHp * 0.35);
     actions = [
@@ -7380,13 +7952,13 @@ function renderActions() {
     actions = [
       buttonMarkup("fightNext", "Fight next move", "One actor", "primary"),
       buttonMarkup("fight", "Fight 1 round", (run.partialRound ? "Finish " : "Play ") + "round " + run.turn, "primary"),
-      buttonMarkup("autoFight", autoBattle ? "Pause" : "Auto", autoBattle ? "In battle" : risk || "This fight",
+      buttonMarkup("autoFight", autoBattle ? "Pause" : "Auto", autoBattle ? "In battle" : risk || (detail.includes("pilgrims could die") ? "Pilgrims could die" : "This fight"),
         autoBattle ? "safe" : "defensive", !autoBattle && (!!risk || run.status !== "combat")),
-      buttonMarkup("run", "Run", `${cargo ? "Keep " + cargo : "No cargo"} · ${retreat.xp} XP`, "alert"),
+      buttonMarkup("run", "Run", `<span class="run-cargo">${cargo ? "Keep " + cargo.replace(/ materials?\b/, " mats") : "No cargo"} · </span>${retreat.xp} XP`, "alert"),
     ];
   } else if (run.status === "complete") {
     actions = [
-      buttonMarkup("complete", "Return Victorious", (!meta.regionClears[run.regionId] ? "Secure first record" : "Bank evidence") + " · " + getPatrolXp(run,"clear") + " XP", "safe"),
+      buttonMarkup("complete", "Return Victorious", (!meta.regionClears[run.regionId] ? "Secure first record" : "Bank evidence") + (pilgrimJobOpen(run) ? " · No pilgrim pay" : "") + " · " + getPatrolXp(run,"clear") + " XP", "safe"),
       buttonMarkup("stayOut", "Stay on patrol", "Level " + (run.floor - 1) + " · Risk evidence for another bounty" +
         (run.archiveAttempt ? " · " + Math.max(0,archiveBudget-trailPace(run).spent) + " QE left in hunt" : ""), "defensive")
     ];
@@ -7449,7 +8021,7 @@ function bindActionButtons(container) {
   });
 }
 
-const actionFocusKeys = ["action", "slot", "itemId", "talentId", "abilityId", "recipeId", "questId", "regionId", "eventId", "choiceId", "lawId"];
+const actionFocusKeys = ["action", "slot", "itemId", "talentId", "abilityId", "recipeId", "questId", "regionId", "eventId", "choiceId", "lawId", "card"];
 
 function captureActionFocus(button) {
   return Object.fromEntries(
@@ -7479,7 +8051,7 @@ function focusPatrolReport() {
 }
 function restoreActionFocus(container, token) {
   if (container === app.elements.actionButtons && focusPatrolReport()) return;
-  if (container === app.elements.formationPanel && ["swapHero", "moveHero", "benchHero", "deployHero"].includes(token.action)) {
+  if (container === app.elements.formationPanel && ["swapHero", "moveHero", "benchHero", "deployHero", "hireHero"].includes(token.action)) {
     container.querySelector('[data-action="selectSlot"][aria-pressed="true"]')?.focus();
     app.elements.sidebarDrawerContent.scrollTop = 0;
     return;
@@ -7494,6 +8066,11 @@ function restoreActionFocus(container, token) {
       target.focus({ preventScroll: true });
     }
     return;
+  }
+  if (container === app.elements.craftingPanel && token.action === "equip") {
+    // Stay on the recipe card, but never on a button that spends gold.
+    const card = candidates.find(button => button.dataset.recipeId === token.card)?.closest?.(".list-item");
+    if (card) { card.tabIndex = -1; card.focus({ preventScroll: true }); return; }
   }
   const exact = candidates.find((button) =>
     !button.disabled && Object.entries(token).every(([key, value]) => button.dataset[key] === value)
@@ -7522,6 +8099,8 @@ function handleActionClick(event) {
     stopAutoBattle(false);
   }
   if (["acceptJob", "dropJob", "claimJob"].includes(action)) return changeBoardJob(event.currentTarget.dataset);
+  if (action === "improveGear") return openGearUpgrade(event.currentTarget.dataset.itemId);
+  if (action === "temper") return temperItem(event.currentTarget.dataset);
   if (action === "rollTrait" || action === "chooseTrait") {
     reforgeTrait(event.currentTarget.dataset);
     return;
@@ -7559,7 +8138,7 @@ function handleActionClick(event) {
     return;
   }
   if (action === "craft") {
-    craftItem(event.currentTarget.dataset.recipeId, event.currentTarget.dataset.wearer);
+    craftItem(event.currentTarget.dataset.recipeId, event.currentTarget.dataset.wearer, event.currentTarget.dataset.wear === "yes");
     return;
   }
   if (action === "talent") {
@@ -7682,6 +8261,8 @@ function eventChoiceMarkup(expeditionEvent, choice) {
     if (kits < kitCost) detail = "Need a Supply Kit. " + detail;
     else if (kits === kitCost) detail = "Last kit. No long rest or revival until you find another. " + detail;
   }
+  const goldCost = -(choice.effects?.pendingGold || 0);
+  if (goldCost > app.state.run.pendingGold) detail = `Need ${goldCost} gold in your pack. You carry ${app.state.run.pendingGold}. ` + detail;
   const hint = patrolHint("eventChoice", app.state.run, choice.id);
   if (expeditionEvent.id === "fallen-gate") {
     const {fury: gain, iron} = gatePreview(app.state.run);
@@ -7829,6 +8410,7 @@ function startNewRun() {
   const selectedRegion = getRegionDefinition(app.state.world.selectedRegionId);
   app.state.log.push(`Your patrol sets out for ${selectedRegion?.name || "Verdant Woods"}.`);
   meta.runs += 1;
+  dismissNewRegions(meta);
   meta.bestFloor = Math.max(meta.bestFloor, 1);
   meta.regionBestDepths[app.state.world.selectedRegionId] = Math.max(
     meta.regionBestDepths[app.state.world.selectedRegionId] || 0,
@@ -8107,6 +8689,21 @@ function descendPatrolLevel(run) {
   triggerSceneEffect("descent", run.floor);
 }
 
+function patrolGroupCap(run) {
+  if (run.regionId === "verdant-woods" && run.party.length > 1) return run.party.length + VERDANT_EXTRA_FOES;
+  // The Castellan takes one of the seven slots. Fixed encounters keep their roster.
+  return run.regionId === "frostpeak-bastion" && run.floor >= 4 ? 7 : MAX_ENEMIES_PER_FIGHT;
+}
+
+// The most foes a squad can meet on its first fight at the next level.
+function nextLevelFoes(run) {
+  const next = { ...run, floor: run.floor + 1, floorVictories: 0, floorScavenges: 0 };
+  const tier = Math.max(1, regionDefinitions.findIndex(entry => entry.id === run.regionId) + 1);
+  const boss = next.floor >= getRegionDepthCount(run.regionId);
+  const most = next.floor + Math.floor((tier - 1) / 2) + Math.min(4, next.floor) + Number(boss);
+  return { boss, most: Math.min(most, patrolGroupCap(next)) };
+}
+
 function getPatrolEncounterSize(run, forcedCount = null, bossFight = false) {
   if (forcedCount !== null) {
     return clamp(toSafeInteger(forcedCount, 1), 1, MAX_ENEMIES_PER_FIGHT);
@@ -8115,9 +8712,7 @@ function getPatrolEncounterSize(run, forcedCount = null, bossFight = false) {
   const pressure = run.floor + Math.floor((run.floorVictories - (run.floorScavenges || 0)) / 2) + Math.floor((regionTier - 1) / 2);
   const spread = Math.max(1, Math.min(4, run.floor));
   const rolled = pressure + randomBetween(0, spread);
-  // The Castellan takes one of the seven slots. Fixed encounters returned above keep their roster.
-  const cap = run.regionId === "frostpeak-bastion" && run.floor >= 4 ? 7 : MAX_ENEMIES_PER_FIGHT;
-  return clamp(bossFight ? Math.max(3, rolled + 1) : rolled, 1, cap);
+  return clamp(bossFight ? Math.max(3, rolled + 1) : rolled, 1, patrolGroupCap(run));
 }
 
 function spawnPatrolEncounter(run = app.state.run, forcedCount = null, forceBoss = false, opening = null) {
@@ -8135,6 +8730,18 @@ function spawnPatrolEncounter(run = app.state.run, forcedCount = null, forceBoss
   run.currentEnemy = run.currentEnemies[0] || null;
   run.party = createPatrolParty(app.state.player, run.party);
   resetEncounterOrders(run);
+  // An older save has no numbers for the pilgrims. They join in full health at its next fight.
+  if (pilgrimJobOpen(run)) {
+    if (run.scavenging) app.state.log.push("The pilgrims stay out of this fight. It will not count.");
+    else if (run.floor >= bossFloor) app.state.log.push("The pilgrims wait behind. Nothing can hurt them in this fight.");
+    else {
+      if (!run.post.pilgrims) {
+        run.post.pilgrims = createPilgrims(run);
+        app.state.log.push(`The pilgrims join you at ${pilgrimHealth(run.post.pilgrims)} HP. Wins left with them alive: ${run.post.need - run.post.wins}.`);
+      }
+      Object.assign(run.post.pilgrims, { barrier: 0, entryHp: run.post.pilgrims.hp });
+    }
+  }
   run.status = "combat";
   run.turn = 1;
   run.stepsSinceEncounter = 0;
@@ -8244,7 +8851,7 @@ function ensurePatrolCombatState(run = app.state.run) {
 
 // Record effective loss at the HP/Shield boundary, before phase changes or healing.
 function ledgerRecorder(run, report, animate, rows) {
-  const roster = [...run.party,...run.currentEnemies];
+  const roster = [...patrolAllies(run),...run.currentEnemies];
   const label = h => combatantLabel(h, run);
   return (actor, resolve, environmental="Conditions") => {
     const skillIndex = report.skills.length;
@@ -8420,7 +9027,8 @@ function estimateRoundDamage(party, enemies) {
   const live = app.state;
   const focus = focusTarget;
   const previousHits = recordingHits;
-  const actors = [...party, ...enemies];
+  const guest = run => { const unit = pilgrimsHere(run); return unit ? [unit] : []; };
+  const actors = [...party, ...enemies, ...guest(live.run)];
   const losses = new Map(actors.map(actor => [actor, { hp: 0, shield: 0, barrier: 0 }]));
   if (!party.some(h => h.hp > 0) || !enemies.some(e => e.hp > 0)) return losses;
 
@@ -8436,7 +9044,7 @@ function estimateRoundDamage(party, enemies) {
       focusTarget = run.currentEnemies[enemies.indexOf(focus)] || null;
       let column = 0;
       previewRoll = () => forecastRoll(sample, column++);
-      const copies = [...run.party, ...run.currentEnemies];
+      const copies = [...run.party, ...run.currentEnemies, ...guest(run)];
       recordingHits = [];
       resolvePatrolExchange(run, run.partialRound ? run.lastCombatReport : { outgoing: {}, incoming: {}, skills: [] }, simulate, focusBasics ? focusTarget : null);
       for (const {target, hp, shield, barrier} of recordingHits) {
@@ -8511,6 +9119,7 @@ function previousHex(run) {
 function resolvePatrolExchange(run, report, record, priority, single = false) {
   const skill = planEnemySkill(run);
   const plan = currentBossPlan(run,run.currentEnemies.find(foe => foe.boss && foe.hp > 0));
+  const mark = pilgrimMark(run);
   if (!run.partialRound) {
     if (single) run.partialRound=openPartialRound(run);
     record(null, () => applyPatrolEnemyOngoingEffects(run.currentEnemies, report));
@@ -8528,11 +9137,11 @@ function resolvePatrolExchange(run, report, record, priority, single = false) {
     if(run.currentEnemies.includes(actor)){
       const move=skill?.caster===actor?skill:null;
       if(move)cast=true;
-      record(actor,()=>resolvePatrolEnemyAction(actor,allies,report,plan,move));
+      record(actor,()=>resolvePatrolEnemyAction(actor,allies,report,plan,move,actor===mark ? pilgrimsHere(run) : null));
     } else {
       record(actor,()=>{
         const from=report.skills.length;
-        takeHeroTurn(actor,enemies,run.party,report,priority);
+        takeHeroTurn(actor,enemies,patrolAllies(run),report,priority);
         if(actor.id!=="cantor" && report.skills.slice(from).some(s=>s.label!=="Critical" && !s.label.includes("winding up"))) {
           gainPatrolEnergy(run.party.find(h=>h.id==="cantor" && h.hp>0),10,run);
         }
@@ -8568,8 +9177,14 @@ function fightPatrolRound(single = false) {
   const animate = reduceMotion && !gameAudio.effectsActive() ? (_, resolve) => resolve() : fieldMotion.beginRound(run, report);
   const record=ledgerRecorder(run,report,animate,rows);
   const caster = planEnemySkill(run)?.caster;
+  const marked = pilgrimThreat(run);
   const finished=resolvePatrolExchange(run, report, record, priority, single);
+  const markActed = marked && rows.some(row => row.sourceId === marked.combatId && row.hostile);
   lastSteppedReport = single ? report : null;
+  if (marked && (marked.hp <= 0) && !markActed && pilgrimsHere(run) && run.currentEnemies.some(foe => foe.hp > 0)) {
+    app.state.log.push("The marked foe is down. The pilgrims are safe this round.");
+  }
+  settlePilgrims(run);
   if (finished) {
     if (run.focusEnemyId) run.focusBasics = false;
     focusBasics = false;
@@ -8614,7 +9229,7 @@ function fightPatrolRound(single = false) {
 }
 
 function lowestNonManaMeter(party) {
-  return party.filter(h => h.hp > 0 && h.id !== "arcanist").sort((a, b) => a.energy - b.energy)[0];
+  return party.filter(h => h.hp > 0 && h.id !== "arcanist" && h.id !== PILGRIMS).sort((a, b) => a.energy - b.energy)[0];
 }
 
 function mostInjuredAlly(party) {
@@ -8637,7 +9252,7 @@ function medicTreatment(party, assist = false) {
 
 function healAlly(member, ally, ratio, kitBonus = 0, bonusScale = 1) {
   if (!ally || ally.hp <= 0) return 0;
-  const baseHeal = ratio ? ally.maxHp * (ratio + member.healingBonus * bonusScale) + getRunBoonValue("potionHeal") : 0;
+  const baseHeal = ratio ? ally.maxHp * (ratio + member.healingBonus * bonusScale) + squadBoon(ally, "potionHeal") : 0;
   const base = baseHeal + kitBonus;
   const room = member.id === "medic" ? combatWound(ally) : ally.maxHp - ally.hp;
   const heal = Math.min(room, Math.max(1, Math.round(base * getRegionalHealingMultiplier())));
@@ -8676,7 +9291,7 @@ function resolveCompanionSkill(member, enemies, party, report) {
   if (member.id === "warden") {
     const shieldEnergy = getEquipmentSetBonusValue("braceFocusBonus", app.state.player, member.id) * 12;
     const base = spec === "sentinel" ? 0.75 : spec === "tempest" ? 0.25 : spec==="base" ? 0.34 : 0.42;
-    const ratio = base + member.shieldBonus + (member.skillPower - 1) * 0.5 + getRunBoonValue("braceReduction");
+    const ratio = base + member.shieldBonus + (member.skillPower - 1) * 0.5;
     const allies = spec === "sentinel" ? [member] : standing;
     if (spec === "sentinel") {
       const other = standing.filter(hero => hero !== member);
@@ -8684,7 +9299,7 @@ function resolveCompanionSkill(member, enemies, party, report) {
       skillLabel = other.length ? "Guard Cover · " + allies[1].name : "Guard Cover";
     }
     allies.forEach((ally) => {
-      const shield = Math.max(3, Math.round(ally.maxShield * ratio)) + (combatKit ? 2 : 0);
+      const shield = Math.max(3, Math.round(ally.maxShield * (ratio + squadBoon(ally, "braceReduction")))) + (combatKit ? 2 : 0);
       restoreCombatShield(ally, shield, report);
       gainPatrolEnergy(ally, shieldEnergy);
     });
@@ -8730,7 +9345,7 @@ function resolveCompanionSkill(member, enemies, party, report) {
       gainPatrolEnergy(member, (spec === "dancer" ? 10 : 0) + (combatKit ? 24 : 0));
     }
   } else if (member.id === "cantor") {
-    const allies = standing.filter((ally) => ally !== member && ally.id !== "arcanist").sort((a, b) => a.energy - b.energy);
+    const allies = standing.filter((ally) => ally !== member && ally.id !== "arcanist" && ally.id !== PILGRIMS).sort((a, b) => a.energy - b.energy);
     const charge = spec === "skald" ? 45 : spec === "hymnist" ? 12 : spec==="base"?18:24;
     const targets = spec === "skald" ? allies.slice(0, 1) : allies;
     targets.forEach((ally) => {
@@ -8867,7 +9482,7 @@ function resolvePatrolPartyAction(member, enemies, party, report, priority = nul
       if (urgent && spec === "triage") restoreCombatShield(ally, Math.max(4, Math.round(ally.maxShield * 0.35)), report);
       member.energy -= cost;
       if (spec === "surgeon") {
-        const recipient = ally.id === "arcanist" ? lowestNonManaMeter(party) : ally;
+        const recipient = ["arcanist", PILGRIMS].includes(ally.id) ? lowestNonManaMeter(party) : ally;
         gainPatrolEnergy(recipient, 32);
       }
       report.skills.push({ actorId: member.id, label: `${member.skill} +${heal}` });
@@ -8965,7 +9580,7 @@ function resolveAutomatedDoctrine(member, ability, enemies, party, report) {
     const oathguard = member.id === "vanguard" && getSpecialization(member.id).id === "protection";
     party.filter((ally) => ally.hp > 0).forEach((ally) => {
       const base = oathguard ? (ally === member ? 0.5 : 0.24) : 0.34;
-      restoreCombatShield(ally, Math.max(3, Math.round(ally.maxShield * (base + member.shieldBonus + (member.skillPower - 1) * 0.5 + getRunBoonValue("braceReduction")))), report);
+      restoreCombatShield(ally, Math.max(3, Math.round(ally.maxShield * (base + member.shieldBonus + (member.skillPower - 1) * 0.5 + squadBoon(ally, "braceReduction")))), report);
       gainPatrolEnergy(ally, shieldEnergy);
     });
     report.skills.push({ actorId: member.id, label });
@@ -9039,6 +9654,7 @@ function applyPatrolEnemyOngoingEffects(enemies, report) {
 }
 
 function getPatrolArmor(target, run = app.state.run, player = app.state.player) {
+  if (target.id === PILGRIMS) return 0;
   const frail = target.id === (player.leaderId ?? defaultLeaderId) ? getStatus(run.playerStatuses, "frail")?.potency || 0 : 0;
   const protection = target.id === "vanguard" && getSpecialization("vanguard", player).id === "protection" ? 2 : 0;
   return Math.max(0, (target.armor || 0) + protection + getRunBoonValue("armor", run) - frail);
@@ -9144,14 +9760,17 @@ function planEnemySkill(run) {
 }
 
 function enemySkillPreview(skill, run, player) {
-  const { caster, target, targets, kind, name, effect, counter } = skill;
+  const { caster, target, targets, kind, name, counter } = skill;
+  // An ally can fall between single moves. The action then does nothing, so say so.
+  const lost = !targets.length && target?.hp <= 0;
+  const effect = lost ? "No effect. That target is down" : skill.effect;
   const label = actor => combatantLabel(actor, run);
   const aim = targets.length ? targets.map(label).join(" + ") : label(target);
   const hits = targets.map(hero => {
     const damage = attack => patrolStrikeDamage(caster, attack, getPatrolArmor(hero, run, player), run, skillScale(skill, run));
     return { id: hero.id, min: damage(caster.attack[0]), max: damage(caster.attack[1]) };
   });
-  return { name, aim, effect, counter, hits, source: label(caster), ...(kind === "hex" ? { hexTarget: target.id } : {}) };
+  return { kind, lost, name, aim, effect, counter, hits, source: label(caster), ...(kind === "hex" ? { hexTarget: target.id } : {}), ...(kind === "rally" ? { fills: target.energy + 24 >= 100 } : {}) };
 }
 
 function skillScale(skill, run) {
@@ -9214,6 +9833,7 @@ function getRoundOutlook(run = app.state.run, player = app.state.player) {
     return { enemies: [], charged: 0, maxIncoming: 0, scorch: 0 };
   }
   const planned = planEnemySkill(run);
+  const mark = pilgrimMark(run);
   const enemies = getActiveCombatEnemies(run).filter((enemy) => enemy.hp > 0).map((enemy) => {
     const [low, high] = enemy.attack;
     // The squad can trigger a phase before this boss retaliates.
@@ -9224,6 +9844,8 @@ function getRoundOutlook(run = app.state.run, player = app.state.player) {
     const boss = plan && previewBossMove(plan, ceiling, run, player);
     const skill = planned?.caster === enemy ? enemySkillPreview(planned, run, player) : null;
     const hits = boss?.hits || skill?.hits;
+    if (enemy === mark) return { id: actorKey(enemy), name: formatEnemyName(enemy), pilgrims: true,
+      min: patrolStrikeDamage(enemy, low, 0, run), max: patrolStrikeDamage(enemy, ceiling, 0, run), charged: isPatrolStrikeCharged(enemy) };
     return {
       id: enemy.combatId || enemy.id,
       name: formatEnemyName(enemy),
@@ -9244,13 +9866,13 @@ function getRoundOutlook(run = app.state.run, player = app.state.player) {
   };
 }
 
-function resolvePatrolEnemyAction(enemy, party, report, plan = null, skill = null) {
+function resolvePatrolEnemyAction(enemy, party, report, plan = null, skill = null, guest = null) {
   if (enemy.boss && bossPatterns[enemy.id]) {
     const move = plan?.enemy === enemy ? plan : planBossMove(enemy, party);
     resolveBossMove(move, party, report);
     return;
   }
-  const targets = skill?.targets.length ? skill.targets : [party[randomBetween(0, party.length - 1)]];
+  const targets = skill?.targets.length ? skill.targets : [guest || party[randomBetween(0, party.length - 1)]];
   const attack = randomBetween(enemy.attack[0], enemy.attack[1]);
   const scale = skill ? skillScale(skill, app.state.run) : 1;
   const hpBefore = skill?.target.hp;
@@ -9453,6 +10075,7 @@ function winPatrolEncounter(defeatedEnemies) {
     member.barrier=0;
   }
   const { run, player, meta } = app.state;
+  if (run.post?.pilgrims) run.post.pilgrims.barrier = 0;
   if (!Array.isArray(defeatedEnemies) || defeatedEnemies.length === 0 || !["encounter", "combat"].includes(run.status)) {
     return;
   }
@@ -9502,11 +10125,13 @@ function winPatrolEncounter(defeatedEnemies) {
     }
     if (wagerResult !== "lost") materials[hunt.key] += hunt.amount;
   }
+  const hunted = Boolean(run.huntMaterial);
   run.huntMaterial = null;
   run.floorVictories += 1;
   run.patrolWins++;
   if (run.scavenging) run.floorScavenges++;
   const foundKit = run.scavenging && !boss && scavengeKit(run, meta);
+  const scavenged = run.scavenging;
   run.scavenging = false;
   const guaranteed = boss || defeatedEnemies.some(enemy => enemy.eliteTraitId) || run.floorVictories % 3 === 0;
   if (guaranteed || rollBonusMaterial(run.floor)) {
@@ -9517,7 +10142,7 @@ function winPatrolEncounter(defeatedEnemies) {
   const deepFind = run.floor>=2 && run.patrolWins%(run.floor>=4?3:5)===0 && regionalIngredients[run.regionId];
   if (deepFind) materials[deepFind]=(materials[deepFind]||0)+1;
   // Put the find first in the incoming haul. Never displace an earlier reward.
-  const drops = advanceMissions(run, defeatedEnemies, materials);
+  const drops = advanceMissions(run, defeatedEnemies, materials, scavenged ? "scavenge" : hunted ? "hunt" : "");
   const haul = mergeMaterials(run.pendingMaterials, deepFind ? {[deepFind]:drops[deepFind],...drops} : drops);
 
   if (boss) {
@@ -9539,7 +10164,7 @@ function winPatrolEncounter(defeatedEnemies) {
     run.status = "loot";
     run.lastOutcome = `Battle won. The tablet paid ${gold} gold. Packed ${formatRunMaterials(haul.packed)}.`;
   }
-  if (deepFind && haul.packed[deepFind] > (run.post?.kind==="haul" && run.patrolWins-run.post.at===3 ? run.post.packed || 0 : 0)) {
+  if (deepFind && haul.packed[deepFind] > ((run.post?.kind==="haul" && run.patrolWins-run.post.at===3) || (run.post?.done==="cargo" && run.post.doneAt===run.patrolWins) ? run.post.packed || 0 : 0)) {
     run.lastOutcome += " Deep find · +1 " + sentenceCase(deepFind) + ".";
     app.state.log.push("Deep find · +1 " + sentenceCase(deepFind) + " packed.");
   }
@@ -9617,12 +10242,20 @@ function fieldRestPlan(kind, run = app.state.run) {
     if (has("duelist") && h === lowest) gain += long ? 35 : 15;
     gainPatrolEnergy(h, gain, run);
   }
+  // The pilgrims rest at the plain rate. Hero passives and talents are for heroes.
+  const guests = pilgrimJobOpen(run) && run.post.pilgrims ? { ...run.post.pilgrims } : null;
+  if (guests) {
+    const limit = long ? guests.maxHp : Math.ceil(guests.maxHp * 0.65);
+    guests.hp = Math.max(guests.hp, Math.min(limit, guests.hp + Math.ceil(guests.maxHp * (long ? 0.75 : 0.12) * multiplier - 1e-9)));
+    guests.shield = long ? guests.maxShield : Math.min(guests.maxShield, guests.shield + Math.ceil(guests.maxShield * 0.16));
+  }
   // A Warden revived by this rest participates, regardless of who prepares the next fight.
   const watch = long && has("warden");
   const changed = (watch && run.wellRested < supplyRules.duration)
     || party.some((h,i) => ["hp","shield","energy","spellRecovery"].some(key => h[key] !== run.party[i][key]))
+    || Boolean(guests) && ["hp","shield"].some(key => guests[key] !== run.post.pilgrims[key])
     || Boolean(cleanse && getStatus(run.playerStatuses, "frail")) || (run.regionId === "frostpeak-bastion" && cold !== run.regionalState.cold);
-  return { party, participating, cold, long, watch, cleanse, cost: restCosts[kind], changed };
+  return { party, participating, guests, cold, long, watch, cleanse, cost: restCosts[kind], changed };
 }
 
 function recoverPatrolParty(kind = "short", role = null) {
@@ -9646,12 +10279,14 @@ function recoverPatrolParty(kind = "short", role = null) {
     restored += hp - run.party[i].hp;
     Object.assign(run.party[i], { hp, shield, energy, spellRecovery });
   });
+  const relief = plan.guests ? plan.guests.hp - run.post.pilgrims.hp : 0;
+  if (plan.guests) Object.assign(run.post.pilgrims, { hp: plan.guests.hp, shield: plan.guests.shield });
   if (run.regionId === "frostpeak-bastion") run.regionalState.cold = plan.cold;
   if (plan.cleanse) run.playerStatuses = run.playerStatuses.filter(s => s.id !== "frail");
   syncLeaderHealthFromParty(run.party);
   run.status = "patrol";
   run.lastLoot = null;
-  run.lastOutcome = `${plan.long ? "Long" : "Short"} rest · −${plan.cost} Quest Energy · +${restored} HP` +
+  run.lastOutcome = `${plan.long ? "Long" : "Short"} rest · −${plan.cost} Quest Energy · +${restored} HP` + (plan.guests ? ` · Pilgrims +${relief} HP` : "") +
     (leader ? ` · −1 Supply Kit (${run.recoveryKits} left) · ${leader.name} prepared ${campSkills[leader.id].name}.` : "") +
     (plan.watch ? ` Warden’s Watch · Party Barrier for ${run.wellRested} fights.` : "");
   app.state.log.push(run.lastOutcome);
@@ -9702,7 +10337,7 @@ function openRestMenu() {
       <p>${long ? "Revive fallen allies. +75% HP, full Guard, +48 to non-Mana meters. Refill Mana, clear spell recovery and Frail, and remove 2 Cold. " + protection : "Standing heroes gain 12% HP up to 65% and 16% Guard. Long rests revive fallen allies." + (mage?.hp > 0 ? " A short rest restores up to 18 Mana but leaves spell recovery in place." : "")}</p>
       ${long && run.recoveryKits === 1 ? "<p><strong>Last kit.</strong> Rest now or save it for a later revival. Short rests cost no kits.</p>" : ""}
       <table><thead><tr><th>After rest</th><th>HP</th><th>Guard</th><th>Resource</th></tr></thead>
-      <tbody>${party.map((h,i) => `<tr><th>${escapeHtml(h.role)}</th>${["hp","shield","energy"].map(key => `<td>${key === "energy" ? resourceName(h) + " " : ""}${run.party[i][key] === h[key] ? h[key] : `${run.party[i][key]} → <b>${h[key]}</b>`}</td>`).join("")}</tr>`).join("")}</tbody></table>
+      <tbody>${party.map((h,i) => `<tr><th>${escapeHtml(h.role)}</th>${["hp","shield","energy"].map(key => `<td>${key === "energy" ? resourceName(h) + " " : ""}${run.party[i][key] === h[key] ? h[key] : `${run.party[i][key]} → <b>${h[key]}</b>`}</td>`).join("")}</tr>`).join("")}${plan.guests ? `<tr><th>${pilgrimTag} Pilgrims</th>${["hp","shield"].map(key => `<td>${run.post.pilgrims[key] === plan.guests[key] ? plan.guests[key] : `${run.post.pilgrims[key]} → <b>${plan.guests[key]}</b>`}</td>`).join("")}<td>–</td></tr>` : ""}</tbody></table>
       <p>${mage ? `Arcanist · <b>${escapeHtml(restSpellReadiness(mage))}</b><br>` : ""}XP per energy on Exit · ${(xp / spent).toFixed(2)} → <b>${(xp / (spent + cost)).toFixed(2)}</b></p>
       <h3>Passive bonuses</h3>
       <div class="rest-passives">${plan.participating.map(h => `<div><b>${escapeHtml(h.role)}</b> · ${campSkills[h.id][kind]}</div>`).join("")}</div>
@@ -9745,7 +10380,7 @@ function openRestMenu() {
 function applyCampOpening(run) {
   if (run.wellRested > 0) {
     run.wellRested--;
-    for (const hero of run.party) {
+    for (const hero of patrolAllies(run)) {
       if (hero.hp > 0) hero.barrier = Math.min(hero.maxBarrier, hero.barrier + Math.ceil(hero.maxShield * supplyRules.barrier));
     }
     const source = run.party.some(h => h.id === "warden") ? "Warden’s Watch" : "Well rested";
@@ -9784,8 +10419,8 @@ function resolveOpeningAid(run, report) {
   const prep = run.openingAid;
   if (!prep) return;
   run.openingAid = null;
-  const survivors = run.party.filter(h => h.hp > 0);
-  if (!survivors.length) return;
+  if (!run.party.some(h => h.hp > 0)) return;
+  const survivors = patrolAllies(run).filter(h => h.hp > 0);
   if (prep.role === "warden") {
     for (const h of survivors) restoreCombatShield(h, Math.ceil(h.maxShield * 0.5), report);
   } else {
@@ -9832,9 +10467,9 @@ function exitPatrol() {
     progressAchievement("safe-hands", meta.extractions, true);
     updateQuestProgress("extractions", 1, true, { regionId: run.regionId, floor });
     const progress = grantXp(xp);
-    app.state.campHeadline = `Banked ${describePack(resolution.totals, "no loot")} · +${xp} XP${renownReceipt(run)}`;
+    app.state.campHeadline = `Banked ${describePack(resolution.totals, "no loot")}${bountyReceipt(run)} · +${xp} XP${renownReceipt(run)}${pilgrimUnpaid(run)}`;
     app.state.campReport = `Safe exit from Level ${floor}${renownReceipt(run)}. ${progress} Banked ${formatResolvedLoot(resolution.kept)}.${formatInventoryOverflowSuffix(resolution)}`;
-    app.state.campReport += trailReceipt(run, xp) + recordPatrol(run,xp,"Exit");
+    app.state.campReport += trailReceipt(run, xp) + recordPatrol(run,xp,"Exit") + pilgrimFarewell(run, true);
     returnBoardJob(run);
   } else {
     app.state.campReport = "Patrol cancelled. The squad returned to camp without earning XP or a safe exit." + trailReceipt(run, 0);
@@ -9857,10 +10492,10 @@ function runFromPatrolCombat() {
   const resolution = bankRunLoot(0.3);
   meta.retreats += 1;
   const progress = earnedXp ? grantXp(earnedXp) + " " : "";
-  app.state.campHeadline = `Retreated · Kept ${describePack(resolution.totals, "no loot")} · +${earnedXp} XP${renownReceipt(run)}`;
+  app.state.campHeadline = `Retreated · Kept ${describePack(resolution.totals, "no loot")}${bountyReceipt(run)} · +${earnedXp} XP${renownReceipt(run)}${pilgrimUnpaid(run)}`;
   app.state.campReport = `Retreated from Level ${floor}${renownReceipt(run)}. ${progress}Recovered ${formatResolvedLoot(resolution.kept)}.${formatLostGearSuffix(resolution.lostItems)}${formatInventoryOverflowSuffix(resolution)}`;
   if (run.pendingClears) app.state.campReport += " Regional evidence lost.";
-  app.state.campReport += trailReceipt(run, earnedXp) + recordPatrol(run,earnedXp,"Run");
+  app.state.campReport += trailReceipt(run, earnedXp) + recordPatrol(run,earnedXp,"Run") + pilgrimFarewell(run, false);
   app.state.log.push(app.state.campReport);
   app.state.run = createCampState();
   player.hp = player.maxHp;
@@ -9874,6 +10509,7 @@ function handlePatrolPartyDeath(eventCause = "") {
   const xp = getPatrolXp(run, "defeat");
   if (xp) grantXp(xp);
   payPartialEncounter(run);
+  const farewell = pilgrimFarewell(run, false), unpaid = pilgrimUnpaid(run);
   const before = captureRunLoot();
   const resolution = bankRunLoot(0.1);
   run.lossRecord = patrolLossRecord(run,before,resolution,xp,eventCause);
@@ -9885,9 +10521,9 @@ function handlePatrolPartyDeath(eventCause = "") {
   run.lastOutcome = `Squad lost on Level ${floor}${renownReceipt(run)}. Recovery crews saved ${formatResolvedLoot(resolution.kept)}. +${xp} XP.${formatInventoryOverflowSuffix(resolution)}`;
   if (run.pendingClears) run.lastOutcome += " Regional evidence lost.";
   run.pendingClears = 0;
-  run.lastOutcome += trailReceipt(run, xp) + recordPatrol(run,xp,"Defeat");
+  run.lastOutcome += trailReceipt(run, xp) + recordPatrol(run,xp,"Defeat") + farewell;
   app.state.campReport = run.lastOutcome;
-  app.state.campHeadline = `Defeat · Kept ${describePack(resolution.totals, "no loot")} · +${xp} XP${renownReceipt(run)}`;
+  app.state.campHeadline = `Defeat · Kept ${describePack(resolution.totals, "no loot")}${bountyReceipt(run)} · +${xp} XP${renownReceipt(run)}${unpaid}`;
   app.state.log.push(run.lastOutcome);
   player.hp = 0;
   saveAndRender();
@@ -9924,6 +10560,7 @@ function selectRegion(regionId) {
     return;
   }
   app.state.world.selectedRegionId = region.id;
+  dismissNewRegions(app.state.meta);
   delete app.state.run.courtRecordId;
   delete app.state.run.courtRecordGroups;
   app.state.campReport = "";
@@ -9958,10 +10595,20 @@ function regionRequirement(region, meta) {
 
 function refreshWorldUnlocks() {
   const {world, meta} = app.state;
+  const before = world.unlockedRegionIds;
   world.unlockedRegionIds = regionDefinitions.filter(zone => regionEarned(zone, meta)).map(zone => zone.id);
+  const opened = world.unlockedRegionIds.filter(id => !before.includes(id));
+  if (opened.length) {
+    meta.newRegions = [...new Set([...(meta.newRegions || []), ...opened])];
+    opened.forEach(id => app.state.log.push(`${getRegionDefinition(id).name} is now open.`));
+  }
   normalizeWorldSelections(app.state);
 }
 
+function newRegionText(meta = app.state.meta) {
+  return (meta.newRegions || []).map(id => getRegionDefinition(id).name + " is now open.").join(" ");
+}
+function dismissNewRegions(meta) { delete meta.newRegions; }
 function normalizeWorldSelections(state) {
   const selectedRegion = getRegionDefinition(state.world.selectedRegionId);
   if (!selectedRegion?.playable || !state.world.unlockedRegionIds.includes(selectedRegion.id)) {
@@ -10470,7 +11117,7 @@ function gainFocus(amount) {
 }
 
 function gainPatrolEnergy(member, amount, run = app.state.run) {
-  if (!member || member.id === "arcanist" || amount <= 0) {
+  if (!member || member.id === "arcanist" || member.id === PILGRIMS || amount <= 0) {
     return 0;
   }
   const before = clamp(toSafeInteger(member.energy, 0), 0, member.maxEnergy);
@@ -10821,7 +11468,7 @@ function resolveExpeditionEvent(eventId, choiceId, selectedLawId = null) {
     if (run.currentEvent.stage === "chest") return resolveCaveChest(run, choice.id);
     if (!patrolPartyActive || run.eventsResolved.includes(event.id)) return;
   }
-  if ((choice.id === "dress" && [boardTrail.id, "scout-tracks"].includes(event.id)) || (event.id === mercenaryPost.id && choice.id === "pass")) dressFieldWound(run);
+  if ((choice.id === "dress" && [boardTrail.id, "scout-tracks"].includes(event.id)) || (roadStops.some(stop => stop.id === event.id) && choice.id === "pass")) dressFieldWound(run);
   if (event.id === "scout-tracks") {
     startScavengeFight(run, choiceId === "ambush");
     return;
@@ -11021,9 +11668,9 @@ function completeDungeon() {
   updateQuestProgress("clears", groups, true, { regionId, floor });
   const progress = grantXp(xp);
   const outcome = groups === 1 ? "Boss defeated" : pendingClearLabel(groups);
-  app.state.campHeadline = `${outcome} · ${describePack(resolution.totals)} · +${xp} XP${renownReceipt(run, clearRenown)}`;
+  app.state.campHeadline = `${outcome} · ${describePack(resolution.totals)}${bountyReceipt(run)} · +${xp} XP${renownReceipt(run, clearRenown)}${pilgrimUnpaid(run)}`;
   app.state.campReport = `${region.name} · ${outcome}${renownReceipt(run, clearRenown)}. ${progress} Banked ${formatResolvedLoot(resolution.kept)}.${formatInventoryOverflowSuffix(resolution)}`;
-  app.state.campReport += trailReceipt(run, xp) + recordPatrol(run,xp,"Victory",groups);
+  app.state.campReport += trailReceipt(run, xp) + recordPatrol(run,xp,"Victory",groups) + pilgrimFarewell(run, true);
   returnBoardJob(run);
   app.state.log.push(app.state.campReport);
   app.state.run = createCampState();
@@ -11204,7 +11851,7 @@ function salvageItem(instanceId) {
   saveAndRender();
 }
 
-function craftItem(recipeId, heroId = app.state.player.leaderId) {
+function craftItem(recipeId, heroId = app.state.player.leaderId, wear = false) {
   const { player } = app.state;
   if (!gearRecipients(player).includes(heroId)) return;
   const recipe = craftingRecipes.find((entry) => entry.id === recipeId);
@@ -11231,8 +11878,11 @@ function craftItem(recipeId, heroId = app.state.player.leaderId) {
   addInventoryItems([item], "Crafted gear");
   app.state.meta.itemsCrafted += 1;
   progressAchievement("master-smith", app.state.meta.itemsCrafted, true);
-  reportCampAction(`Crafted ${item.name} for ${rosterName(heroId, player)}. Open Equipment to equip it.`);
+  reportCampAction(`Crafted ${item.name} for ${rosterName(heroId, player)}. ${compareToEquipped(item, heroId) > 0 ? "Choose Equip to wear it." : "Find it in Equipment."}`);
   updateQuestProgress("crafts", 1, true, { regionId: recipe.unlockRegionId || "verdant-woods", recipeId: recipe.id, itemId: recipe.createItemId });
+  if (wear && compareToEquipped(item, heroId) > 0 && equipItem(item.instanceId, heroId) !== false) {
+    reportCampAction(`Crafted ${item.name}. ${rosterName(heroId, player)} is wearing it. The old gear is in Equipment.`);
+  }
   saveAndRender();
   return item;
 }
@@ -11605,7 +12255,8 @@ function normalizeItem(item, expectedSlot) {
     template,
     item.instanceId,
     affixIds,
-    clamp(toSafeInteger(item.itemLevel, 1), 1, 99)
+    clamp(toSafeInteger(item.itemLevel, 1), 1, 99),
+    ["Rare", "Epic"].includes(template.rarity) ? clamp(toSafeInteger(item.temper, 0), 0, MAX_TEMPER) : 0
   );
   if (item.ownerId != null) {
     if (!partyRoleById.has(item.ownerId)) throw new Error("Unknown gear owner.");
@@ -12055,6 +12706,7 @@ function buildEncounterText() {
       return "Before you climb, check the Blacksmith for Wyvern Ward recipes.";
     }
     if (app.state.meta.regionClears[region.id]) return `The road through ${region.name} is open. You can challenge ${boss} again on level ${getRegionDepthCount(region.id)}.`;
+    if ((app.state.meta.regionBestDepths[region.id] || 0) >= getRegionDepthCount(region.id) - 1) return "Open Squad to check equipment.";
     return `Track ${boss} on Level ${getRegionDepthCount(region.id)}. Open Squad to check equipment.`;
   }
   if (run.status === "patrol") {
@@ -12072,9 +12724,13 @@ function buildEncounterText() {
       const search = !run.recoveryKits && canScavenge(run) ? "Scavenge for a kit or " : "";
       return `${down} down. ${supply} ${rest}${search}choose Exit Patrol.`;
     }
+    const pilgrims = pilgrimJobOpen(run) && run.post.pilgrims;
+    if (pilgrims && pilgrims.hp <= pilgrims.maxHp * pilgrimRules.low && app.state.meta.questEnergy >= restCosts.short && fieldRestPlan("short", run).guests.hp > pilgrims.hp) {
+      return "The pilgrims are hurt. Rest before the next fight.";
+    }
     const upgrade = fieldForgeUpgrade(run);
     if (run.patrolWins >= 50) return `${run.patrolWins} wins · 50 reached! Keep exploring or choose Exit Patrol to ${upgrade ? "forge " + upgrade : "bank your haul"}.`;
-    if (upgrade) return `${run.patrolWins}${run.party.length>1?"/50":""} wins · Exit Patrol to forge ${upgrade} or keep scavenging for materials and kits.`;
+    if (upgrade) return `${winText(run.patrolWins)} · Exit Patrol to forge ${upgrade} or keep scavenging for materials and kits.`;
     const chance = Math.round(getPatrolDescentChance(run) * 100);
     if (nextJobStop(run)) return "Continue Patrol to visit " + nextJobStop(run).name + " or choose Exit Patrol.";
     const search = run.floor >= getRegionDepthCount(run.regionId) ? "Track the boss" : chance ? chance + "% chance to descend" : "Search this level";
@@ -12096,7 +12752,11 @@ function buildEncounterText() {
   }
   const outlook = getRoundOutlook(run);
   const scorch = outlook.scorch ? ` Scorch may add ${outlook.scorch} per hero.` : "";
-  return `Up to ${outlook.maxIncoming} damage if ${outlook.enemies.length === 1 ? "the foe strikes" : "all foes strike"}.${scorch}`;
+  // Their own line is hidden in these fights, so the damage line says where they are.
+  const away = !pilgrimJobOpen(run) || pilgrimsHere(run) ? ""
+    : run.scavenging ? "Pilgrims stay out · " : run.floor >= getRegionDepthCount(run.regionId) ? "Pilgrims wait behind · " : "";
+  return away + (outlook.enemies.length === 1 ? `Up to ${outlook.maxIncoming} damage if the foe strikes.`
+    : `${away ? "Foes" : "All foes together ·"} up to ${outlook.maxIncoming} damage this round.`) + scorch;
 }
 
 function buildCanvasLabel() {
@@ -12201,7 +12861,8 @@ function createScaledEnemy(template, floor, runConfig, existingEliteTraitId = nu
   const trait = eliteTraitDefinitions.find((entry) => entry.id === eliteTraitId);
   const strength = enemyStrength(runConfig);
   const hpMultiplier = strength.hp * (trait?.hpMultiplier || 1);
-  const attackMultiplier = strength.attack * (trait?.attackMultiplier || 1);
+  const late = floor >= LATE_ATTACK.floor && LATE_ATTACK.regions.includes(runConfig.regionId) ? LATE_ATTACK.scale : 1;
+  const attackMultiplier = strength.attack * (trait?.attackMultiplier || 1) * late;
 
   const maxHp = Math.max(1, Math.round(template.hp * hpMultiplier));
   return {
@@ -12358,7 +13019,7 @@ function rollItemAffixes(rarity, floor) {
   return selected;
 }
 
-function buildItemInstance(template, instanceId, affixIds = [], itemLevel = 1) {
+function buildItemInstance(template, instanceId, affixIds = [], itemLevel = 1, temper = 0) {
   const stats = {
     attack: template.attack,
     vitality: template.vitality,
@@ -12373,13 +13034,15 @@ function buildItemInstance(template, instanceId, affixIds = [], itemLevel = 1) {
       stats[key] += value;
     });
   });
+  if (temper) stats[temperStat(template)] += temper;
   const prefix = affixes.map((affix) => affix.name).join(" ");
   return {
     ...template,
     ...stats,
-    name: prefix ? `${prefix} ${template.name}` : template.name,
+    name: (prefix ? `${prefix} ${template.name}` : template.name) + (temper ? ` +${temper}` : ""),
     baseName: template.name,
     affixIds: affixes.map((affix) => affix.id),
+    ...(temper ? { temper } : {}),
     itemLevel,
     instanceId,
   };

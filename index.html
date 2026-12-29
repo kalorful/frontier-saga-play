@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Frontier Saga</title>
   <link rel="preload" href="assets/scenes/first-light.png" as="image">
-  <link rel="stylesheet" href="style.css?v=patrol-0.30.0-p5-3">
+  <link rel="stylesheet" href="style.css?v=patrol-0.30.0-r11-pilgrims">
 </head>
 <body>
   <main id="opening" class="opening">
@@ -39,7 +39,7 @@
         </nav>
         <p id="openingWarning" role="status" hidden></p>
       </div>
-      <small class="title-version">v0.30.0<span> · p5-3</span></small>
+      <small class="title-version">v0.30.0<span> · r11-pilgrims</span></small>
       <button id="titleMusic" type="button" class="music-button" aria-pressed="false">
         <svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="currentColor">
           <path d="M8 5v11a4.8 4.8 0 0 0-2-.2c-2.5.4-4.2 2-3.9 3.8.3 1.7 2.3 2.6 4.6 2.2 2.2-.3 3.5-1.6 3.5-3.6V9l9-2v6.6a5 5 0 0 0-2.2-.2c-2.5.4-4.1 2-3.8 3.8.3 1.6 2.3 2.6 4.6 2.2 2.1-.3 3.5-1.8 3.5-3.6V2Z"/>
@@ -258,6 +258,7 @@
                   <span id="recoveryLabel"></span>
                 </div>
                 <div id="patrolPartyStrip" class="patrol-party-strip" aria-label="Patrol squad condition"></div>
+                <div id="patrolPilgrims" role="group" hidden></div>
                 <p id="descentWarning" hidden>Continue may take you deeper into larger groups. Check your heroes’ health first.</p>
               </div>
             </div>
@@ -271,7 +272,6 @@
                 <div id="enemyRoster" class="combat-roster enemy-roster"></div>
               </section>
               <div class="plan-stack">
-                <button type="button" class="boss-warning" id="bossWarning" aria-live="polite" aria-controls="roundDetails" hidden></button>
               <div class="round-banner" aria-live="polite">
                 <button type="button" id="skillWarning" aria-controls="roundDetails" hidden></button>
                 <span id="roundLabel">Round 1</span>
@@ -302,7 +302,9 @@
               <span>Stripes predict damage. Tap a hero to choose a skill or turn on Assist.</span>
               <button type="button" id="dismissOrderTip" aria-label="Dismiss order tip">Got it</button>
             </div>
+            <p id="lawNote" role="status" hidden></p>
             <div class="force-heading">
+              <button type="button" class="boss-warning" id="bossWarning" aria-live="polite" aria-controls="roundDetails" hidden></button>
               <span id="partyForceLabel">Tap hero for skills</span>
               <button type="button" id="readThreat" hidden aria-controls="threatDetail" aria-expanded="false"></button>
               <button type="button" id="threatLook" aria-haspopup="dialog" hidden></button>
@@ -310,6 +312,7 @@
               <strong id="partyCountLabel">0 of 0 standing</strong>
             </div>
             <div id="partyRoster" class="combat-roster party-roster"></div>
+            <button type="button" id="pilgrimLine" aria-haspopup="dialog" hidden></button>
           </section>
           <section id="campDestinations" aria-label="Ridge Camp services" hidden>
             <div id="campGuide" hidden>
@@ -329,7 +332,7 @@
               <button type="button" id="campNext" hidden></button>
               <button type="button" id="clearGoal" hidden>Unpin</button>
             </div>
-            <div class="dispatch-heading"><strong id="selectedPatrol"></strong><span id="campObjective"></span></div>
+            <div class="dispatch-heading"><strong id="selectedPatrol"></strong><span id="campObjective"></span><small id="bossTip" hidden></small></div>
             <div id="zoneChoices" aria-label="Choose a zone"></div>
           </div>
           <section id="gateScene" hidden aria-labelledby="gateHeading">
@@ -477,6 +480,7 @@
                   <label>Recipe slot<select id="recipeSlot"><option value="all">All slots</option><option value="weapon">Weapons</option><option value="armor">Armor</option><option value="trinket">Trinkets</option></select></label>
                   <label><input type="checkbox" id="readyRecipes"> Ready to forge</label>
                   <button class="ghost-button" data-building="equipment">Equip &amp; salvage</button>
+                  <button type="button" class="ghost-button" id="improveGear">Improve gear</button>
                 </div>
                 <div id="craftingPanel" class="list-panel drawer-group-content"></div>
                 <div id="reforgePanel" class="drawer-group-content" hidden></div>
@@ -558,7 +562,7 @@
               <details class="drawer-group save-card">
                 <summary><span>Save Management</span><span id="schemaLabel" class="status-pill blue">Schema 7</span></summary>
                 <div class="save-content drawer-group-content">
-                  <p class="micro-copy save-help">0.30.0 p5-3 · Back up or restore this browser save.</p>
+                  <p class="micro-copy save-help">0.30.0 r11-pilgrims · Back up or restore this browser save.</p>
                   <label class="save-label" for="saveDataField">Save data</label>
                   <textarea id="saveDataField" rows="6" spellcheck="false" placeholder="Choose Export to make a copy, or paste a save here and choose Import."></textarea>
                   <div class="save-actions">
@@ -593,22 +597,22 @@
     </section>
   </div>
 
-  <script src="content/expansion-data.js?v=patrol-0.30.0-p5-3"></script>
-  <script src="content/hero-art.js?v=patrol-0.30.0-p5-3"></script>
-  <script src="content/armor-fit-male.js?v=patrol-0.30.0-p5-3"></script>
-  <script src="content/armor-fit-female.js?v=patrol-0.30.0-p5-3"></script>
-  <script src="content/body-armor.js?v=patrol-0.30.0-p5-3"></script>
-  <script src="content/soundtrack.js?v=patrol-0.30.0-p5-3"></script>
-  <script src="content/combat-sounds.js?v=patrol-0.30.0-p5-3"></script>
-  <script src="content/sound-controls.js?v=patrol-0.30.0-p5-3"></script>
-  <script src="content/hero-motion.js?v=patrol-0.30.0-p5-3"></script>
-  <script src="content/enemy-motion.js?v=patrol-0.30.0-p5-3"></script>
-  <script src="content/field-motion.js?v=patrol-0.30.0-p5-3"></script>
-  <script src="content/boss-patterns.js?v=patrol-0.30.0-p5-3"></script>
+  <script src="content/expansion-data.js?v=patrol-0.30.0-r11-pilgrims"></script>
+  <script src="content/hero-art.js?v=patrol-0.30.0-r11-pilgrims"></script>
+  <script src="content/armor-fit-male.js?v=patrol-0.30.0-r11-pilgrims"></script>
+  <script src="content/armor-fit-female.js?v=patrol-0.30.0-r11-pilgrims"></script>
+  <script src="content/body-armor.js?v=patrol-0.30.0-r11-pilgrims"></script>
+  <script src="content/soundtrack.js?v=patrol-0.30.0-r11-pilgrims"></script>
+  <script src="content/combat-sounds.js?v=patrol-0.30.0-r11-pilgrims"></script>
+  <script src="content/sound-controls.js?v=patrol-0.30.0-r11-pilgrims"></script>
+  <script src="content/hero-motion.js?v=patrol-0.30.0-r11-pilgrims"></script>
+  <script src="content/enemy-motion.js?v=patrol-0.30.0-r11-pilgrims"></script>
+  <script src="content/field-motion.js?v=patrol-0.30.0-r11-pilgrims"></script>
+  <script src="content/boss-patterns.js?v=patrol-0.30.0-r11-pilgrims"></script>
   <script src="assets/art/fighter-sprite.js?v=patrol-0.9.0"></script>
   <script src="assets/art/humanoid-enemy-sprites.js?v=patrol-0.9.0"></script>
   <script src="assets/art/beast-enemy-sprites.js?v=patrol-0.9.0"></script>
-  <script src="app.js?v=patrol-0.30.0-p5-3"></script>
-  <script src="content/wiki-offline.js?v=patrol-0.30.0-p5-3"></script>
+  <script src="app.js?v=patrol-0.30.0-r11-pilgrims"></script>
+  <script src="content/wiki-offline.js?v=patrol-0.30.0-r11-pilgrims"></script>
 </body>
 </html>

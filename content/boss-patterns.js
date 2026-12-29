@@ -13,6 +13,7 @@ const bossPatterns = (() => {
         [{ name: "Skyfire", scale: .42, aim: "everyone" }, dive],
       ],
       counter: "Exposure or Weakened halves the attack",
+      cue: "Expose or Weaken it",
       advice: "Expose or Weaken the Guardian before it attacks. Either effect halves the hit, even during Skyfire.",
       status: ["vulnerable", "weakened"],
     },
@@ -22,13 +23,14 @@ const bossPatterns = (() => {
         [{ name: "Toll of Winter", scale: .46, aim: "everyone", drain: 12 }, front],
       ],
       counter: "Guard halves each hit",
+      cue: "Guard halves it",
       advice: "Even 1 Guard at impact halves the hit and prevents the Toll’s 12 Energy drain. Barrier absorbs damage but cannot stop the drain.",
       shield: true,
     },
     "gilded-devourer": {
       moves: [
-        [{ name: "Golden Bite", scale: 1.08, aim: "most injured", siphon: true }, lash],
-        [{ name: "Noon Feast", scale: .72, aim: "two most injured", siphon: true }, lash],
+        [{ name: "Golden Bite", scale: 1.08, aim: "most injured", siphon: true, cue: "Poison or Bleed it" }, lash],
+        [{ name: "Noon Feast", scale: .72, aim: "two most injured", siphon: true, cue: "Poison or Bleed it" }, lash],
       ],
       counter: "Poison or Bleed stops feeding and cuts damage 35%",
       advice: "Bite and Feast restore HP equal to HP lost by the victims, up to 4% of the boss’s maximum per move. Poison or Bleed before impact stops the heal and cuts the hit by 35%. Barrier and Guard also limit HP loss.",
@@ -36,8 +38,8 @@ const bossPatterns = (() => {
     },
     "unwritten-king": {
       moves: [
-        [{ name: "Redaction", scale: 1.15, aim: "highest Energy", drain: 24 }, rain],
-        [{ name: "Final Edit", scale: .72, aim: "two highest Energy", drain: 24 }, rain],
+        [{ name: "Redaction", scale: 1.15, aim: "highest Energy", drain: 24, cue: "Use a skill first to dodge" }, rain],
+        [{ name: "Final Edit", scale: .72, aim: "two highest Energy", drain: 24, cue: "Use a skill first to dodge" }, rain],
       ],
       counter: "Using a skill before the King acts dodges the hit and 24 Energy drain",
       advice: "To evade Redaction or Final Edit, the marked hero must use a skill before the King acts. Check initiative before giving orders. Critical basic attacks still count as basics. Ink Rain hits everyone.",
@@ -110,13 +112,24 @@ function bossHit(plan, target, attack, counter, run, player) {
 
 function previewBossMove(plan, ceiling, run, player) {
   const { enemy, phase, move, targets, next, hint } = plan;
+  // A few words for the forecast button on short screens. The full counter is one tap away.
+  const cue = move.cue || plan.pattern.cue || "Guard and Barrier help";
   const hits = targets.map(target => {
     const counter = bossCounter(plan, target, run.partialRound ? run.lastCombatReport?.skills : []);
     const max = bossHit(plan, target, ceiling, counter, run, player);
     const min = bossHit(plan, target, enemy.attack[0], counter, run, player);
     return { id: target.id, name: target.name, min, max, counter };
   });
-  return { phase, move, hits, hint, next, id: enemy.id };
+  if (!move.drain || plan.pattern.shield) return { phase, move, cue, hits, hint, next, id: enemy.id };
+  // Only a hero who acts before the boss can still dodge. Ties favor heroes.
+  const late = targets.filter((target, i) => hits[i].counter !== "evade" && !target.casting &&
+    (hasActed(run, target) || initiativeOf(target) < initiativeOf(enemy)));
+  if (!late.length) return { phase, move, cue, hits, hint, next, id: enemy.id };
+  const names = late.map(target => target.name).join(" and ");
+  const slow = `${names} act${late.length === 1 ? "s" : ""} too late to dodge`;
+  const quick = targets.filter(target => !late.includes(target)).map(target => target.name).join(" and ");
+  return { phase, move, cue: quick ? `${quick}: use a skill first` : "Too slow to dodge", hits,
+    hint: `${slow}. ${quick ? `${quick} can dodge by using a skill first` : "Guard and Barrier still soften the hit"}`, next, id: enemy.id };
 }
 
 function resolveBossMove(plan, party, report) {
