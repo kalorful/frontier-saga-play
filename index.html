@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Frontier Saga</title>
   <link rel="preload" href="assets/scenes/first-light.png" as="image">
-  <link rel="stylesheet" href="style.css?v=patrol-0.30.0-r11-pilgrims">
+  <link rel="stylesheet" href="style.css?v=patrol-0.30.0-r13-patrol-events">
 </head>
 <body>
   <main id="opening" class="opening">
@@ -39,7 +39,7 @@
         </nav>
         <p id="openingWarning" role="status" hidden></p>
       </div>
-      <small class="title-version">v0.30.0<span> · r11-pilgrims</span></small>
+      <small class="title-version">v0.30.0<span> · r13-patrol-events</span></small>
       <button id="titleMusic" type="button" class="music-button" aria-pressed="false">
         <svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="currentColor">
           <path d="M8 5v11a4.8 4.8 0 0 0-2-.2c-2.5.4-4.2 2-3.9 3.8.3 1.7 2.3 2.6 4.6 2.2 2.2-.3 3.5-1.6 3.5-3.6V9l9-2v6.6a5 5 0 0 0-2.2-.2c-2.5.4-4.1 2-3.8 3.8.3 1.6 2.3 2.6 4.6 2.2 2.1-.3 3.5-1.8 3.5-3.6V2Z"/>
@@ -91,18 +91,7 @@
       </div>
       <div class="muster" id="contractDesk" hidden>
         <header>
-          <div>
-            <h2 id="pickerHeading" tabindex="-1">Ridge Camp · First hire</h2>
-            <p>Your first hero patrols alone. A second bunk costs 60 gold. Hiring another hero costs 30 more.</p>
-          </div>
-          <div class="hero-identity">
-            <label for="leaderClass">First contract
-              <select id="leaderClass"></select>
-            </label>
-            <label for="heroName">Selected hero <small>Name</small>
-              <input id="heroName" type="text" maxlength="32" autocomplete="off" spellcheck="false" dir="auto">
-            </label>
-          </div>
+          <h2 id="pickerHeading" tabindex="-1">Choose your first hero</h2>
         </header>
         <div class="picker-content">
           <div id="startingRoster"></div>
@@ -110,13 +99,13 @@
             <div class="hero-stage" id="comparePaths">
               <canvas id="previewSprite" width="420" height="420" aria-hidden="true"></canvas>
             </div>
-            <div id="heroProfile" aria-live="polite" aria-atomic="true"></div>
+            <div id="heroProfile"></div>
           </div>
         </div>
         <footer>
           <button id="pickerBack" type="button" class="journey-link">‹ Back</button>
           <p id="pickerHint"></p>
-          <button id="enterCamp" type="button" class="journey-cta">Sign contract</button>
+          <button id="enterCamp" type="button" class="journey-cta" aria-live="polite">Sign contract</button>
         </footer>
       </div>
     </section>
@@ -410,7 +399,7 @@
                     <div><strong>Run</strong><span>Bank 30%</span></div>
                     <div><strong>Defeat</strong><span>Bank 10%</span></div>
                   </div>
-                  <p class="micro-copy">After each fight, the tablet sends kill bounties straight to camp. Only the gold you find and materials in your pack are at risk. Your share of each rounds down separately. You keep XP from kills and discoveries. Exit Patrol saves all bonus XP. Run saves 25%. Defeat costs you the bonus.</p>
+                  <p class="micro-copy">After each fight, the tablet sends kill bounties straight to camp. Only the gold you find and materials in your pack are at risk. Your share of each rounds down separately. You keep XP from kills and Patrol Events. Exit Patrol saves all bonus XP. Run saves 25%. Defeat costs you the bonus.</p>
                 </div>
               </details>
               <details class="drawer-group log-card">
@@ -512,7 +501,7 @@
               <details class="drawer-group">
                 <summary><span>Frontier Codex</span><span id="codexMeta" class="status-pill blue">0 of 0</span></summary>
                 <div class="drawer-group-content codex-shell">
-                  <p class="micro-copy section-intro">Meet foes, forge gear and complete discoveries to fill these pages.</p>
+                  <p class="micro-copy section-intro">Meet foes, forge gear and complete Patrol Events to fill these pages.</p>
                   <details class="codex-section" open>
                     <summary><span>Bestiary</span><span id="bestiaryMeta" class="micro-copy">0 of 0</span></summary>
                     <div id="bestiaryPanel" class="list-panel codex-grid"></div>
@@ -562,7 +551,7 @@
               <details class="drawer-group save-card">
                 <summary><span>Save Management</span><span id="schemaLabel" class="status-pill blue">Schema 7</span></summary>
                 <div class="save-content drawer-group-content">
-                  <p class="micro-copy save-help">0.30.0 r11-pilgrims · Back up or restore this browser save.</p>
+                  <p class="micro-copy save-help">0.30.0 r13-patrol-events · Back up or restore this browser save.</p>
                   <label class="save-label" for="saveDataField">Save data</label>
                   <textarea id="saveDataField" rows="6" spellcheck="false" placeholder="Choose Export to make a copy, or paste a save here and choose Import."></textarea>
                   <div class="save-actions">
@@ -597,22 +586,22 @@
     </section>
   </div>
 
-  <script src="content/expansion-data.js?v=patrol-0.30.0-r11-pilgrims"></script>
-  <script src="content/hero-art.js?v=patrol-0.30.0-r11-pilgrims"></script>
-  <script src="content/armor-fit-male.js?v=patrol-0.30.0-r11-pilgrims"></script>
-  <script src="content/armor-fit-female.js?v=patrol-0.30.0-r11-pilgrims"></script>
-  <script src="content/body-armor.js?v=patrol-0.30.0-r11-pilgrims"></script>
-  <script src="content/soundtrack.js?v=patrol-0.30.0-r11-pilgrims"></script>
-  <script src="content/combat-sounds.js?v=patrol-0.30.0-r11-pilgrims"></script>
-  <script src="content/sound-controls.js?v=patrol-0.30.0-r11-pilgrims"></script>
-  <script src="content/hero-motion.js?v=patrol-0.30.0-r11-pilgrims"></script>
-  <script src="content/enemy-motion.js?v=patrol-0.30.0-r11-pilgrims"></script>
-  <script src="content/field-motion.js?v=patrol-0.30.0-r11-pilgrims"></script>
-  <script src="content/boss-patterns.js?v=patrol-0.30.0-r11-pilgrims"></script>
+  <script src="content/expansion-data.js?v=patrol-0.30.0-r13-patrol-events"></script>
+  <script src="content/hero-art.js?v=patrol-0.30.0-r13-patrol-events"></script>
+  <script src="content/armor-fit-male.js?v=patrol-0.30.0-r13-patrol-events"></script>
+  <script src="content/armor-fit-female.js?v=patrol-0.30.0-r13-patrol-events"></script>
+  <script src="content/body-armor.js?v=patrol-0.30.0-r13-patrol-events"></script>
+  <script src="content/soundtrack.js?v=patrol-0.30.0-r13-patrol-events"></script>
+  <script src="content/combat-sounds.js?v=patrol-0.30.0-r13-patrol-events"></script>
+  <script src="content/sound-controls.js?v=patrol-0.30.0-r13-patrol-events"></script>
+  <script src="content/hero-motion.js?v=patrol-0.30.0-r13-patrol-events"></script>
+  <script src="content/enemy-motion.js?v=patrol-0.30.0-r13-patrol-events"></script>
+  <script src="content/field-motion.js?v=patrol-0.30.0-r13-patrol-events"></script>
+  <script src="content/boss-patterns.js?v=patrol-0.30.0-r13-patrol-events"></script>
   <script src="assets/art/fighter-sprite.js?v=patrol-0.9.0"></script>
   <script src="assets/art/humanoid-enemy-sprites.js?v=patrol-0.9.0"></script>
   <script src="assets/art/beast-enemy-sprites.js?v=patrol-0.9.0"></script>
-  <script src="app.js?v=patrol-0.30.0-r11-pilgrims"></script>
-  <script src="content/wiki-offline.js?v=patrol-0.30.0-r11-pilgrims"></script>
+  <script src="app.js?v=patrol-0.30.0-r13-patrol-events"></script>
+  <script src="content/wiki-offline.js?v=patrol-0.30.0-r13-patrol-events"></script>
 </body>
 </html>

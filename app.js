@@ -234,11 +234,19 @@ function heroClassName(id) {
   return partyRoleById.get(id).role;
 }
 
-function normalizeHeroName(value, leaderId) {
+// Only a new contract or an explicit rename supplies an appearance. Old saves
+// without a name always fall back to the original class name.
+function defaultHeroName(id, appearance) {
+  if (id === "vanguard" && appearance === "female") return "Rhea";
+  if (id === "warden" && appearance === "male") return "Bram";
+  return partyRoleById.get(id).name;
+}
+
+function normalizeHeroName(value, leaderId, appearance) {
   const name = typeof value === "string"
     ? value.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, "").trim().slice(0, 32).replace(/[\ud800-\udbff]$/, "")
     : "";
-  return name || partyRoleById.get(leaderId).name;
+  return name || defaultHeroName(leaderId, appearance);
 }
 // The first look for each class is its original artwork, including for old saves.
 const heroLooks = [{ id: "male", name: "Male" }, { id: "female", name: "Female" }];
@@ -878,7 +886,7 @@ const onboardingSteps = [
     points: [
       "Entry costs 25–50 Quest Energy. Each search or Hunt costs 1. Recover 200 per hour, even offline. Exit secures bonus XP.",
       "After a win, search for the way down or Hunt for extra materials. Every foe in a Hunt starts charged.",
-      "Kills and discoveries earn XP. Exit keeps all bonus XP, Run keeps a quarter and defeat keeps only secure XP.",
+      "Kills and Patrol Events earn XP. Exit keeps all bonus XP, Run keeps a quarter and defeat keeps only secure XP.",
     ],
   },
   {
@@ -1263,7 +1271,7 @@ const talentDefinitions = [
     name: "Pathfinder",
     maxRank: 2,
     description: "Follow cart tracks to caches off the main road.",
-    effect: "Gain one extra cache material, +15% discovery gold and +4 points of bonus material chance per rank.",
+    effect: "Each rank gives you one extra material per cache and 15% more Event gold. It also raises the chance of bonus materials by 4 percentage points.",
   },
   {
     id: "warden",
@@ -1807,8 +1815,6 @@ const app = {
     storyNext: document.getElementById("storyNext"),
     partyPicker: document.getElementById("partyPicker"),
     pickerHeading: document.getElementById("pickerHeading"),
-    leaderClass: document.getElementById("leaderClass"),
-    heroName: document.getElementById("heroName"),
     leaderSummary: document.getElementById("leaderSummary"),
     techniqueHint: document.getElementById("techniqueHint"),
     pickerHint: document.getElementById("pickerHint"),
@@ -2132,7 +2138,6 @@ document.addEventListener("scroll", () => {
   if (patrolHintAnchor?.matches(":focus-visible")) positionPatrolHint();
   else if (patrolHintAnchor) hidePatrolHint();
 }, true);
-document.addEventListener("keydown", e=>{ if(e.key==="Escape") hidePatrolHint(); });
 document.getElementById("dismissCampGuide").addEventListener("click", () => {
   document.getElementById("campGuide").hidden = true;
   document.getElementById("tab-quests")?.focus();
@@ -3396,24 +3401,6 @@ function setSaveStatus(message, tone) {
 function initializeOpening() {
   const ui = app.elements;
   ui.onboardingOverlay.hidden = true;
-  ui.leaderClass.innerHTML = startingContracts
-    .map(id => `<option value="${id}">${heroClassName(id)}</option>`).join("");
-  ui.leaderClass.addEventListener("change", () => {
-    const id = ui.leaderClass.value;
-    if (!startingParty || !startingContracts.includes(id)) return;
-    startingParty.selected = id;
-    renderStartingParty();
-  });
-  ui.heroName.addEventListener("input", () => {
-    if (!startingParty) return;
-    const id = startingParty.selected;
-    startingParty.names[id] = ui.heroName.value;
-    const name = normalizeHeroName(ui.heroName.value, id);
-    ui.partyPicker.querySelectorAll(`[data-hero-name="${id}"]`).forEach((label) => {
-      label.textContent = name;
-      label.title = name;
-    });
-  });
   for (const start of [ui.journeyButton, ui.newJourneyButton, ui.replayButton]) {
     start.addEventListener("click", gameAudio.play);
   }
@@ -3753,7 +3740,7 @@ function openContractDesk() {
   if (loanBattle?.run.status !== "won") return;
   saveLoanCheckpoint(null);
   startingParty ??= {
-    selected: defaultLeaderId, names: {}, banners: {},
+    selected: defaultLeaderId, names: {},
     specializations: normalizeSpecializations(),
     appearances: normalizeRoleSelections(null, appearanceOptions),
   };
@@ -3838,6 +3825,31 @@ function dossierIcon(kind) {
   return `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="${paths[kind]}"/></svg>`;
 }
 
+function skillPowerTip(hero, equipped, book) {
+  const damage = [];
+  const guard = [];
+  for (const key of equipped) {
+    const name = book.find(skill => skill.id === key).data[0];
+    if (hero.id === "vanguard") {
+      if (["riposte", "aegis"].includes(key)) guard.push(name);
+      else if (["berserk", "shield-bash", "rend", "execute", "war-cry", "hamstring", "sunder", "reckoning"].includes(key)) damage.push(name);
+    } else if (key === "signature" && hero.id === "warden") {
+      guard.push(name);
+    } else if (key === "fire" || (key === "signature" && ["arcanist", "ranger", "duelist", "alchemist"].includes(hero.id))) {
+      damage.push(name);
+    }
+  }
+  if (!damage.length && !guard.length) return "No equipped skill uses Skill power.";
+  const list = new Intl.ListFormat("en-GB");
+  const tips = [];
+  if (damage.length) tips.push(`Direct hits from ${list.format(damage)} deal ${Math.round(hero.skillPower * 100)}% of their base damage.`);
+  if (guard.length) {
+    const bonus = Number(((hero.skillPower - 1) * 50).toFixed(2));
+    tips.push(`For ${list.format(guard)}, Skill power adds ${bonus}% of each target’s maximum Guard before rounding.`);
+  }
+  return tips.join(" ");
+}
+
 function heroDossier(current, hero, player, run, expanded = false) {
   const id = current.id;
   const path = getSpecialization(id, player);
@@ -3846,20 +3858,26 @@ function heroDossier(current, hero, player, run, expanded = false) {
   const book = skillBook(id, player);
   const equipped = heroBuild(id, player).skills;
   const rest = campSkills[id];
+  const attack = hero.attack.join("–");
+  const critical = Math.round(hero.criticalChance * 100) + "%";
+  const power = Math.round(hero.skillPower * 100) + "%";
   const stats = [
-    ["attack", "Attack", hero.attack.join("–")],
-    ["hp", "HP", hero.hp + " / " + hero.maxHp],
-    ["guard", "Guard", hero.shield + " / " + hero.maxShield],
-    ["armor", "Armor", armor],
-    ["pierce", "Penetration", hero.armorPenetration + "%"],
-    ["power", resource, hero.energy + " / " + hero.maxEnergy],
-    ["speed", "Initiative", hero.initiative],
-    ["block", "Block chance", hero.blockChance + "%"],
-    ["crit", "Critical chance", Math.round(hero.criticalChance * 100) + "%"],
-    ["evade", "Evasion", hero.evasion + "%"],
-    ["star", "Skill power", Math.round(hero.skillPower * 100) + "%"],
-    ["barrier", "Barrier", hero.barrier + " / " + hero.maxBarrier],
+    ["attack", "Attack", attack, `A basic attack starts with a roll of ${attack} damage. Weapons, bonuses and enemy defenses can change the result.`],
+    ["hp", "HP", hero.hp + " / " + hero.maxHp, `This hero has ${hero.hp} of ${hero.maxHp} health points left. At 0 HP, they fall and stop acting.`],
+    ["guard", "Guard", hero.shield + " / " + hero.maxShield, `On a block, Guard takes the damage left after Armor and Barrier. At full strength it can absorb ${hero.maxShield} damage.`],
+    ["armor", "Armor", armor, `${armor} Armor reduces damage from enemy strikes by ${armorPercent(armor)} before penetration.`],
+    ["pierce", "Penetration", hero.armorPenetration + "%", `This hero ignores ${hero.armorPenetration}% of the enemy Armor left after Sunder.`],
+    ["power", resource, hero.energy + " / " + hero.maxEnergy, `Spend ${resource} to use skills. This hero has ${hero.energy} ${resource} and can hold up to ${hero.maxEnergy}.`],
+    ["speed", "Initiative", hero.initiative, `At ${hero.initiative} Initiative, this hero acts before anyone with a lower number. Heroes win ties against enemies.`],
+    ["block", "Block chance", hero.blockChance + "%", `With Guard left, the chance to block after Barrier is ${hero.blockChance}%. If the block fails, HP takes the remaining damage.`],
+    ["crit", "Critical chance", critical, `Basic attacks have a base ${critical} chance to deal 50% more damage before defenses.` +
+      (equipped.includes("berserk") ? " Berserk’s chance is 25 percentage points higher." : "")],
+    ["evade", "Evasion", hero.evasion + "%", `The chance to dodge an ordinary enemy attack is ${hero.evasion}%. Evasion does not work against skills or charged attacks.`],
+    ["star", "Skill power", power, skillPowerTip(hero, equipped, book)],
+    ["barrier", "Barrier", hero.barrier + " / " + hero.maxBarrier, `Each point absorbs 1 damage before Guard or HP, even without a block. This hero can hold up to ${hero.maxBarrier} Barrier.`],
   ];
+  const help = (label, text) => `<button type="button" class="hint-trigger" aria-label="About ${label}" aria-description="${escapeHtml(text)}" aria-controls="patrolHint">i</button>`;
+  const sunder = id === "vanguard" ? help("Sunder", "Sunder lowers a foe’s Armor for the whole squad. Find the seam removes up to 3 Armor for 3 rounds.") : "";
   const ability = (icon, name, text, cost = "") => `<div class="dossier-ability">
     <span class="dossier-mark" aria-hidden="true">${icon}</span>
     <div><div class="dossier-title"><strong>${name}</strong>${cost ? `<span>${cost}</span>` : ""}</div>
@@ -3875,23 +3893,24 @@ function heroDossier(current, hero, player, run, expanded = false) {
     ${techniques || "<p>Only basic attacks are equipped.</p>"}
     ${id !== "vanguard" || pathsOpen(player) ? `<p class="dossier-rule"><strong>Building ${resource}</strong> ${resourceRule(id, player)}</p>` : ""}
     <h4>${run.status === "camp" ? "Patrol starting stats" : "Current stats"}</h4>
-    <dl class="dossier-stats">${stats.map(([key, label, value]) =>
-      `<div><dt>${dossierIcon(key)}${label}</dt><dd>${value}</dd></div>`).join("")}</dl>
+    <dl class="dossier-stats">${stats.map(([key, label, value, tip]) =>
+      `<div><dt>${dossierIcon(key)}${label}${help(label, tip)}</dt><dd>${value}</dd></div>`).join("")}</dl>
     <p>Armor reduces damage by ${armorPercent(armor)} before penetration. Barrier absorbs hits first. On a block, Guard takes the remaining damage before HP.</p>
-    ${ability(dossierIcon("camp"), rest.name, rest.effect)}
+    ${ability(dossierIcon("camp"), rest.name + sunder, rest.effect)}
     <p><strong>Short rest</strong> ${rest.short}</p><p><strong>Long rest</strong> ${rest.long}</p>
   </details>`;
 }
 
+function draftHeroName(id) {
+  return normalizeHeroName(startingParty.names[id], id, startingParty.appearances[id]);
+}
+
 function renderStartingParty(focus) {
-  const { startingRoster, heroProfile, leaderClass, heroName } = app.elements;
+  const { startingRoster, heroProfile } = app.elements;
   const { selected } = startingParty;
   startingParty.partyIds = [selected];
-  leaderClass.value = selected;
-  heroName.placeholder = partyRoleById.get(selected).name;
-  heroName.value = startingParty.names[selected] || "";
   const heroLabel = (member) => {
-    const name = escapeHtml(rosterName(member.id, startingParty));
+    const name = escapeHtml(draftHeroName(member.id));
     return `<strong dir="auto" data-hero-name="${member.id}" title="${name}">${name}</strong>`;
   };
   const hero = partyRoleById.get(selected);
@@ -3908,7 +3927,6 @@ function renderStartingParty(focus) {
       <span class="recruit-build">${id === "vanguard" ? "Offense" : "Defense"}</span></button>`;
   }).join("");
   startingRoster.innerHTML = `
-    <h3>Choose your hero</h3>
     <div class="recruit-row">${cards}</div>
     <div class="recruit-tiers">
       <h4>Later at the Barracks</h4>
@@ -3922,12 +3940,30 @@ function renderStartingParty(focus) {
       <h3>${heroLabel(hero)} <span>${hero.role}</span></h3>
       <p class="role-story">${classLore[selected]}</p>
     </div>
-    <div class="picker-looks"><h4>Appearance</h4>${appearanceControls(selected, startingParty)}</div>${bannerPicker(selected, startingParty)}
+    <div class="picker-looks"><h4>Appearance</h4>${appearanceControls(selected, startingParty)}</div>
+    <label class="picker-name" for="heroName">Hero name
+      <input id="heroName" type="text" maxlength="32" autocomplete="off" spellcheck="false" dir="auto">
+    </label>
     <div class="picker-kit">
       <h4>Patrol opportunity · ${kit.name}</h4>
       <p>${kit.description}</p>
     </div>
     ${heroDossier(hero, heroStats, preview.player, preview.run, heroProfile.querySelector(".stat-dossier")?.open)}`;
+  bindDossierHints(heroProfile);
+  const input = heroProfile.querySelector("#heroName");
+  input.placeholder = defaultHeroName(selected, startingParty.appearances[selected]);
+  input.value = startingParty.names[selected] || "";
+  input.addEventListener("input", () => {
+    // Leave the input, selection and any in-progress composition alone.
+    startingParty.names[selected] = input.value;
+    const name = draftHeroName(selected);
+    app.elements.partyPicker.querySelectorAll(`[data-hero-name="${selected}"]`).forEach(label => {
+      label.textContent = name;
+      label.title = name;
+    });
+    // Wrapped names can push the field behind the sticky signing bar.
+    input.scrollIntoView?.({ block: "nearest" });
+  });
   app.elements.pickerHint.textContent = `${FOUNDING_GOLD} gold available · ${FOUNDING_GOLD - CONTRACT_PRICE} after signing`;
   app.elements.enterCamp.textContent = `Hire ${heroClassName(selected)} · ${CONTRACT_PRICE}g`;
   drawStartingHero();
@@ -3936,7 +3972,7 @@ function renderStartingParty(focus) {
     section.querySelectorAll("button[data-action]").forEach((button) => {
       button.addEventListener("click", () => handlePickerAction(button.dataset));
       if (focus && button.dataset.action === focus.action && button.dataset.choiceId === focus.choiceId) {
-        button.focus({ preventScroll: true });
+        button.focus();
       }
     });
   }
@@ -3947,16 +3983,12 @@ function handlePickerAction({ action, choiceId }) {
   const { selected, appearances } = startingParty;
   if (action === "inspect" && startingContracts.includes(choiceId)) {
     startingParty.selected = choiceId;
-
-  } else if (action === "banner" && Object.hasOwn(standards,choiceId)) {
-    startingParty.banners[selected] = choiceId;
   } else if (action === "appearance" && appearanceOptions[selected].some(({ id }) => id === choiceId)) {
     appearances[selected] = choiceId;
   } else {
     return;
   }
   renderStartingParty({ action, choiceId });
-  if (action === "inspect") app.elements.heroProfile.parentElement?.scrollIntoView?.({ block: "nearest" });
 }
 
 function heroSpriteKey(id, player = app.state.player) {
@@ -4035,9 +4067,8 @@ function commitStartingParty() {
   const replacing = hasJourney || protectedSave !== null;
   if (!startingContracts.includes(startingParty?.selected) || loanBattle?.run.status !== "won" || (replacing && !ui.replaceJourney.open)) return;
   const next = createDefaultState(startingParty.selected);
-  next.player.names = rosterNames(startingParty);
+  next.player.names = Object.fromEntries(partyRoleTemplates.map(({id}) => [id, draftHeroName(id)]));
   next.player.name = next.player.names[next.player.leaderId];
-  next.player.banners = { ...startingParty.banners };
   next.player.specializations = normalizeSpecializations(startingParty.specializations);
   next.player.appearances = normalizeRoleSelections(startingParty.appearances, appearanceOptions);
   // Keep the old journey live until its replacement has been written successfully.
@@ -4284,6 +4315,14 @@ function handleSidebarViewportChange() {
 }
 
 function handleGlobalKeydown(event) {
+  if (event.key === "Escape" && patrolHintAnchor) {
+    const dossier = patrolHintAnchor.closest(".hero-dossier");
+    hidePatrolHint();
+    if (dossier) {
+      event.preventDefault();
+      return;
+    }
+  }
   if (document.getElementById("orderMenu").open || document.getElementById("battleLedger").open || app.elements.restMenu.open || app.elements.gearPreview.open || app.elements.pathPreview.open || app.elements.armory.open) return;
   if (!app.elements.opening.hidden && app.elements.onboardingOverlay.hidden && !sidebarOpen) {
     if (app.elements.replaceJourney.open || app.elements.recoveryDialog.open) return;
@@ -4698,6 +4737,7 @@ function renderLabels() {
   renderSaveWarning();
   const packSummary = describePack(captureRunLoot());
   const viewMode = getViewMode(run.status);
+  const modeLabel = viewMode === "discovery" ? "Patrol Event" : sentenceCase(viewMode);
   if (document.body?.dataset) {
     document.body.dataset.gameMode = viewMode;
   }
@@ -4708,7 +4748,7 @@ function renderLabels() {
   app.elements.missionEventLabel.textContent = {
     camp: "Camp Briefing",
     patrol: "Patrol Report",
-    discovery: "Discovery",
+    discovery: modeLabel,
     combat: run.partialRound ? "This round" : "Next Round",
     loot: "After Battle",
     complete: "Boss group defeated",
@@ -4721,7 +4761,7 @@ function renderLabels() {
   }
   const inCamp = viewMode === "camp";
   app.elements.floorLabel.textContent = inCamp ? "Safe zone" : `Level ${run.floor}`;
-  app.elements.runStateLabel.textContent = inCamp ? "" : ` · ${regionCue(run) || sentenceCase(viewMode)}`;
+  app.elements.runStateLabel.textContent = inCamp ? "" : ` · ${regionCue(run) || modeLabel}`;
   app.elements.setupButton.hidden = !inCamp;
   app.elements.entryLabel.textContent = inCamp ? activeRegion.name : "Entry " + areaEntryFee(activeRegion.id);
 
@@ -5613,6 +5653,7 @@ function renderFormation() {
     ${pathsOpen(player)?`<h4>Class path · ${escapeHtml(rosterName(current.id, player))} <button type="button" data-action="comparePaths" aria-haspopup="dialog">Compare paths ⤢</button></h4>
     ${editable && campTrainingChoices(player).some(c => c.key === "path" && c.heroes.includes(current.id)) ? `<p class="formation-hint">Choose ${active.name} to keep this path, or pick another. You can switch freely at camp.</p>` : ""}
     <div class="spec-list">${builds}</div>`:"<p class=formation-hint>Class paths open at level 5.</p>"}${gear}${reserves}`;
+  bindDossierHints(panel);
   bindActionButtons(panel);
   panel.querySelector("[data-train-current]")?.addEventListener("click",()=>{
     trainingHero=current.id;
@@ -5648,7 +5689,7 @@ function handleFormationAction({ action, choiceId, slot }) {
   if (action === "renameHero") {
     const input=app.elements.formationPanel.querySelector("[data-name-input]");
     if (!input) return;
-    player.names[roleId]=normalizeHeroName(input.value,roleId);
+    player.names[roleId]=normalizeHeroName(input.value,roleId,player.appearances[roleId]);
     player.name=rosterName(player.leaderId,player);
     saveAndRender();
     return;
@@ -6690,7 +6731,7 @@ function renderSummary() {
         ["Patrols", meta.runs],
         ["Safe Exits", meta.extractions],
         ["Elites", meta.elitesDefeated],
-        ["Discoveries", meta.eventsResolved],
+        ["Patrol Events", meta.eventsResolved],
         ["Retreats", meta.retreats],
         ["Boss Clears", meta.victories],
         ["Deaths", meta.deaths],
@@ -7223,7 +7264,7 @@ function renderQuests() {
   document.getElementById("patrolHistory").innerHTML = journalPatrolMarkup();
   document.getElementById("warrantRecord").innerHTML = `
     <p>Under the royal warrant, your Company hunts monsters and protects the Frontier. From Ridge Camp, you choose who goes out and when to call them home.</p>
-    <p><b>Glory</b> counts all the EXP you’ve earned across levels. Defeat foes, complete discoveries and claim quest rewards below. Renown opens new regions and camp upgrades. This browser keeps your score offline.</p>
+    <p><b>Glory</b> counts all the EXP you’ve earned across levels. Defeat foes, complete Patrol Events and claim quest rewards below. Renown opens new regions and camp upgrades. This browser keeps your score offline.</p>
     <h4>Wyvern’s Court · ${records.length}/${courtRecords.length} records</h4>
     <p>The Crown reads your tablet to pay bounties. The Court reads it for evidence. Defeat a regional boss and all its escorts, then return safely. Your first victory in each region adds a record here.</p>
     ${records.map(({zone,title,story}) => `<p id="court-${zone}" tabindex="-1"><b>${getRegionDefinition(zone).name} · ${title}</b><br>${story}</p>`).join("")}
@@ -7444,7 +7485,7 @@ function renderCodex() {
     .map((event) => {
       const discovered = discoveredEvents.has(event.id);
       if (!discovered) {
-        return codexLockedMarkup("Unknown Discovery", "Complete this discovery on patrol to read its story here.");
+        return codexLockedMarkup("Unknown Patrol Event", "Complete this event to read its story here.");
       }
       const region = event.regionId ? getRegionDefinition(event.regionId)?.name || "Unknown Region" : "Any Frontier";
       return `
@@ -7735,10 +7776,37 @@ function hidePatrolHint() {
   const tip = document.getElementById("patrolHint");
   if (tip) tip.hidden = true;
 }
+
+function bindDossierHints(panel) {
+  if (patrolHintAnchor && !patrolHintAnchor.isConnected) hidePatrolHint();
+  panel.querySelectorAll(".hint-trigger").forEach(info => {
+    bindPatrolHint(info, info.getAttribute("aria-description"));
+  });
+}
+
+function bindPatrolHint(info, copy) {
+  const show = () => {
+    const tip = document.getElementById("patrolHint");
+    tip.textContent = copy;
+    tip.hidden = false;
+    patrolHintAnchor = info;
+    positionPatrolHint();
+  };
+  // Closing a menu can leave a resting mouse over this button. Wait until the player moves it.
+  info.addEventListener("pointermove", e=>{ if(e.pointerType !== "touch" && patrolHintAnchor !== info) show(); });
+  info.addEventListener("pointerleave", e=>{ if(e.pointerType !== "touch" && !info.matches(":focus-visible")) hidePatrolHint(); });
+  info.addEventListener("focus", () => {
+    if (!info.matches(":focus-visible")) return;
+    if (info.closest(".hero-dossier")) info.scrollIntoView({ block: "nearest" });
+    show();
+  });
+  info.addEventListener("blur", hidePatrolHint);
+  info.addEventListener("click", e=>{ e.stopPropagation(); show(); });
+}
+
 function installPatrolHints(run) {
   hidePatrolHint();
   if (!["patrol","loot","victory","event"].includes(run.status) || !document.createElement) return;
-  const tip = document.getElementById("patrolHint");
   for (const button of app.elements.actionButtons.querySelectorAll("button[data-action]")) {
     if (typeof button.before !== "function") continue;
     const copy = button.dataset.hint || patrolHint(button.dataset.action, run, button.dataset.choiceId);
@@ -7756,18 +7824,7 @@ function installPatrolHints(run) {
     button.setAttribute("aria-label", label + ". " + detail + ". " + copy);
     button.before(holder);
     holder.append(button, info);
-    const show = () => {
-      tip.textContent = copy;
-      tip.hidden = false;
-      patrolHintAnchor = info;
-      positionPatrolHint();
-    };
-    // Closing a menu can leave a resting mouse over this button. Wait until the player moves it.
-    info.addEventListener("pointermove", e=>{ if(e.pointerType !== "touch" && patrolHintAnchor !== info) show(); });
-    info.addEventListener("pointerleave", e=>{ if(e.pointerType !== "touch" && !info.matches(":focus-visible")) hidePatrolHint(); });
-    info.addEventListener("focus", () => { if(info.matches(":focus-visible")) show(); });
-    info.addEventListener("blur", hidePatrolHint);
-    info.addEventListener("click", e=>{ e.stopPropagation(); show(); });
+    bindPatrolHint(info, copy);
   }
 }
 
@@ -11341,7 +11398,7 @@ function pushDeeper() {
     run.currentEvent = rollExpeditionEvent(run);
     run.status = "event";
     const event = getCurrentEventDefinition();
-    run.lastOutcome = `A discovery interrupts the descent: ${event.name}.`;
+    run.lastOutcome = `Patrol Event · ${event.name} on the way to Level ${run.floor}.`;
   } else {
     startFloorEncounter(run);
   }

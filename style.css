@@ -2489,31 +2489,24 @@ body:not([data-game-mode="camp"]) .crest { width: 34px; }
 }
 .muster { width: min(100%, 1080px); min-width: 0; }
 .muster header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 20px;
   text-shadow: 0 2px 7px #02060c;
   margin-bottom: clamp(14px, 2.8vh, 32px);
 }
 .muster h2 { font-size: clamp(36px, 3.6vw, 56px); outline: none; margin-bottom: 6px; }
-.muster header p { color: #f2dfbf; font-size: 15px; }
-.hero-identity {
-  display: grid;
-  grid-template-columns: minmax(140px, 4fr) minmax(0, 5fr);
-  gap: 14px;
-  width: 43%;
-  flex-shrink: 0;
+.picker-name {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: #e0c69e;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
 }
-.hero-identity label { font-size: 14px; font-weight: 650; color: #ffdb99; }
-.hero-identity small { color: #c2d1e1; font-weight: 400; margin-left: 4px; }
-.hero-identity :is(input, select) {
-  display: block;
-  width: 100%;
+.picker-name input {
+  flex: 1;
   min-width: 0;
   padding: 9px 11px;
   min-height: 45px;
-  margin-top: 5px;
   background: #091725ea;
   color: var(--text);
   font: 500 16px/1.2 var(--body-font);
@@ -2521,9 +2514,8 @@ body:not([data-game-mode="camp"]) .crest { width: 34px; }
   border-radius: 5px;
   box-shadow: 0 3px 7px #050c17ad, inset 0 2px 8px #02091388;
 }
-.hero-identity select { cursor: pointer; }
-.hero-identity input::placeholder { color: #b6c8db; opacity: 1; }
-.hero-identity :is(input, select):focus { outline: 2px solid #ffdc9f; outline-offset: 2px; }
+.picker-name input::placeholder { color: #b6c8db; opacity: 1; }
+.picker-name input:focus { outline: 2px solid #ffdc9f; outline-offset: 2px; }
 #leaderSummary { overflow-wrap: anywhere; }
 .picker-content {
   display: grid;
@@ -2536,16 +2528,16 @@ body:not([data-game-mode="camp"]) .crest { width: 34px; }
   grid-template-columns: minmax(0, 1fr);
   gap: 9px;
 }
-#startingRoster h3, .hero-intro h3 {
+.hero-intro h3 {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: 12px;
+  gap: 2px 12px;
   color: var(--gold);
   font: bold 24px/1.2 var(--display);
   text-shadow: 0 1px 4px #02060c;
 }
-#startingRoster h3::after { content: ""; align-self: center; flex: 1; height: 1px; background: linear-gradient(90deg, #dfa853a8, #dfa85326); }
-#startingRoster h3 small, .hero-intro h3 span { color: #d6e4ef; font: 500 14px/1.3 var(--body-font); }
+.hero-intro h3 span { color: #d6e4ef; font: 500 14px/1.3 var(--body-font); }
 .recruit-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(6px, 1vw, 13px); }
 .recruit-row:first-of-type { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 @media (min-width: 761px) {
@@ -2577,7 +2569,7 @@ body:not([data-game-mode="camp"]) .crest { width: 34px; }
   border-radius: 3px 3px 13px 13px;
 }
 .recruit-card strong { font: bold clamp(16px, 1.4vw, 20px)/1.15 var(--display); margin-top: 7px; }
-.recruit-card strong, .hero-intro strong { max-width: 100%; text-overflow: ellipsis; white-space: nowrap; overflow: hidden; }
+.recruit-card strong, .hero-intro strong { max-width: 100%; overflow-wrap: anywhere; }
 .hero-intro h3 span { flex-shrink: 0; }
 .recruit-row:first-of-type .recruit-card:first-child .turn-badge {
   width: auto;
@@ -2652,8 +2644,6 @@ body:not([data-game-mode="camp"]) .crest { width: 34px; }
 .muster footer .journey-cta { min-width: 230px; }
 @media (max-width: 950px) {
   .party-picker { padding-inline: 2.4vw; }
-  .hero-identity { gap: 8px; }
-  .muster header p { font-size: 13px; }
   .picker-builds button { font-size: 13px; }
   .recruit-card small { font-size: 12px; }
   .picker-content { grid-template-columns: minmax(0, 1.5fr) minmax(290px, 1fr); gap: 16px; }
@@ -2669,7 +2659,6 @@ body:not([data-game-mode="camp"]) .crest { width: 34px; }
   #startingRoster, .recruit-row { gap: 7px; }
   .recruit-card .patrol-member-portrait { width: min(100%, max(76px, 14vh)); }
   .hero-stage { min-height: 125px; }
-  .muster header p { font-size: 14px; }
   .hero-intro p, .picker-kit p { font-size: 13px; }
   .hero-intro { min-height: 71px; }
   .recruit-row + h3 { margin-top: 6px; }
@@ -2677,16 +2666,13 @@ body:not([data-game-mode="camp"]) .crest { width: 34px; }
 @media (max-width: 760px), (max-aspect-ratio: 4/5) {
   .party-picker { padding: 10px max(10px, 3vw); }
   .muster { width: min(100%, 550px); }
-  .muster header { margin-bottom: 8px; display: grid; gap: 7px; text-align: center; }
+  .muster header { margin-bottom: 8px; text-align: center; }
   .muster h2 { font-size: clamp(27px, 7.5vw, 39px); margin-bottom: 3px; }
-  .muster header p { font-size: 12px; text-wrap: balance; }
-  .hero-identity { width: 100%; text-align: left; }
-  .hero-identity label { font-size: 13px; }
-  .hero-identity :is(input, select) { padding: 5px 6px; margin-top: 2px; min-height: 42px; }
+  .picker-name { grid-column: 1 / -1; padding: 4px 8px 8px; font-size: 13px; }
+  .picker-name input { padding: 5px 8px; }
   .picker-content { grid-template-columns: minmax(0, 1fr); gap: 9px; }
   #startingRoster { gap: 4px; }
-  #startingRoster h3 { font-size: 18px; }
-  #startingRoster h3 small, .hero-intro h3 span { font-size: 12px; }
+  .hero-intro h3 span { font-size: 12px; }
   .recruit-row + h3 { margin-top: 3px; }
   .recruit-card { padding: 3px 2px 5px; }
   .recruit-card .patrol-member-portrait { width: min(100%, max(58px, 8.25svh)); }
@@ -2712,6 +2698,7 @@ body:not([data-game-mode="camp"]) .crest { width: 34px; }
   .picker-swap button { font-size: 13px; padding: 2px; }
   .picker-kit p { font-size: 13px; }
   .picker-looks { display: flex; align-items: center; gap: 10px; justify-content: space-between; }
+  .picker-looks, .camp-looks { flex-wrap: wrap; }
   #heroProfile .picker-looks h4 { margin: 0; font-size: 13px; }
   .picker-looks .look-choices { flex: 1; }
   .look-choices button { font-size: 13px; gap: 4px; }
@@ -2722,6 +2709,7 @@ body:not([data-game-mode="camp"]) .crest { width: 34px; }
   .muster footer .journey-link { padding-inline: 12px; }
 }
 @media (max-width: 365px) {
+  #pickerHeading { font-size: 7.5vw; }
   .look-choices .patrol-member-portrait { width: 23px; }
   .look-choices button { font-size: 12px; padding: 3px; }
   .picker-looks { gap: 4px; }
@@ -3107,7 +3095,6 @@ body:not([data-game-mode="camp"]) .crest { width: 34px; }
 #campMap b { font:700 clamp(15px,1.45vw,21px)/1.15 var(--display); }
 #campMap small { display:block; font-size:12px; color:#e4ebf6; margin-top:2px; }
 .camp-jump {margin:8px;}
-#heroProfile .standards {grid-column:1/-1; padding-block:4px;}
 #heroProfile .stat-dossier {grid-column:1/-1; margin:0;}
 #campDispatch { border-bottom:1px solid #354c61; padding:12px 0; }
 .dispatch-heading { display:flex; flex-wrap:wrap; align-items:baseline; justify-content:space-between; gap:4px 10px; margin-bottom:8px; }
@@ -3854,41 +3841,63 @@ body:not([data-game-mode="camp"]) .crest { width: 34px; }
   font-size:14px;
   line-height:1.4;
 }
+.dossier-stats > div { padding-block:0; }
 .dossier-stats dt { display:flex; align-items:center; gap:8px; color:#d6e4ee; }
 .dossier-stats dd { font-weight:650; font-variant-numeric:tabular-nums; color:#fff2d5; }
+:is(#heroProfile, #formationPanel) .dossier-title strong:has(.hint-trigger) { display:flex; align-items:center; gap:4px; }
+:is(#heroProfile, #formationPanel) .hero-dossier button.hint-trigger {
+  position:static;
+  flex:none;
+  width:var(--help-size, 34px);
+  height:var(--help-size, 34px);
+  padding:0;
+  border:0;
+  background:none;
+  color:transparent;
+  cursor:help;
+}
+.hero-dossier .hint-trigger::after { width:18px; height:18px; font-size:13px; }
+.hero-dossier .hint-trigger:focus-visible { outline-offset:-3px; }
+@media (max-width:760px), (pointer:coarse) {
+  .hero-dossier { --help-size:44px; }
+}
 .hero-dossier p + .dossier-ability { margin-top:14px; padding-bottom:3px; }
 #contractDesk .look-choices button { min-height:44px; }
-#contractDesk .standards button { width:38px; height:38px; }
-@media (min-width:761px) and (max-width:940px), (max-width:350px) {
-  #contractDesk .standards { gap:2px; }
-  #contractDesk .standards button { width:36px; }
-}
 @media (min-width:761px) {
   #contractDesk .picker-content { grid-template-columns:minmax(275px,1fr) minmax(0,1.95fr); gap:clamp(16px,2vw,28px); }
   #contractDesk .hero-preview { grid-template-columns:minmax(0,1fr) minmax(275px,1.1fr); grid-template-rows:auto; }
   #contractDesk .hero-stage { grid-area:1/1/5/2; border:0; border-right:1px solid #846e50; }
   #contractDesk #heroProfile { display:contents; }
-  #contractDesk :is(.hero-intro,.picker-looks,.picker-kit), #contractDesk #heroProfile .standards { grid-column:2; padding:8px 14px; }
+  #contractDesk :is(.hero-intro,.picker-looks,.picker-name,.picker-kit) { grid-column:2; padding:8px 14px; }
   #contractDesk .hero-intro { padding-top:16px; }
   #contractDesk .picker-kit { padding-bottom:16px; }
   #contractDesk #heroProfile .hero-dossier { border:0; border-top:1px solid #846e50; border-radius:0; }
   #contractDesk .recruit-card .patrol-member-portrait { width:min(100%,clamp(86px,15vh,140px)); }
-  #startingRoster h3 { font-size:clamp(18px,1.7vw,22px); }
+}
+@media (min-width:761px) and (max-aspect-ratio:4/5) {
+  #contractDesk { width:min(100%,720px); }
+  #contractDesk .picker-content { grid-template-columns:minmax(0,1fr); }
+  #contractDesk #startingRoster { grid-template-columns:repeat(2,minmax(0,1fr)); gap:inherit; }
+  #contractDesk #previewSprite { max-height:none; }
 }
 @media (max-width:760px) {
   #contractDesk #startingRoster { display:contents; }
   #contractDesk .recruit-tiers { order:1; padding:12px; font-size:13px; }
-  #contractDesk .recruit-card { grid-template-columns:42% minmax(0,1fr); padding:5px; align-items:center; }
+  #contractDesk .recruit-card { grid-template-columns:42% minmax(0,1fr); padding:5px; align-items:center; align-content:center; }
   #contractDesk .recruit-card .patrol-member-portrait { grid-row:1 / 4; width:min(100%,70px); }
   #contractDesk .recruit-card strong { font-size:15px; margin:0; }
   #contractDesk .recruit-card small { font-size:13px; }
   #contractDesk .recruit-build { font-size:12px; }
   #contractDesk .hero-preview { grid-template-columns:40% minmax(0,1fr); }
-  #contractDesk .standards { padding-inline:9px; }
   #contractDesk footer { position:sticky; z-index:1; bottom:0; padding:7px 6px max(7px,env(safe-area-inset-bottom)); background:#081524fa; border-top:1px solid #947447; }
   #contractDesk .picker-content { scroll-margin-bottom:100px; }
-  #contractDesk button, #contractDesk summary { scroll-margin-bottom:95px; }
+  #contractDesk button, #contractDesk summary, #heroName { scroll-margin-bottom:95px; }
   .hero-dossier { padding-inline:11px; }
+}
+@media (max-width:760px) and (max-height:600px) {
+  #contractDesk .picker-content { gap:5px; }
+  #contractDesk :is(.hero-intro,.picker-looks,.picker-kit,.picker-name) { padding-block:3px; }
+  #contractDesk .hero-dossier summary { padding-block:11px; }
 }
 
 /* SKY-02 · Keep a stable footprint for each fighter, including a lone escort.

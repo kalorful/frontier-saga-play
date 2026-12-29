@@ -580,7 +580,7 @@
     { id: "glass-pilgrim", name: "Glass Pilgrim", description: "Defeat the Gilded Devourer.", target: 1, rewardRenown: 5 },
     { id: "untouched", name: "Untouched", description: "Win a boss fight without taking damage.", target: 1, rewardRenown: 4 },
     { id: "elite-hunter", name: "Elite Hunter", description: "Defeat ten elite enemies.", target: 10, rewardRenown: 3 },
-    { id: "wayfarer", name: "Wayfarer", description: "Resolve eight different discoveries.", target: 8, rewardRenown: 3 },
+    { id: "wayfarer", name: "Wayfarer", description: "Complete eight different Patrol Events.", target: 8, rewardRenown: 3 },
     { id: "arsenal", name: "Arsenal", description: "Collect 20 different gear designs. You don’t have to keep every piece.", target: 20, rewardRenown: 3 },
     { id: "master-smith", name: "Master Smith", description: "Craft fifteen items.", target: 15, rewardRenown: 3 },
     { id: "living-index", name: "The Living Index", description: "Defeat the Unwritten King in the Astral Archive.", target: 1, rewardRenown: 6 },
@@ -644,7 +644,7 @@
       rewardGold: 90, rewardMaterials: { iron: 2, rime: 3 }, rewardRenown: 1,
     },
     {
-      id: "frostpeak-witness", name: "Voices in the Whiteout", description: "Resolve 3 Frostpeak discoveries. The outriders need news from the far side of the pass.",
+      id: "frostpeak-witness", name: "Voices in the Whiteout", description: "Complete 3 Patrol Events in Frostpeak Bastion. The outriders need news from the far side of the pass.",
       type: "events", target: 3, regionId: "frostpeak-bastion", unlockRegionId: "frostpeak-bastion",
       rewardGold: 80, rewardMaterials: { fang: 2, rime: 2 },
     },
@@ -659,7 +659,7 @@
       rewardGold: 125, rewardMaterials: { hide: 2, sunshard: 4 }, rewardRenown: 1,
     },
     {
-      id: "sunscar-songs", name: "Songs Beneath the Sand", description: "Resolve 3 Sunscar discoveries. The caravan wants to know what’s making the dunes sing.",
+      id: "sunscar-songs", name: "Songs Beneath the Sand", description: "Complete 3 Patrol Events in the Sunscar Wastes. The caravan wants to know what’s making the dunes sing.",
       type: "events", target: 3, regionId: "sunscar-wastes", unlockRegionId: "sunscar-wastes",
       rewardGold: 115, rewardMaterials: { ember: 2, sunshard: 3 },
     },
@@ -674,7 +674,7 @@
       rewardGold: 180, rewardMaterials: { rime: 2, sunshard: 2, voidink: 5 }, rewardRenown: 1,
     },
     {
-      id: "astral-contradictions", name: "Catalogue Contradictions", description: "Resolve 4 Astral Archive discoveries. The librarian keeps a separate file for things that shouldn’t exist.",
+      id: "astral-contradictions", name: "Catalogue Contradictions", description: "Complete 4 Patrol Events in the Astral Archive. The librarian keeps a separate file for things that shouldn’t exist.",
       type: "events", target: 4, regionId: "astral-archive", unlockRegionId: "astral-archive",
       rewardGold: 175, rewardMaterials: { ember: 3, voidink: 5 },
     },
